@@ -1,0 +1,61 @@
+name: macOS Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing GitHub Release tag to upload assets to
+        required: false
+        type: string
+  push:
+    tags:
+      - "v*"
+
+concurrency:
+  group: macos-release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build release binary
+        run: cargo build --release --bin hypershell-gpui
+
+      - name: Package macOS tar.gz
+        run: |
+          TAG="${{ inputs.release_tag || github.ref_name }}"
+          VER="${TAG#v}"
+          mkdir -p dist
+          cp target/release/hypershell-gpui dist/HyperShell
+          tar -czf "dist/hypershell-${VER}-macos.tar.gz" -C dist HyperShell
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-release-${{ github.ref_name }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Attach macOS builds to GitHub release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+        run: |
+          gh release create "$RELEASE_TAG" --generate-notes --title "$RELEASE_TAG" || true
+          gh release upload "$RELEASE_TAG" dist/*.tar.gz --clobber
