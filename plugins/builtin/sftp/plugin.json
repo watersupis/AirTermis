@@ -1,7 +1,9 @@
 {
   "id": "sftp",
-  "name": "SFTP 文件管理",
-  "version": "0.4.0",
-  "description": "基于 russh-sftp 的持久连接池双栏文件管理器（支持独立启动与右键菜单）",
-  "builtin": true
+  "name": "SFTP 文件管理器",
+  "version": "0.1.0",
+  "description": "双栏本地/远程 SFTP 文件浏览、断点续传、冲突处理与备份删除",
+  "builtin": true,
+  "permissions": ["sftp_access", "ssh_exec", "ui_panel"],
+  "capabilities": ["sftp_browser"]
 }

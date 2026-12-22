@@ -1,7 +1,9 @@
 {
   "id": "mcp",
-  "name": "MCP 服务器",
-  "version": "0.4.0",
-  "description": "基于 axum 的原生 Streamable HTTP MCP 服务端（支持 --mcp-only）",
-  "builtin": true
+  "name": "原生 MCP 服务",
+  "version": "0.1.0",
+  "description": "内置 HTTP MCP 服务端，向 AI Agent 安全暴露主机与终端工具",
+  "builtin": true,
+  "permissions": ["network_listen", "ssh_exec", "sftp_access", "local_exec"],
+  "capabilities": ["mcp_server"]
 }

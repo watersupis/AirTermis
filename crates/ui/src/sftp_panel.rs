@@ -26,6 +26,14 @@ use hypershell_plugins::sftp::RemoteFileEntry;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, atomic::Ordering};
 
+fn estimate_inline_rename_width(name: &str) -> f32 {
+    let text_px: f32 = name
+        .chars()
+        .map(|c| if c.is_ascii() { 7.4 } else { 13.0 })
+        .sum();
+    (text_px + 22.0).max(48.0)
+}
+
 fn format_bookmark_path(path: &str, max_chars: usize) -> String {
     if path.chars().count() <= max_chars {
         return path.to_string();
@@ -265,6 +273,7 @@ fn sftp_nav_local(state: &mut SftpState, target: PathBuf, cx: &mut Context<Hyper
     let disp = state.local_dir.display().to_string();
     let inp = state.local_path_input.clone();
     inp.update(cx, |i, cx| i.set_value(disp, cx));
+    HyperShellWorkspace::scroll_sftp_bc_to_end(state.local_bc_scroll.clone(), cx);
 }
 
 fn sftp_nav_remote(state: &mut SftpState, target: String, cx: &mut Context<HyperShellWorkspace>) {
@@ -284,6 +293,7 @@ fn sftp_nav_remote(state: &mut SftpState, target: String, cx: &mut Context<Hyper
     }
     let inp = state.remote_path_input.clone();
     inp.update(cx, |i, cx| i.set_value(norm, cx));
+    HyperShellWorkspace::scroll_sftp_bc_to_end(state.remote_bc_scroll.clone(), cx);
 }
 
 fn join_remote(dir: &str, name: &str) -> String {
@@ -524,7 +534,7 @@ impl HyperShellWorkspace {
                         cx.listener(move |this, _ev, window, cx| {
                             if let Some(s) = this.sftp_state_mut(tab_id) {
                                 s.search_open = true;
-                                s.filter_input.read(cx).focus_handle().focus(window);
+                                s.filter_input.read(cx).focus_handle().clone().focus(window, cx);
                             }
                             cx.notify();
                         }),
@@ -616,7 +626,7 @@ impl HyperShellWorkspace {
             .w_full()
             .flex_shrink_0()
             .px(px(10.0))
-            .bg(rgb(theme_c.bg_sidebar))
+            .bg(rgb(theme_c.bg_canvas))
             .border_b_1()
             .border_color(rgb(theme_c.border))
             .flex()
@@ -879,6 +889,7 @@ impl HyperShellWorkspace {
                         MouseButton::Left,
                         cx.listener(move |this, _ev, _w, cx| {
                             cx.stop_propagation();
+                            let _ = this.commit_any_sftp_inline_rename(tab_id, cx);
                             let refreshed_dir = if let Some(s) = this.sftp_state_mut(tab_id) {
                                 s.local_sort = (SftpSortField::Name, true);
                                 s.selected_local = None;
@@ -1048,20 +1059,23 @@ impl HyperShellWorkspace {
                     segs.push((disp, sftp_state.local_dir.clone()));
                 }
 
+                let l_max_x: f32 = sftp_state.local_bc_scroll.max_offset().x.into();
+                let l_cur_x: f32 = (-f32::from(sftp_state.local_bc_scroll.offset().x))
+                    .clamp(0.0, l_max_x.max(0.0));
+                let l_can_left = l_max_x > 1.0 && l_cur_x > 1.0;
+                let l_can_right = l_max_x > 1.0 && (l_max_x - l_cur_x) > 1.0;
+
                 let mut bc = div()
                     .id(("sftp-l-addr-bc", tab_id))
                     .flex_1()
                     .min_w_0()
-                    .h(px(28.0))
-                    .px(px(8.0))
-                    .rounded(px(6.0))
-                    .bg(rgb(theme_c.bg_surface))
-                    .border_1()
-                    .border_color(rgb(theme_c.border))
+                    .h_full()
+                    .px(px(6.0))
                     .flex()
                     .items_center()
                     .gap(px(2.0))
-                    .overflow_hidden()
+                    .overflow_x_scroll()
+                    .track_scroll(&sftp_state.local_bc_scroll)
                     .cursor_text()
                     .on_mouse_down(
                         MouseButton::Left,
@@ -1075,7 +1089,7 @@ impl HyperShellWorkspace {
                                 inp.update(cx, |i, cx| {
                                     i.set_value(disp, cx);
                                     i.select_all(cx);
-                                    i.focus_handle().focus(window);
+                                    i.focus_handle().clone().focus(window, cx);
                                 });
                             }
                             cx.notify();
@@ -1125,7 +1139,79 @@ impl HyperShellWorkspace {
                             .child(label),
                     );
                 }
-                bc
+                div()
+                    .id(("sftp-l-addr-shell", tab_id))
+                    .flex_1()
+                    .min_w_0()
+                    .h(px(28.0))
+                    .rounded(px(6.0))
+                    .bg(rgb(theme_c.bg_surface))
+                    .border_1()
+                    .border_color(rgb(theme_c.border))
+                    .overflow_hidden()
+                    .flex()
+                    .items_center()
+                    .children(l_can_left.then(|| {
+                        div()
+                            .id(("sftp-l-bc-left", tab_id))
+                            .flex_shrink_0()
+                            .w(px(20.0))
+                            .h_full()
+                            .border_r_1()
+                            .border_color(rgb(theme_c.border))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(rgb(theme_c.bg_hover)))
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, _ev, _w, cx| {
+                                    cx.stop_propagation();
+                                    if let Some(s) = this.sftp_state_mut(tab_id) {
+                                        let max_x: f32 = s.local_bc_scroll.max_offset().x.into();
+                                        let cur_x: f32 = (-f32::from(s.local_bc_scroll.offset().x))
+                                            .clamp(0.0, max_x.max(0.0));
+                                        let next_x = (cur_x - 140.0).max(0.0);
+                                        s.local_bc_scroll
+                                            .set_offset(gpui::point(px(-next_x), px(0.0)));
+                                    }
+                                    cx.notify();
+                                }),
+                            )
+                            .child(icon(ICON_ARROW_LEFT, 11.0, theme_c.text_secondary))
+                    }))
+                    .child(bc)
+                    .children(l_can_right.then(|| {
+                        div()
+                            .id(("sftp-l-bc-right", tab_id))
+                            .flex_shrink_0()
+                            .w(px(20.0))
+                            .h_full()
+                            .border_l_1()
+                            .border_color(rgb(theme_c.border))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(rgb(theme_c.bg_hover)))
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, _ev, _w, cx| {
+                                    cx.stop_propagation();
+                                    if let Some(s) = this.sftp_state_mut(tab_id) {
+                                        let max_x: f32 = s.local_bc_scroll.max_offset().x.into();
+                                        let cur_x: f32 = (-f32::from(s.local_bc_scroll.offset().x))
+                                            .clamp(0.0, max_x.max(0.0));
+                                        let next_x = (cur_x + 140.0).min(max_x.max(0.0));
+                                        s.local_bc_scroll
+                                            .set_offset(gpui::point(px(-next_x), px(0.0)));
+                                    }
+                                    cx.notify();
+                                }),
+                            )
+                            .child(icon(ICON_ARROW_RIGHT, 11.0, theme_c.text_secondary))
+                    }))
             });
 
         let lw = sftp_state.local_col_widths;
@@ -1227,6 +1313,7 @@ impl HyperShellWorkspace {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, _ev, _w, cx| {
+                    let _ = this.commit_any_sftp_inline_rename(tab_id, cx);
                     if let Some(s) = this.sftp_state_mut(tab_id) {
                         s.active_pane_is_remote = false;
                         s.selected_local = None;
@@ -1325,15 +1412,22 @@ impl HyperShellWorkspace {
                                 this.sftp_open_local_file_editor(tab_id, path.clone(), cx);
                             }
                         } else {
+                            let was_editing_this_row = this
+                                .sftp_state(tab_id)
+                                .and_then(|s| s.inline_rename_local.as_ref())
+                                .is_some_and(|(rp, _)| rp == &path_sel);
+                            let (had_rename, _) = this.commit_any_sftp_inline_rename(tab_id, cx);
+                            if was_editing_this_row {
+                                if let Some(s) = this.sftp_state_mut(tab_id) {
+                                    s.last_local_click = None;
+                                }
+                                cx.notify();
+                                return;
+                            }
+                            let _ = had_rename;
                             let mut trigger_inline_rename: Option<(String, String)> = None;
                             if let Some(s) = this.sftp_state_mut(tab_id) {
                                 s.bookmark_outlined_local = None;
-                                s.inline_rename_remote = None;
-                                if let Some((ref ren_p, _)) = s.inline_rename_local {
-                                    if ren_p != &path_sel {
-                                        s.inline_rename_local = None;
-                                    }
-                                }
                                 if ev.modifiers.control || ev.modifiers.platform {
                                     if !s.selected_local_set.remove(&path_sel) {
                                         s.selected_local_set.insert(path_sel.clone());
@@ -1639,9 +1733,11 @@ impl HyperShellWorkspace {
                                 .as_ref()
                                 .filter(|(rp, _)| rp == &entry.path)
                             {
+                                let rename_w = estimate_inline_rename_width(&entry.name);
                                 div()
+                                    .w(px(rename_w))
+                                    .max_w_full()
                                     .min_w_0()
-                                    .flex_1()
                                     .h(px(22.0))
                                     .on_mouse_down(MouseButton::Left, |_, _, cx| {
                                         cx.stop_propagation();
@@ -1654,7 +1750,9 @@ impl HyperShellWorkspace {
                                         {
                                             "enter" => {
                                                 cx.stop_propagation();
-                                                this.commit_sftp_inline_rename(tab_id, false, cx);
+                                                let _ = this.commit_sftp_inline_rename(
+                                                    tab_id, false, cx,
+                                                );
                                             }
                                             "escape" => {
                                                 cx.stop_propagation();
@@ -1994,12 +2092,16 @@ impl HyperShellWorkspace {
                         MouseButton::Left,
                         cx.listener(move |this, _ev, _w, cx| {
                             cx.stop_propagation();
+                            let (_, remote_dispatched) =
+                                this.commit_any_sftp_inline_rename(tab_id, cx);
                             if let Some(s) = this.sftp_state_mut(tab_id) {
                                 s.remote_sort = (SftpSortField::Name, true);
                                 s.selected_remote = None;
                                 s.selected_remote_set.clear();
                             }
-                            this.sftp_refresh_remote(tab_id, cx);
+                            if !remote_dispatched {
+                                this.sftp_refresh_remote(tab_id, cx);
+                            }
                         }),
                     )
                     .child(icon(ICON_REFRESH, 12.5, theme_c.text_secondary)),
@@ -2052,20 +2154,23 @@ impl HyperShellWorkspace {
                     segs.push((part.to_string(), acc.clone()));
                 }
 
+                let r_max_x: f32 = sftp_state.remote_bc_scroll.max_offset().x.into();
+                let r_cur_x: f32 = (-f32::from(sftp_state.remote_bc_scroll.offset().x))
+                    .clamp(0.0, r_max_x.max(0.0));
+                let r_can_left = r_max_x > 1.0 && r_cur_x > 1.0;
+                let r_can_right = r_max_x > 1.0 && (r_max_x - r_cur_x) > 1.0;
+
                 let mut bc = div()
                     .id(("sftp-r-addr-bc", tab_id))
                     .flex_1()
                     .min_w_0()
-                    .h(px(28.0))
-                    .px(px(8.0))
-                    .rounded(px(6.0))
-                    .bg(rgb(theme_c.bg_surface))
-                    .border_1()
-                    .border_color(rgb(theme_c.border))
+                    .h_full()
+                    .px(px(6.0))
                     .flex()
                     .items_center()
                     .gap(px(2.0))
-                    .overflow_hidden()
+                    .overflow_x_scroll()
+                    .track_scroll(&sftp_state.remote_bc_scroll)
                     .cursor_text()
                     .on_mouse_down(
                         MouseButton::Left,
@@ -2079,7 +2184,7 @@ impl HyperShellWorkspace {
                                 inp.update(cx, |i, cx| {
                                     i.set_value(d, cx);
                                     i.select_all(cx);
-                                    i.focus_handle().focus(window);
+                                    i.focus_handle().clone().focus(window, cx);
                                 });
                             }
                             cx.notify();
@@ -2128,7 +2233,79 @@ impl HyperShellWorkspace {
                             .child(label),
                     );
                 }
-                bc
+                div()
+                    .id(("sftp-r-addr-shell", tab_id))
+                    .flex_1()
+                    .min_w_0()
+                    .h(px(28.0))
+                    .rounded(px(6.0))
+                    .bg(rgb(theme_c.bg_surface))
+                    .border_1()
+                    .border_color(rgb(theme_c.border))
+                    .overflow_hidden()
+                    .flex()
+                    .items_center()
+                    .children(r_can_left.then(|| {
+                        div()
+                            .id(("sftp-r-bc-left", tab_id))
+                            .flex_shrink_0()
+                            .w(px(20.0))
+                            .h_full()
+                            .border_r_1()
+                            .border_color(rgb(theme_c.border))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(rgb(theme_c.bg_hover)))
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, _ev, _w, cx| {
+                                    cx.stop_propagation();
+                                    if let Some(s) = this.sftp_state_mut(tab_id) {
+                                        let max_x: f32 = s.remote_bc_scroll.max_offset().x.into();
+                                        let cur_x: f32 = (-f32::from(s.remote_bc_scroll.offset().x))
+                                            .clamp(0.0, max_x.max(0.0));
+                                        let next_x = (cur_x - 140.0).max(0.0);
+                                        s.remote_bc_scroll
+                                            .set_offset(gpui::point(px(-next_x), px(0.0)));
+                                    }
+                                    cx.notify();
+                                }),
+                            )
+                            .child(icon(ICON_ARROW_LEFT, 11.0, theme_c.text_secondary))
+                    }))
+                    .child(bc)
+                    .children(r_can_right.then(|| {
+                        div()
+                            .id(("sftp-r-bc-right", tab_id))
+                            .flex_shrink_0()
+                            .w(px(20.0))
+                            .h_full()
+                            .border_l_1()
+                            .border_color(rgb(theme_c.border))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(rgb(theme_c.bg_hover)))
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, _ev, _w, cx| {
+                                    cx.stop_propagation();
+                                    if let Some(s) = this.sftp_state_mut(tab_id) {
+                                        let max_x: f32 = s.remote_bc_scroll.max_offset().x.into();
+                                        let cur_x: f32 = (-f32::from(s.remote_bc_scroll.offset().x))
+                                            .clamp(0.0, max_x.max(0.0));
+                                        let next_x = (cur_x + 140.0).min(max_x.max(0.0));
+                                        s.remote_bc_scroll
+                                            .set_offset(gpui::point(px(-next_x), px(0.0)));
+                                    }
+                                    cx.notify();
+                                }),
+                            )
+                            .child(icon(ICON_ARROW_RIGHT, 11.0, theme_c.text_secondary))
+                    }))
             });
 
         // Percentage column widths (single-pane includes File Type column)
@@ -2345,6 +2522,7 @@ impl HyperShellWorkspace {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, _ev, _w, cx| {
+                    let _ = this.commit_any_sftp_inline_rename(tab_id, cx);
                     if let Some(s) = this.sftp_state_mut(tab_id) {
                         s.active_pane_is_remote = true;
                         s.selected_remote = None;
@@ -2444,15 +2622,22 @@ impl HyperShellWorkspace {
                                 this.sftp_preview_remote_file(tab_id, rpath.clone(), cx);
                             }
                         } else {
+                            let was_editing_this_row = this
+                                .sftp_state(tab_id)
+                                .and_then(|s| s.inline_rename_remote.as_ref())
+                                .is_some_and(|(rp, _)| rp == &rpath_sel);
+                            let (had_rename, _) = this.commit_any_sftp_inline_rename(tab_id, cx);
+                            if was_editing_this_row {
+                                if let Some(s) = this.sftp_state_mut(tab_id) {
+                                    s.last_remote_click = None;
+                                }
+                                cx.notify();
+                                return;
+                            }
+                            let _ = had_rename;
                             let mut trigger_inline_rename: Option<(String, String)> = None;
                             if let Some(s) = this.sftp_state_mut(tab_id) {
                                 s.bookmark_outlined_remote = None;
-                                s.inline_rename_local = None;
-                                if let Some((ref ren_p, _)) = s.inline_rename_remote {
-                                    if ren_p != &rpath_sel {
-                                        s.inline_rename_remote = None;
-                                    }
-                                }
                                 if ev.modifiers.control || ev.modifiers.platform {
                                     if !s.selected_remote_set.remove(&rpath_sel) {
                                         s.selected_remote_set.insert(rpath_sel.clone());
@@ -2787,9 +2972,11 @@ impl HyperShellWorkspace {
                             .as_ref()
                             .filter(|(rp, _)| rp == &entry.path)
                         {
+                            let rename_w = estimate_inline_rename_width(&entry.name);
                             div()
+                                .w(px(rename_w))
+                                .max_w_full()
                                 .min_w_0()
-                                .flex_1()
                                 .h(px(22.0))
                                 .on_mouse_down(MouseButton::Left, |_, _, cx| {
                                     cx.stop_propagation();
@@ -2802,7 +2989,9 @@ impl HyperShellWorkspace {
                                     {
                                         "enter" => {
                                             cx.stop_propagation();
-                                            this.commit_sftp_inline_rename(tab_id, true, cx);
+                                            let _ = this.commit_sftp_inline_rename(
+                                                tab_id, true, cx,
+                                            );
                                         }
                                         "escape" => {
                                             cx.stop_propagation();
@@ -3103,7 +3292,7 @@ impl HyperShellWorkspace {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, _ev, _w, cx| {
-                    let mut changed = false;
+                    let (mut changed, _) = this.commit_any_sftp_inline_rename(tab_id, cx);
                     if this.open_dropdown_id.is_some() {
                         this.open_dropdown_id = None;
                         changed = true;
@@ -3136,7 +3325,7 @@ impl HyperShellWorkspace {
                     if let Some(s) = this.sftp_state_mut(tab_id) {
                         s.search_open = !s.search_open;
                         if s.search_open {
-                            s.filter_input.read(cx).focus_handle().focus(window);
+                            s.filter_input.read(cx).focus_handle().clone().focus(window, cx);
                         }
                     }
                     cx.notify();

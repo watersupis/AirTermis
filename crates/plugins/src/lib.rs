@@ -1,6 +1,8 @@
 use anyhow::{Context, Result};
 use hypershell_core::config_dir;
-pub use hypershell_plugin_api::{HyperShellPlugin, PluginCategory, PluginDescriptor};
+pub use hypershell_plugin_api::{
+    HyperShellPlugin, PluginCapability, PluginCategory, PluginDescriptor, PluginPermission,
+};
 pub use hypershell_plugin_docker_manager as docker_manager;
 pub use hypershell_plugin_host_monitor as host_monitor;
 pub use hypershell_plugin_mcp as mcp;
@@ -101,8 +103,12 @@ pub fn package_external_plugin(plugin_dir: &Path, output_path: Option<&Path>) ->
     Ok(out_file)
 }
 
-/// Install an external plugin from a `.hsplugin` (or `.zip`) package into `~/.hypershell-gpui/plugins/<id>/`.
-pub fn install_external_plugin(package_path: &Path) -> Result<PluginDescriptor> {
+/// Install or update an external plugin from a `.hsplugin` (or `.zip`) package into `~/.hypershell-gpui/plugins/<id>/`.
+/// Returns `(descriptor, was_update)`.
+pub fn install_or_update_external_plugin(
+    package_path: &Path,
+    existing_ids: &[String],
+) -> Result<(PluginDescriptor, bool)> {
     let file = fs::File::open(package_path)
         .with_context(|| format!("Cannot open package {}", package_path.display()))?;
     let mut archive = ZipArchive::new(file)
@@ -117,7 +123,7 @@ pub fn install_external_plugin(package_path: &Path) -> Result<PluginDescriptor> 
         if rel.file_name().and_then(|n| n.to_str()) == Some("plugin.json")
             && rel.components().count() <= 2
         {
-            manifest_entry_name = Some(f.name().to_string());
+            manifest_entry_name = Some(f.name()?.into_owned());
             break;
         }
     }
@@ -136,6 +142,7 @@ pub fn install_external_plugin(package_path: &Path) -> Result<PluginDescriptor> 
     validate_plugin_id(&desc.id)?;
 
     let dest_root = external_plugins_dir().join(&desc.id);
+    let was_update = dest_root.exists() || existing_ids.iter().any(|id| id == &desc.id);
     if dest_root.exists() {
         fs::remove_dir_all(&dest_root)?;
     }
@@ -171,18 +178,26 @@ pub fn install_external_plugin(package_path: &Path) -> Result<PluginDescriptor> 
 
     desc.builtin = false;
     desc.root_dir = Some(dest_root);
+    Ok((desc, was_update))
+}
+
+/// Install an external plugin from a `.hsplugin` (or `.zip`) package into `~/.hypershell-gpui/plugins/<id>/`.
+pub fn install_external_plugin(package_path: &Path) -> Result<PluginDescriptor> {
+    let (desc, _) = install_or_update_external_plugin(package_path, &[])?;
     Ok(desc)
 }
 
-/// Uninstall a user-installed external plugin from `~/.hypershell-gpui/plugins/<id>/`.
-pub fn uninstall_external_plugin(plugin_id: &str) -> Result<()> {
+/// Uninstall an external plugin. Removes `~/.hypershell-gpui/plugins/<id>/` if present.
+/// Returns `Ok(true)` if a directory was removed, `Ok(false)` if it was a bundled external plugin.
+pub fn uninstall_external_plugin(plugin_id: &str) -> Result<bool> {
     validate_plugin_id(plugin_id)?;
     let target = external_plugins_dir().join(plugin_id);
-    if !target.exists() {
-        anyhow::bail!("External plugin {plugin_id} is not installed in {}", target.display());
+    if target.exists() {
+        fs::remove_dir_all(&target)?;
+        Ok(true)
+    } else {
+        Ok(false)
     }
-    fs::remove_dir_all(&target)?;
-    Ok(())
 }
 
 /// Core + built-in plugin crates registered via `HyperShellPlugin` trait.
@@ -197,9 +212,15 @@ pub fn builtin_plugins() -> Vec<PluginDescriptor> {
         PluginDescriptor {
             id: "local-terminal".into(),
             name: "本地终端".into(),
-            version: "0.4.0".into(),
+            version: "0.1.0".into(),
             description: "PowerShell、CMD、Git Bash 与全部 WSL 发行版自动检测".into(),
             builtin: true,
+            permissions: vec![
+                PluginPermission::LocalExec,
+                PluginPermission::TerminalWrite,
+                PluginPermission::UiPanel,
+            ],
+            capabilities: vec![PluginCapability::LocalTerminal],
             command: None,
             args: vec![],
             root_dir: None,
@@ -207,9 +228,15 @@ pub fn builtin_plugins() -> Vec<PluginDescriptor> {
         PluginDescriptor {
             id: "ssh".into(),
             name: "SSH 客户端".into(),
-            version: "0.4.0".into(),
+            version: "0.1.0".into(),
             description: "基于 russh 的纯 Rust SSH 交互终端、私钥与密码认证".into(),
             builtin: true,
+            permissions: vec![
+                PluginPermission::SshExec,
+                PluginPermission::TerminalWrite,
+                PluginPermission::UiPanel,
+            ],
+            capabilities: vec![PluginCapability::SshClient],
             command: None,
             args: vec![],
             root_dir: None,
@@ -217,9 +244,26 @@ pub fn builtin_plugins() -> Vec<PluginDescriptor> {
         PluginDescriptor {
             id: "system-logs".into(),
             name: "系统日志".into(),
-            version: "0.4.0".into(),
+            version: "0.1.0".into(),
             description: "SQLite 审计日志，实时记录 SSH / SFTP / MCP 调用详情".into(),
             builtin: true,
+            permissions: vec![PluginPermission::SystemLogs, PluginPermission::UiPanel],
+            capabilities: vec![PluginCapability::SystemLogs],
+            command: None,
+            args: vec![],
+            root_dir: None,
+        },
+        PluginDescriptor {
+            id: "quick-command-center".into(),
+            name: "快捷指令中心".into(),
+            version: "0.1.0".into(),
+            description: "内置公共命令库、个人多行快捷指令管理与多终端命令广播联动".into(),
+            builtin: true,
+            permissions: vec![PluginPermission::TerminalWrite, PluginPermission::UiPanel],
+            capabilities: vec![
+                PluginCapability::QuickCommands,
+                PluginCapability::CommandBroadcast,
+            ],
             command: None,
             args: vec![],
             root_dir: None,
@@ -233,6 +277,7 @@ pub fn builtin_plugins() -> Vec<PluginDescriptor> {
 }
 
 /// External plugin crates (`org.*`) + dynamically discovered user plugins in `~/.hypershell-gpui/plugins/*/plugin.json`.
+/// User-installed packages override bundled external plugins with the same `id`.
 pub fn discover_external_plugins() -> Vec<PluginDescriptor> {
     let official_external: Vec<Box<dyn HyperShellPlugin>> = vec![
         Box::new(host_monitor::HostMonitorPlugin),
@@ -260,7 +305,11 @@ pub fn discover_external_plugins() -> Vec<PluginDescriptor> {
                 {
                     desc.builtin = false;
                     desc.root_dir = Some(path);
-                    list.push(desc);
+                    if let Some(existing) = list.iter_mut().find(|p| p.id == desc.id) {
+                        *existing = desc;
+                    } else {
+                        list.push(desc);
+                    }
                 }
             }
         }
@@ -272,6 +321,13 @@ pub fn list_all_plugins() -> Vec<PluginDescriptor> {
     let mut all = builtin_plugins();
     all.extend(discover_external_plugins());
     all
+}
+
+pub fn list_active_plugins(uninstalled_ids: &[String]) -> Vec<PluginDescriptor> {
+    list_all_plugins()
+        .into_iter()
+        .filter(|p| p.builtin || !uninstalled_ids.iter().any(|u| u == &p.id))
+        .collect()
 }
 
 /// Scaffold a runnable external plugin template under `~/.hypershell-gpui/plugins/org.hypershell.<slug>/`.
@@ -311,6 +367,8 @@ pub fn scaffold_external_plugin(slug: &str) -> Result<PathBuf> {
         version: "0.1.0".into(),
         description: "通过「新建外置插件模板」自动生成，可直接修改 plugin.json 自定义命令。".into(),
         builtin: false,
+        permissions: vec![PluginPermission::LocalExec],
+        capabilities: vec![],
         command: Some(cmd),
         args,
         root_dir: None,

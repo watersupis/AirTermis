@@ -65,4 +65,7 @@ cargo build --release --bin hypershell
 2. **SFTP 连接池错误处理**：在 `crates/ssh/src/sftp.rs` 中，SFTP 协议层错误（如 `Permission denied`、`No such file`、`Failure`）不得驱逐底层 SSH/SFTP 连接池会话；仅传输/连接中断才重建连接。
 3. **SFTP 传输与冲突管线**：上传、下载、本地复制/移动、远程复制/移动统一走 `SftpTransferDirection` + `sftp_queue_transfers` 管线，复用冲突决策弹窗与传输进度弹窗；跨窗格禁止剪切，仅允许复制粘贴（上传/下载）。
 4. **Windows 无黑窗**：`apps/hypershell/src/main.rs` 启用 `#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]`（或按需隐藏控制台），调用子进程时注意 `CREATE_NO_WINDOW`。
-5. **编码与 Git 纪律**：新增/修改文件统一使用 UTF-8 无 BOM；未经用户明确要求，不自动执行 `git commit`、`git push` 或修改远程分支；操作本地进程时避免误杀当前正在提供 MCP 服务的 `hypershell` 进程。
+5. **插件版本与解耦规范**：
+   - 所有内置/外置插件版本均独立维护，从 `0.1.0` 起步（不继承主工程 `workspace.package.version`）；每更新一次某插件的功能，对应插件的 `Cargo.toml` 与 `plugin.json`（或内置描述）版本号自动递增（如 `0.1.0` -> `0.1.1`）。
+   - 插件通过 `crates/plugin-api` 声明 `permissions: Vec<PluginPermission>` 与 `capabilities: Vec<PluginCapability>`；主 UI 框架（`crates/ui`）必须通过 `has_capability` / `plugin_has_permission` 接口判断是否渲染对应入口或允许执行，严禁硬编码具体插件 ID，插件之间也不得直接耦合。
+6. **编码与 Git 纪律**：新增/修改文件统一使用 UTF-8 无 BOM；未经用户明确要求，不自动执行 `git commit`、`git push` 或修改远程分支；操作本地进程时避免误杀当前正在提供 MCP 服务的 `hypershell` 进程。

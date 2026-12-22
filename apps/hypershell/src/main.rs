@@ -2,8 +2,7 @@
 
 use clap::Parser;
 use gpui::{
-    AppContext, Application, Bounds, TitlebarOptions, WindowBounds, WindowDecorations,
-    WindowOptions, px, size,
+    AppContext, Bounds, TitlebarOptions, WindowBounds, WindowDecorations, WindowOptions, px, size,
 };
 use hypershell_storage::Storage;
 use hypershell_ui::{EmbeddedAssets, HyperShellWorkspace, LaunchMode};
@@ -100,7 +99,7 @@ fn main() {
 
     if let Some(pid) = cli.uninstall_plugin {
         match hypershell_plugins::uninstall_external_plugin(&pid) {
-            Ok(()) => println!("Uninstalled plugin: {pid}"),
+            Ok(_) => println!("Uninstalled plugin: {pid}"),
             Err(e) => {
                 eprintln!("Failed to uninstall plugin: {e:#}");
                 std::process::exit(1);
@@ -148,24 +147,26 @@ fn main() {
         "HyperShell"
     };
 
-    Application::new().with_assets(EmbeddedAssets).run(move |cx| {
-        let bounds = Bounds::centered(None, size(px(1280.0), px(800.0)), cx);
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            window_decorations: Some(WindowDecorations::Client),
-            titlebar: Some(TitlebarOptions {
-                title: Some(window_title.into()),
-                appears_transparent: true,
-                traffic_light_position: None,
-            }),
-            ..Default::default()
-        };
+    gpui_platform::application()
+        .with_assets(EmbeddedAssets)
+        .run(move |cx| {
+            let bounds = Bounds::centered(None, size(px(1280.0), px(800.0)), cx);
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                window_decorations: Some(WindowDecorations::Client),
+                titlebar: Some(TitlebarOptions {
+                    title: Some(window_title.into()),
+                    appears_transparent: true,
+                    traffic_light_position: None,
+                }),
+                ..Default::default()
+            };
 
-        let mode = launch_mode.clone();
-        cx.open_window(options, move |window, cx| {
-            window.set_window_title(window_title);
-            cx.new(|cx| HyperShellWorkspace::new_with_mode(mode, window, cx))
-        })
-        .expect("Failed to open HyperShell GPUI window");
-    });
+            let mode = launch_mode.clone();
+            cx.open_window(options, move |window, cx| {
+                window.set_window_title(window_title);
+                cx.new(|cx| HyperShellWorkspace::new_with_mode(mode, window, cx))
+            })
+            .detach();
+        });
 }

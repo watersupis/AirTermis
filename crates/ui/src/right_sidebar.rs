@@ -1,15 +1,17 @@
 use crate::icons::{
-    ICON_CHEVRON_DOWN, ICON_CHEVRON_RIGHT, ICON_CLOSE, ICON_PAUSE, ICON_PLAY, ICON_REFRESH,
-    ICON_TRASH, icon,
+    ICON_BROADCAST, ICON_CHEVRON_DOWN, ICON_CHEVRON_RIGHT, ICON_CLOSE, ICON_EDIT, ICON_PAUSE,
+    ICON_PLAY, ICON_PLUS, ICON_REFRESH, ICON_TRASH, icon,
 };
 use crate::text_input::TextInput;
+use crate::toast::ToastLevel;
 use crate::tooltip::text_tooltip;
 use crate::workspace::{HyperShellWorkspace, SessionKind, TabBody};
 use gpui::{
-    Context, Div, Entity, FontWeight, InteractiveElement, MouseButton, ParentElement,
-    StatefulInteractiveElement, Styled, div, px, rgb,
+    AppContext, Context, Div, Entity, FontWeight, InteractiveElement, MouseButton, ParentElement,
+    StatefulInteractiveElement, Styled, div, px, rgb, rgba,
 };
-use hypershell_core::{AppTheme, Locale};
+use hypershell_core::{AppTheme, Locale, QuickCommandSnippet, ThemeVariant};
+use hypershell_plugins::PluginCapability;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
@@ -221,16 +223,17 @@ impl HyperShellWorkspace {
         execute_enter: bool,
         cx: &mut Context<Self>,
     ) {
-        let payload = if execute_enter && !cmd.ends_with('\n') && !cmd.ends_with('\r') {
-            format!("{cmd}\r")
+        let normalized = cmd.replace("\r\n", "\n").replace('\n', "\r");
+        let payload = if execute_enter && !normalized.ends_with('\r') {
+            format!("{normalized}\r")
         } else {
-            cmd.to_string()
+            normalized
         };
 
-        if self.broadcast_enabled {
+        if self.broadcast_enabled && self.has_capability(PluginCapability::CommandBroadcast) {
             let mut sent = 0usize;
             for tab in &self.tabs {
-                if self.broadcast_target_tabs.contains(&tab.id) {
+                if self.broadcast_target_tabs.contains(&tab.id) && tab.kind == SessionKind::Ssh {
                     if let TabBody::Terminal { view, .. } = &tab.body {
                         view.read(cx).send_text(&payload);
                         sent += 1;
@@ -238,10 +241,21 @@ impl HyperShellWorkspace {
                 }
             }
             self.status_message = if sent == 0 {
-                "广播已开启，但没有选中任何终端：请在上方点选要广播的会话".into()
+                "广播已开启，但没有选中任何主机终端：请在上方点选要广播的主机会话".into()
             } else {
-                format!("已广播命令至 {sent} 个终端").into()
+                format!("已广播命令至 {sent} 个主机终端").into()
             };
+            cx.notify();
+            return;
+        }
+
+        if !self.is_active_tab_host_terminal() {
+            self.push_toast(
+                ToastLevel::Warning,
+                "无法发送指令",
+                "请先聚焦在主机终端页签下，或开启「命令广播」后再发送",
+                cx,
+            );
             cx.notify();
             return;
         }
@@ -250,17 +264,14 @@ impl HyperShellWorkspace {
             if let Some(tab) = self.tabs.iter().find(|t| t.id == active_id) {
                 if let TabBody::Terminal { view, .. } = &tab.body {
                     view.read(cx).send_text(&payload);
-                    self.status_message = format!("已发送命令: {}", cmd.trim()).into();
+                    let first_line = cmd.lines().next().unwrap_or(cmd).trim();
+                    self.status_message = format!("已发送命令: {first_line}").into();
                     cx.notify();
                     return;
                 }
             }
         }
 
-        if let Ok(mut cb) = arboard::Clipboard::new() {
-            let _ = cb.set_text(cmd.to_string());
-            self.status_message = "无活动终端，已复制命令到剪贴板".into();
-        }
         cx.notify();
     }
 
@@ -269,14 +280,14 @@ impl HyperShellWorkspace {
         theme: &AppTheme,
         cx: &mut Context<Self>,
     ) -> Option<Div> {
-        if !self.broadcast_enabled {
+        if !self.broadcast_enabled || !self.has_capability(PluginCapability::CommandBroadcast) {
             return None;
         }
 
         let term_tabs: Vec<(usize, String)> = self
             .tabs
             .iter()
-            .filter(|t| matches!(t.kind, SessionKind::Local | SessionKind::Ssh))
+            .filter(|t| t.kind == SessionKind::Ssh)
             .map(|t| (t.id, t.title.to_string()))
             .collect();
         let total = term_tabs.len();
@@ -417,6 +428,96 @@ impl HyperShellWorkspace {
         }
     }
 
+    fn resolved_quick_snippets(&self) -> Vec<QuickCommandSnippet> {
+        match &self.settings.quick_snippets {
+            Some(list) => list.clone(),
+            None => BUILTIN_QUICK_SNIPPETS
+                .iter()
+                .enumerate()
+                .map(|(i, (title, cmd))| QuickCommandSnippet {
+                    id: format!("builtin-snip-{i}"),
+                    title: (*title).to_string(),
+                    command: (*cmd).to_string(),
+                })
+                .collect(),
+        }
+    }
+
+    fn ensure_quick_snippets_mut(&mut self) -> &mut Vec<QuickCommandSnippet> {
+        if self.settings.quick_snippets.is_none() {
+            let defaults = self.resolved_quick_snippets();
+            self.settings.quick_snippets = Some(defaults);
+        }
+        self.settings.quick_snippets.as_mut().unwrap()
+    }
+
+    fn save_quick_snippet_form(&mut self, cx: &mut Context<Self>) {
+        let title = self.quick_cmd_title_input.read(cx).value().trim().to_string();
+        let mut lines: Vec<String> = self
+            .quick_cmd_lines
+            .iter()
+            .map(|inp| inp.read(cx).value().trim_end().to_string())
+            .collect();
+        while lines.last().is_some_and(|l| l.trim().is_empty()) {
+            lines.pop();
+        }
+        let command = lines.join("\n");
+        if title.is_empty() || command.trim().is_empty() {
+            self.push_toast(
+                ToastLevel::Warning,
+                "信息不完整",
+                "指令名称与命令内容不能为空",
+                cx,
+            );
+            return;
+        }
+        let editing_id = self.quick_cmd_editing_id.clone();
+        let list = self.ensure_quick_snippets_mut();
+        if let Some(eid) = editing_id {
+            if let Some(item) = list.iter_mut().find(|s| s.id == eid) {
+                item.title = title.clone();
+                item.command = command;
+            }
+        } else {
+            let id = format!("snip-{}", uuid::Uuid::new_v4());
+            list.insert(
+                0,
+                QuickCommandSnippet {
+                    id,
+                    title: title.clone(),
+                    command,
+                },
+            );
+        }
+        self.persist_settings();
+        self.quick_cmd_form_open = false;
+        self.quick_cmd_editing_id = None;
+        self.quick_cmd_title_input
+            .update(cx, |i, cx| i.set_value("", cx));
+        self.quick_cmd_lines = vec![
+            cx.new(|cx| TextInput::new("第 1 行命令（如：sudo systemctl reload nginx）", cx)),
+        ];
+        self.push_toast(ToastLevel::Success, "已保存快捷指令", title, cx);
+        cx.notify();
+    }
+
+    fn delete_quick_snippet(&mut self, id: &str, cx: &mut Context<Self>) {
+        let list = self.ensure_quick_snippets_mut();
+        let removed = list
+            .iter()
+            .position(|s| s.id == id)
+            .map(|pos| list.remove(pos));
+        if let Some(item) = removed {
+            if self.quick_cmd_editing_id.as_deref() == Some(id) {
+                self.quick_cmd_form_open = false;
+                self.quick_cmd_editing_id = None;
+            }
+            self.persist_settings();
+            self.push_toast(ToastLevel::Info, "已删除快捷指令", item.title, cx);
+            cx.notify();
+        }
+    }
+
     fn render_quick_commands_sidebar(&self, theme: &AppTheme, cx: &mut Context<Self>) -> Div {
         let filter = self
             .quick_cmd_filter
@@ -432,51 +533,201 @@ impl HyperShellWorkspace {
             .min_h_0()
             .flex()
             .flex_col()
-            .gap(px(4.0))
+            .gap(px(5.0))
             .overflow_y_scroll();
 
         if active_tab == QuickCommandsTab::Snippets {
-            for (idx, (title, cmd)) in BUILTIN_QUICK_SNIPPETS.iter().enumerate() {
+            let snippets = self.resolved_quick_snippets();
+            if snippets.is_empty() {
+                list = list.child(
+                    div()
+                        .py(px(16.0))
+                        .text_xs()
+                        .text_color(rgb(theme.text_muted))
+                        .child("暂无快捷指令，点击上方「+ 新增」添加。"),
+                );
+            }
+            for (idx, snip) in snippets.into_iter().enumerate() {
                 if !filter.is_empty()
-                    && !title.to_lowercase().contains(&filter)
-                    && !cmd.to_lowercase().contains(&filter)
+                    && !snip.title.to_lowercase().contains(&filter)
+                    && !snip.command.to_lowercase().contains(&filter)
                 {
                     continue;
                 }
-                let cmd_owned = (*cmd).to_string();
+                let cmd_run = snip.command.clone();
+                let id_edit = snip.id.clone();
+                let title_edit = snip.title.clone();
+                let cmd_edit = snip.command.clone();
+                let id_del = snip.id.clone();
+                let theme_c = *theme;
+                let line_count = snip.command.lines().count().max(1);
+                let mut cmd_preview = div().flex().flex_col().gap(px(1.0));
+                for ln in snip.command.lines().take(4) {
+                    cmd_preview = cmd_preview.child(
+                        div()
+                            .whitespace_nowrap()
+                            .overflow_hidden()
+                            .text_ellipsis()
+                            .text_size(px(11.0))
+                            .text_color(rgb(theme_c.text_muted))
+                            .child(ln.to_string()),
+                    );
+                }
+                if line_count > 4 {
+                    cmd_preview = cmd_preview.child(
+                        div()
+                            .text_size(px(10.0))
+                            .text_color(rgb(theme_c.text_muted))
+                            .child(format!("... 共 {line_count} 行")),
+                    );
+                }
                 list = list.child(
                     div()
                         .id(("qsnip", idx))
                         .px(px(10.0))
                         .py(px(7.0))
                         .rounded(px(6.0))
-                        .bg(rgb(theme.bg_canvas))
+                        .bg(rgb(theme_c.bg_canvas))
                         .border_1()
-                        .border_color(rgb(theme.border))
+                        .border_color(rgb(theme_c.border))
                         .cursor_pointer()
-                        .hover(move |s| s.border_color(rgb(theme.accent)))
+                        .hover(move |s| s.border_color(rgb(theme_c.accent)))
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(move |this, _ev, _window, cx| {
-                                this.send_command_to_active_or_broadcast(&cmd_owned, true, cx);
+                                this.send_command_to_active_or_broadcast(&cmd_run, true, cx);
                             }),
                         )
                         .flex()
                         .flex_col()
-                        .gap(px(2.0))
+                        .gap(px(3.0))
                         .child(
                             div()
-                                .text_xs()
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(rgb(theme.text_primary))
-                                .child(*title),
+                                .flex()
+                                .items_center()
+                                .justify_between()
+                                .gap(px(6.0))
+                                .child(
+                                    div()
+                                        .min_w_0()
+                                        .flex_1()
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(5.0))
+                                        .child(
+                                            div()
+                                                .min_w_0()
+                                                .whitespace_nowrap()
+                                                .overflow_hidden()
+                                                .text_ellipsis()
+                                                .text_xs()
+                                                .font_weight(FontWeight::MEDIUM)
+                                                .text_color(rgb(theme_c.text_primary))
+                                                .child(snip.title),
+                                        )
+                                        .children((line_count > 1).then(|| {
+                                            div()
+                                                .flex_shrink_0()
+                                                .px(px(4.0))
+                                                .py(px(0.5))
+                                                .rounded(px(3.0))
+                                                .bg(rgb(theme_c.bg_surface))
+                                                .border_1()
+                                                .border_color(rgb(theme_c.border))
+                                                .text_size(px(9.5))
+                                                .text_color(rgb(theme_c.accent))
+                                                .child(format!("{line_count}行"))
+                                        })),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(3.0))
+                                        .child(
+                                            div()
+                                                .id(("qsnip-edit", idx))
+                                                .w(px(20.0))
+                                                .h(px(20.0))
+                                                .rounded(px(4.0))
+                                                .flex()
+                                                .items_center()
+                                                .justify_center()
+                                                .cursor_pointer()
+                                                .tooltip(text_tooltip(
+                                                    "编辑指令",
+                                                    theme_c.bg_surface,
+                                                    theme_c.border,
+                                                    theme_c.text_primary,
+                                                ))
+                                                .hover(move |s| s.bg(rgb(theme_c.bg_hover)))
+                                                .on_mouse_down(
+                                                    MouseButton::Left,
+                                                    cx.listener(move |this, _ev, window, cx| {
+                                                        cx.stop_propagation();
+                                                        this.quick_cmd_form_open = true;
+                                                        this.quick_cmd_editing_id =
+                                                            Some(id_edit.clone());
+                                                        let t_v = title_edit.clone();
+                                                        this.quick_cmd_title_input.update(
+                                                            cx,
+                                                            |i, cx| i.set_value(t_v, cx),
+                                                        );
+                                                        let split_lines: Vec<String> = cmd_edit
+                                                            .lines()
+                                                            .map(|s| s.to_string())
+                                                            .collect();
+                                                        this.quick_cmd_lines = if split_lines.is_empty() {
+                                                            vec![cx.new(|cx| TextInput::new("第 1 行命令", cx))]
+                                                        } else {
+                                                            split_lines
+                                                                .into_iter()
+                                                                .enumerate()
+                                                                .map(|(li, val)| {
+                                                                    let ph = format!("第 {} 行命令", li + 1);
+                                                                    cx.new(|cx| TextInput::new(ph, cx).with_value(val))
+                                                                })
+                                                                .collect()
+                                                        };
+                                                        this.quick_cmd_title_input
+                                                            .read(cx)
+                                                            .focus_handle()
+                                                            .clone()
+                                                            .focus(window, cx);
+                                                        cx.notify();
+                                                    }),
+                                                )
+                                                .child(icon(ICON_EDIT, 11.5, theme_c.text_muted)),
+                                        )
+                                        .child(
+                                            div()
+                                                .id(("qsnip-del", idx))
+                                                .w(px(20.0))
+                                                .h(px(20.0))
+                                                .rounded(px(4.0))
+                                                .flex()
+                                                .items_center()
+                                                .justify_center()
+                                                .cursor_pointer()
+                                                .tooltip(text_tooltip(
+                                                    "删除指令",
+                                                    theme_c.bg_surface,
+                                                    theme_c.border,
+                                                    theme_c.text_primary,
+                                                ))
+                                                .hover(move |s| s.bg(rgb(theme_c.bg_hover)))
+                                                .on_mouse_down(
+                                                    MouseButton::Left,
+                                                    cx.listener(move |this, _ev, _window, cx| {
+                                                        cx.stop_propagation();
+                                                        this.delete_quick_snippet(&id_del, cx);
+                                                    }),
+                                                )
+                                                .child(icon(ICON_TRASH, 11.5, theme_c.danger)),
+                                        ),
+                                ),
                         )
-                        .child(
-                            div()
-                                .text_size(px(11.0))
-                                .text_color(rgb(theme.text_muted))
-                                .child(*cmd),
-                        ),
+                        .child(cmd_preview),
                 );
             }
         } else {
@@ -593,6 +844,51 @@ impl HyperShellWorkspace {
             }
         }
 
+        let can_send_directly = self.broadcast_enabled || self.is_active_tab_host_terminal();
+        let has_broadcast_cap = self.has_capability(PluginCapability::CommandBroadcast);
+        let is_dark = theme.variant == ThemeVariant::Dark;
+
+        let mut lines_editor = div().flex().flex_col().gap(px(5.0));
+        let total_lines = self.quick_cmd_lines.len();
+        for (li, line_inp) in self.quick_cmd_lines.iter().enumerate() {
+            lines_editor = lines_editor.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.0))
+                    .child(
+                        div()
+                            .w(px(18.0))
+                            .text_size(px(10.5))
+                            .text_color(rgb(theme.text_muted))
+                            .child(format!("{}.", li + 1)),
+                    )
+                    .child(div().flex_1().min_w_0().child(line_inp.clone()))
+                    .children((total_lines > 1).then(|| {
+                        div()
+                            .id(("qcmd-line-del", li))
+                            .w(px(22.0))
+                            .h(px(22.0))
+                            .rounded(px(4.0))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, _ev, _w, cx| {
+                                    if this.quick_cmd_lines.len() > 1 && li < this.quick_cmd_lines.len() {
+                                        this.quick_cmd_lines.remove(li);
+                                        cx.notify();
+                                    }
+                                }),
+                            )
+                            .child(icon(ICON_CLOSE, 11.0, theme.text_muted))
+                    })),
+            );
+        }
+
         div()
             .w(px(self.right_sidebar_width))
             .flex_shrink_0()
@@ -618,29 +914,89 @@ impl HyperShellWorkspace {
                     )
                     .child(
                         div()
-                            .id("close-right-qcmd")
-                            .w(px(24.0))
-                            .h(px(24.0))
-                            .rounded(px(5.0))
                             .flex()
                             .items_center()
-                            .justify_center()
-                            .cursor_pointer()
-                            .tooltip(text_tooltip(
-                                "关闭右侧边栏",
-                                theme.bg_surface,
-                                theme.border,
-                                theme.text_primary,
-                            ))
-                            .hover(move |s| s.bg(rgb(theme.bg_hover)))
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|this, _ev, _window, cx| {
-                                    this.right_sidebar = RightSidebarMode::None;
-                                    cx.notify();
-                                }),
-                            )
-                            .child(icon(ICON_CLOSE, 13.0, theme.text_secondary)),
+                            .gap(px(6.0))
+                            .children(has_broadcast_cap.then(|| {
+                                div()
+                                    .id("qcmd-broadcast-toggle")
+                                    .px(px(8.0))
+                                    .py(px(3.0))
+                                    .rounded(px(5.0))
+                                    .bg(rgb(if self.broadcast_enabled {
+                                        theme.bg_active
+                                    } else {
+                                        theme.bg_canvas
+                                    }))
+                                    .border_1()
+                                    .border_color(rgb(if self.broadcast_enabled {
+                                        theme.accent
+                                    } else {
+                                        theme.border
+                                    }))
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(4.0))
+                                    .text_size(px(11.0))
+                                    .text_color(rgb(if self.broadcast_enabled {
+                                        theme.accent
+                                    } else {
+                                        theme.text_secondary
+                                    }))
+                                    .cursor_pointer()
+                                    .tooltip(text_tooltip(
+                                        "与快捷指令联动：开启后点击指令将同步广播到所选主机终端",
+                                        theme.bg_surface,
+                                        theme.border,
+                                        theme.text_primary,
+                                    ))
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(|this, _ev, _w, cx| {
+                                            this.toggle_broadcast(cx);
+                                        }),
+                                    )
+                                    .child(icon(
+                                        ICON_BROADCAST,
+                                        11.5,
+                                        if self.broadcast_enabled {
+                                            theme.accent
+                                        } else {
+                                            theme.text_muted
+                                        },
+                                    ))
+                                    .child(if self.broadcast_enabled {
+                                        "广播中"
+                                    } else {
+                                        "广播"
+                                    })
+                            }))
+                            .child(
+                                div()
+                                    .id("close-right-qcmd")
+                                    .w(px(24.0))
+                                    .h(px(24.0))
+                                    .rounded(px(5.0))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .cursor_pointer()
+                                    .tooltip(text_tooltip(
+                                        "关闭右侧边栏",
+                                        theme.bg_surface,
+                                        theme.border,
+                                        theme.text_primary,
+                                    ))
+                                    .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(|this, _ev, _window, cx| {
+                                            this.right_sidebar = RightSidebarMode::None;
+                                            cx.notify();
+                                        }),
+                                    )
+                                    .child(icon(ICON_CLOSE, 13.0, theme.text_secondary)),
+                            ),
                     ),
             )
             .child(
@@ -714,8 +1070,222 @@ impl HyperShellWorkspace {
                     .flex()
                     .flex_col()
                     .gap(px(10.0))
-                    .child(self.quick_cmd_filter.clone())
-                    .child(list),
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.0))
+                            .child(div().flex_1().child(self.quick_cmd_filter.clone()))
+                            .child(
+                                div()
+                                    .id("qcmd-add-btn")
+                                    .h(px(30.0))
+                                    .px(px(9.0))
+                                    .rounded(px(5.0))
+                                    .bg(rgb(theme.accent))
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(4.0))
+                                    .text_xs()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(rgb(0xffffff))
+                                    .cursor_pointer()
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(|this, _ev, window, cx| {
+                                            this.quick_cmd_tab = QuickCommandsTab::Snippets;
+                                            this.quick_cmd_form_open = true;
+                                            this.quick_cmd_editing_id = None;
+                                            this.quick_cmd_title_input
+                                                .update(cx, |i, cx| i.set_value("", cx));
+                                            this.quick_cmd_lines = vec![cx.new(|cx| {
+                                                TextInput::new(
+                                                    "第 1 行命令（支持添加多行）",
+                                                    cx,
+                                                )
+                                            })];
+                                            this.quick_cmd_title_input
+                                                .read(cx)
+                                                .focus_handle()
+                                                .clone()
+                                                .focus(window, cx);
+                                            cx.notify();
+                                        }),
+                                    )
+                                    .child(icon(ICON_PLUS, 12.0, 0xffffff))
+                                    .child("新增"),
+                            ),
+                    )
+                    .children(if self.quick_cmd_form_open {
+                        let is_editing = self.quick_cmd_editing_id.is_some();
+                        Some(
+                            div()
+                                .p(px(10.0))
+                                .rounded(px(6.0))
+                                .bg(rgb(theme.bg_canvas))
+                                .border_1()
+                                .border_color(rgb(theme.accent))
+                                .flex()
+                                .flex_col()
+                                .gap(px(6.0))
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .justify_between()
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .text_color(rgb(theme.text_primary))
+                                                .child(if is_editing {
+                                                    "编辑快捷指令（支持多行）"
+                                                } else {
+                                                    "新增快捷指令（支持多行）"
+                                                }),
+                                        )
+                                        .child(
+                                            div()
+                                                .id("qcmd-add-line-btn")
+                                                .px(px(7.0))
+                                                .py(px(2.0))
+                                                .rounded(px(4.0))
+                                                .bg(rgb(theme.bg_surface))
+                                                .border_1()
+                                                .border_color(rgb(theme.border))
+                                                .text_size(px(10.5))
+                                                .text_color(rgb(theme.accent))
+                                                .cursor_pointer()
+                                                .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                                                .on_mouse_down(
+                                                    MouseButton::Left,
+                                                    cx.listener(|this, _ev, window, cx| {
+                                                        let next_no = this.quick_cmd_lines.len() + 1;
+                                                        let inp = cx.new(|cx| {
+                                                            TextInput::new(
+                                                                format!("第 {next_no} 行命令"),
+                                                                cx,
+                                                            )
+                                                        });
+                                                        inp.read(cx)
+                                                            .focus_handle()
+                                                            .clone()
+                                                            .focus(window, cx);
+                                                        this.quick_cmd_lines.push(inp);
+                                                        cx.notify();
+                                                    }),
+                                                )
+                                                .child("+ 添加一行"),
+                                        ),
+                                )
+                                .child(self.quick_cmd_title_input.clone())
+                                .child(lines_editor)
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .justify_end()
+                                        .gap(px(6.0))
+                                        .child(
+                                            div()
+                                                .id("qcmd-form-cancel")
+                                                .px(px(10.0))
+                                                .py(px(4.0))
+                                                .rounded(px(5.0))
+                                                .border_1()
+                                                .border_color(rgb(theme.border))
+                                                .text_xs()
+                                                .text_color(rgb(theme.text_secondary))
+                                                .cursor_pointer()
+                                                .on_mouse_down(
+                                                    MouseButton::Left,
+                                                    cx.listener(|this, _ev, _w, cx| {
+                                                        this.quick_cmd_form_open = false;
+                                                        this.quick_cmd_editing_id = None;
+                                                        cx.notify();
+                                                    }),
+                                                )
+                                                .child("取消"),
+                                        )
+                                        .child(
+                                            div()
+                                                .id("qcmd-form-save")
+                                                .px(px(12.0))
+                                                .py(px(4.0))
+                                                .rounded(px(5.0))
+                                                .bg(rgb(theme.accent))
+                                                .text_xs()
+                                                .font_weight(FontWeight::MEDIUM)
+                                                .text_color(rgb(0xffffff))
+                                                .cursor_pointer()
+                                                .on_mouse_down(
+                                                    MouseButton::Left,
+                                                    cx.listener(|this, _ev, _w, cx| {
+                                                        this.save_quick_snippet_form(cx);
+                                                    }),
+                                                )
+                                                .child(if is_editing { "保存" } else { "添加" }),
+                                        ),
+                                ),
+                        )
+                    } else {
+                        None
+                    })
+                    .child(
+                        div()
+                            .relative()
+                            .flex_1()
+                            .min_h_0()
+                            .flex()
+                            .flex_col()
+                            .child(list)
+                            .children((!can_send_directly && !self.quick_cmd_form_open).then(|| {
+                                let glass_bg = if is_dark {
+                                    rgba(0x0f172ad8)
+                                } else {
+                                    rgba(0xf8fafcd8)
+                                };
+                                div()
+                                    .absolute()
+                                    .inset_0()
+                                    .rounded(px(8.0))
+                                    .bg(glass_bg)
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .p(px(16.0))
+                                    .on_mouse_down(MouseButton::Left, |_ev, _w, cx| {
+                                        cx.stop_propagation();
+                                    })
+                                    .child(
+                                        div()
+                                            .p(px(16.0))
+                                            .rounded(px(10.0))
+                                            .bg(rgb(theme.bg_surface))
+                                            .border_1()
+                                            .border_color(rgb(theme.border))
+                                            .shadow_md()
+                                            .flex()
+                                            .flex_col()
+                                            .items_center()
+                                            .gap(px(8.0))
+                                            .child(icon(ICON_BROADCAST, 20.0, theme.accent))
+                                            .child(
+                                                div()
+                                                    .text_xs()
+                                                    .font_weight(FontWeight::SEMIBOLD)
+                                                    .text_color(rgb(theme.text_primary))
+                                                    .child("请先聚焦主机终端"),
+                                            )
+                                            .child(
+                                                div()
+                                                    .text_size(px(11.0))
+                                                    .text_color(rgb(theme.text_secondary))
+                                                    .child("当前页签不是主机终端。请切换到主机 SSH 终端页签，或开启「命令广播」后再点击发送快捷指令。"),
+                                            ),
+                                    )
+                            })),
+                    ),
             )
     }
 
@@ -1823,7 +2393,7 @@ impl HyperShellWorkspace {
                                                 this.ws_create_form_open = !this.ws_create_form_open;
                                             }
                                             if this.ws_create_form_open {
-                                                name_inp_focus.read(cx).focus_handle().focus(window);
+                                                name_inp_focus.read(cx).focus_handle().clone().focus(window, cx);
                                             }
                                             cx.notify();
                                         }),

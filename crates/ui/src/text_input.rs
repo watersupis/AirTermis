@@ -735,6 +735,8 @@ impl Render for TextInput {
                     let _ = sh.paint(
                         point(bounds.left() - px(scroll_x), text_top),
                         line_height,
+                        gpui::TextAlign::Left,
+                        None,
                         window,
                         cx,
                     );
@@ -837,7 +839,7 @@ impl Render for TextInput {
                 cx.listener(|this, ev: &MouseDownEvent, window, cx| {
                     cx.stop_propagation();
                     let was_focused = this.focus_handle.is_focused(window);
-                    this.focus_handle.focus(window);
+                    this.focus_handle.focus(window, cx);
                     if ev.click_count >= 2 {
                         this.was_focused = true;
                         this.select_all(cx);

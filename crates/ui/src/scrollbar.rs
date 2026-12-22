@@ -9,7 +9,7 @@ use std::time::Duration;
 /// Renders a sleek thin vertical overlay scrollbar bound to a GPUI `ScrollHandle`.
 /// Returns `None` when the content fits inside the viewport without scrolling.
 pub fn render_v_scrollbar(handle: &ScrollHandle, theme: &AppTheme) -> Option<Div> {
-    let max_y: f32 = handle.max_offset().height.into();
+    let max_y: f32 = handle.max_offset().y.into();
     if max_y <= 1.0 {
         return None;
     }

@@ -10,7 +10,7 @@ use gpui::{
     App, AsyncApp, Bounds, Context, Edges, ElementInputHandler, EntityInputHandler, FocusHandle,
     Font, FontFallbacks, FontFeatures, FontStyle, FontWeight, Hsla, InteractiveElement,
     IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    ParentElement, Pixels, Render, ScrollWheelEvent, SharedString, Styled, Task, TextRun,
+    ParentElement, Pixels, Render, ScrollEvent, SharedString, Styled, Task, TextAlign, TextRun,
     UTF16Selection, WeakEntity, Window, canvas, div, fill, point, px, rgb, size,
 };
 use hypershell_core::theme::{RgbColor, TerminalPalette};
@@ -603,7 +603,7 @@ impl NativeTerminalView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        window.focus(&self.focus_handle);
+        window.focus(&self.focus_handle, cx);
         let (pt, side) = self.pixel_to_grid_point(event.position);
         let sel_type = match event.click_count {
             2 => SelectionType::Semantic,
@@ -622,7 +622,7 @@ impl NativeTerminalView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        window.focus(&self.focus_handle);
+        window.focus(&self.focus_handle, cx);
         if self.copy_selection() {
             self.term.lock().selection = None;
         } else {
@@ -671,7 +671,7 @@ impl NativeTerminalView {
 
     fn on_scroll_wheel(
         &mut self,
-        event: &ScrollWheelEvent,
+        event: &ScrollEvent,
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -837,7 +837,7 @@ impl Render for NativeTerminalView {
             .on_mouse_down(MouseButton::Right, cx.listener(Self::on_right_mouse_down))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_left_mouse_up))
             .on_mouse_move(cx.listener(Self::on_mouse_move))
-            .on_scroll_wheel(cx.listener(Self::on_scroll_wheel))
+            .on_scroll(cx.listener(Self::on_scroll_wheel))
             .child(
                 canvas(
                     move |bounds, _window, _cx| bounds,
@@ -1021,7 +1021,14 @@ impl Render for NativeTerminalView {
                                     &[run],
                                     None,
                                 );
-                                let _ = shaped.paint(point(x, y), cell_h, window, cx);
+                                let _ = shaped.paint(
+                                    point(x, y),
+                                    cell_h,
+                                    TextAlign::Left,
+                                    None,
+                                    window,
+                                    cx,
+                                );
                             }
                         }
 
@@ -1059,6 +1066,8 @@ impl Render for NativeTerminalView {
                                         let _ = shaped_ime.paint(
                                             point(cx_pos, cy_pos),
                                             cell_h,
+                                            TextAlign::Left,
+                                            None,
                                             window,
                                             cx,
                                         );

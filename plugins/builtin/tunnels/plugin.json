@@ -1,7 +1,9 @@
 {
   "id": "tunnels",
-  "name": "SSH 隧道",
-  "version": "0.4.0",
-  "description": "基于 russh direct-tcpip 的本地端口转发管理",
-  "builtin": true
+  "name": "SSH 端口转发",
+  "version": "0.1.0",
+  "description": "SSH 本地端口转发隧道配置与启停管理",
+  "builtin": true,
+  "permissions": ["ssh_exec", "network_listen", "ui_panel"],
+  "capabilities": ["ssh_tunnels"]
 }

@@ -7,6 +7,7 @@ edition.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 gpui.workspace = true
+gpui_platform.workspace = true
 hypershell-core = { path = "../../crates/core" }
 hypershell-mcp = { path = "../../crates/mcp" }
 hypershell-plugins = { path = "../../crates/plugins" }

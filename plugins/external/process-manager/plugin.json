@@ -1,7 +1,9 @@
 {
   "id": "org.hypershell.process-manager",
-  "name": "进程与端口管理",
-  "version": "0.4.0",
-  "description": "远程进程目录查看、端口占用分析、定位与信号终止",
-  "builtin": false
+  "name": "远程进程与端口管理",
+  "version": "0.1.0",
+  "description": "查看远程主机进程、监听端口、工作目录并支持终止进程",
+  "builtin": false,
+  "permissions": ["ssh_exec", "ui_panel"],
+  "capabilities": ["process_manager"]
 }

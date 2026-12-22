@@ -383,12 +383,6 @@ impl HyperShellWorkspace {
             ActiveModal::ConnectionHistory(host_id) => {
                 self.render_connection_history_modal(host_id.as_deref(), theme, cx)
             }
-            ActiveModal::SftpRename {
-                is_remote,
-                old_path,
-                input,
-                ..
-            } => self.render_sftp_rename_modal(*is_remote, old_path, input, theme, cx),
             ActiveModal::SftpRemoteProps {
                 entry,
                 pending_mode,
@@ -421,7 +415,17 @@ impl HyperShellWorkspace {
             ActiveModal::OpsDetail { title, rows } => {
                 self.render_ops_detail_modal(title, rows, theme, cx)
             }
+            ActiveModal::PluginRestartRequired { force_mandatory } => {
+                self.render_plugin_restart_modal(*force_mandatory, theme, cx)
+            }
         };
+
+        let block_backdrop_close = matches!(
+            self.modal,
+            ActiveModal::PluginRestartRequired {
+                force_mandatory: true
+            }
+        );
 
         Some(
             div()
@@ -433,13 +437,139 @@ impl HyperShellWorkspace {
                 .justify_center()
                 .on_mouse_down(
                     MouseButton::Left,
-                    cx.listener(|this, _ev, _window, cx| {
-                        this.modal = ActiveModal::None;
-                        cx.notify();
+                    cx.listener(move |this, _ev, _window, cx| {
+                        if !block_backdrop_close {
+                            this.modal = ActiveModal::None;
+                            cx.notify();
+                        }
                     }),
                 )
                 .child(dialog),
         )
+    }
+
+    fn render_plugin_restart_modal(
+        &self,
+        force_mandatory: bool,
+        theme: &AppTheme,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let mut header = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .child(
+                div()
+                    .text_sm()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme.text_primary))
+                    .child(if force_mandatory {
+                        "需要立即重启 HyperShell"
+                    } else {
+                        "插件变更需要重启生效"
+                    }),
+            );
+
+        if !force_mandatory {
+            header = header.child(
+                div()
+                    .id("plugin-restart-close-x")
+                    .w(px(24.0))
+                    .h(px(24.0))
+                    .rounded(px(5.0))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _ev, _w, cx| {
+                            this.modal = ActiveModal::None;
+                            cx.notify();
+                        }),
+                    )
+                    .child(icon(ICON_CLOSE, 13.0, theme.text_secondary)),
+            );
+        }
+
+        let mut footer = div()
+            .flex()
+            .items_center()
+            .justify_end()
+            .gap(px(8.0));
+
+        if !force_mandatory {
+            footer = footer.child(
+                div()
+                    .id("plugin-restart-later")
+                    .px(px(14.0))
+                    .py(px(7.0))
+                    .rounded(px(6.0))
+                    .bg(rgb(theme.bg_canvas))
+                    .border_1()
+                    .border_color(rgb(theme.border))
+                    .text_xs()
+                    .text_color(rgb(theme.text_secondary))
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _ev, _w, cx| {
+                            this.modal = ActiveModal::None;
+                            cx.notify();
+                        }),
+                    )
+                    .child("稍后重启"),
+            );
+        }
+
+        footer = footer.child(
+            div()
+                .id("plugin-restart-now")
+                .px(px(16.0))
+                .py(px(7.0))
+                .rounded(px(6.0))
+                .bg(rgb(theme.accent))
+                .text_xs()
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(rgb(0xffffff))
+                .cursor_pointer()
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _ev, _w, _cx| {
+                        this.restart_application();
+                    }),
+                )
+                .child("立即重启软件"),
+        );
+
+        div()
+            .w(px(440.0))
+            .p(px(20.0))
+            .rounded(px(12.0))
+            .bg(rgb(theme.bg_surface))
+            .border_1()
+            .border_color(rgb(theme.border))
+            .shadow_lg()
+            .flex()
+            .flex_col()
+            .gap(px(14.0))
+            .on_mouse_down(MouseButton::Left, |_ev, _window, cx| {
+                cx.stop_propagation();
+            })
+            .child(header)
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(rgb(theme.text_secondary))
+                    .child(if force_mandatory {
+                        "检测到您已对插件执行了安装、更新、卸载或启停操作。关闭插件管理前必须重启软件，以确保所有插件权限、接口与界面状态完全生效。"
+                    } else {
+                        "插件状态已更新，需要重启软件后完全生效。若您还需要继续操作其他插件，可点击右上角关闭或「稍后重启」，关闭插件管理页签时会再次提示重启。"
+                    }),
+            )
+            .child(footer)
     }
 
     fn render_host_form_modal(
@@ -4921,112 +5051,6 @@ impl HyperShellWorkspace {
             )
             .child(list)
             .child(footer)
-    }
-
-    fn render_sftp_rename_modal(
-        &self,
-        is_remote: bool,
-        old_path: &str,
-        input: &gpui::Entity<crate::text_input::TextInput>,
-        theme: &AppTheme,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        div()
-            .w(px(400.0))
-            .p(px(18.0))
-            .rounded(px(10.0))
-            .bg(rgb(theme.bg_surface))
-            .border_1()
-            .border_color(rgb(theme.border))
-            .flex()
-            .flex_col()
-            .gap(px(10.0))
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        div()
-                            .text_sm()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(theme.text_primary))
-                            .child(if is_remote {
-                                "重命名远程项目"
-                            } else {
-                                "重命名本地项目"
-                            }),
-                    )
-                    .child(
-                        div()
-                            .id("close-sftp-rename")
-                            .p(px(4.0))
-                            .cursor_pointer()
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|this, _ev, _window, cx| {
-                                    this.modal = ActiveModal::None;
-                                    cx.notify();
-                                }),
-                            )
-                            .child(icon(ICON_CLOSE, 14.0, theme.text_muted)),
-                    ),
-            )
-            .child(
-                div()
-                    .text_size(px(11.0))
-                    .text_color(rgb(theme.text_muted))
-                    .child(format!("原路径: {old_path}")),
-            )
-            .child(input.clone())
-            .child(
-                div()
-                    .pt(px(6.0))
-                    .flex()
-                    .items_center()
-                    .justify_end()
-                    .gap(px(8.0))
-                    .child(
-                        div()
-                            .id("cancel-sftp-rename")
-                            .px(px(12.0))
-                            .py(px(5.0))
-                            .rounded(px(6.0))
-                            .border_1()
-                            .border_color(rgb(theme.border))
-                            .text_xs()
-                            .text_color(rgb(theme.text_secondary))
-                            .cursor_pointer()
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|this, _ev, _window, cx| {
-                                    this.modal = ActiveModal::None;
-                                    cx.notify();
-                                }),
-                            )
-                            .child("取消"),
-                    )
-                    .child(
-                        div()
-                            .id("confirm-sftp-rename")
-                            .px(px(14.0))
-                            .py(px(5.0))
-                            .rounded(px(6.0))
-                            .bg(rgb(theme.accent))
-                            .text_xs()
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(rgb(0xffffff))
-                            .cursor_pointer()
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|this, _ev, _window, cx| {
-                                    this.submit_sftp_rename(cx);
-                                }),
-                            )
-                            .child("确认重命名"),
-                    ),
-            )
     }
 
     fn render_sftp_remote_props_modal(

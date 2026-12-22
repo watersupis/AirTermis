@@ -1561,7 +1561,23 @@ impl HyperShellWorkspace {
             let run_plugin = plugin.clone();
             let pack_plugin = plugin.clone();
             let has_cmd = plugin.command.is_some();
+            let is_external = !plugin.builtin;
             let is_user_external = !plugin.builtin && plugin.root_dir.is_some();
+            let mut perm_badges = div().flex().items_center().flex_wrap().gap(px(4.0));
+            for perm in &plugin.permissions {
+                perm_badges = perm_badges.child(
+                    div()
+                        .px(px(5.0))
+                        .py(px(1.0))
+                        .rounded(px(4.0))
+                        .bg(rgb(theme.bg_canvas))
+                        .border_1()
+                        .border_color(rgb(theme.border))
+                        .text_size(px(10.0))
+                        .text_color(rgb(theme.text_secondary))
+                        .child(perm.label_zh()),
+                );
+            }
             div()
                 .id((prefix, idx))
                 .px(px(14.0))
@@ -1580,7 +1596,7 @@ impl HyperShellWorkspace {
                         .flex_1()
                         .flex()
                         .flex_col()
-                        .gap(px(3.0))
+                        .gap(px(4.0))
                         .child(
                             div()
                                 .flex()
@@ -1617,7 +1633,22 @@ impl HyperShellWorkspace {
                                 .text_size(px(11.0))
                                 .text_color(rgb(theme.text_muted))
                                 .child(plugin.description.clone()),
-                        ),
+                        )
+                        .when(!plugin.permissions.is_empty(), |d| {
+                            d.child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(5.0))
+                                    .child(
+                                        div()
+                                            .text_size(px(10.0))
+                                            .text_color(rgb(theme.text_muted))
+                                            .child("权限:"),
+                                    )
+                                    .child(perm_badges),
+                            )
+                        }),
                 )
                 .child(
                     div()
@@ -1645,7 +1676,9 @@ impl HyperShellWorkspace {
                                         }),
                                     ),
                             )
-                            .child(
+                        })
+                        .when(is_external, |d| {
+                            d.child(
                                 pill_button((prefix, idx + 4000), "卸载", theme, false)
                                     .text_color(rgb(theme.danger))
                                     .on_mouse_down(
@@ -1812,7 +1845,7 @@ impl HyperShellWorkspace {
                             .items_center()
                             .gap(px(8.0))
                             .child(
-                                pill_button("plg-install-pkg", "安装插件 (.hsplugin)", theme, true)
+                                pill_button("plg-install-pkg", "安装 / 更新插件（多选）", theme, true)
                                     .on_mouse_down(
                                         MouseButton::Left,
                                         cx.listener(|this, _ev, _window, cx| {

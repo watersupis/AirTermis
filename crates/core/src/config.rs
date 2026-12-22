@@ -273,6 +273,13 @@ pub struct HostExtraConfig {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct QuickCommandSnippet {
+    pub id: String,
+    pub title: String,
+    pub command: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CustomLocalProfile {
     pub id: String,
     pub name: String,
@@ -431,6 +438,8 @@ pub struct AppSettings {
     #[serde(default)]
     pub disabled_plugins: Vec<String>,
     #[serde(default)]
+    pub uninstalled_plugins: Vec<String>,
+    #[serde(default)]
     pub hidden_local_shells: Vec<String>,
     #[serde(default)]
     pub saved_sessions: Vec<SavedSessionTab>,
@@ -440,6 +449,8 @@ pub struct AppSettings {
     pub host_tags_catalog: Vec<String>,
     #[serde(default)]
     pub custom_local_profiles: Vec<CustomLocalProfile>,
+    #[serde(default)]
+    pub quick_snippets: Option<Vec<QuickCommandSnippet>>,
 }
 
 fn default_cache_ttl() -> u32 {
@@ -498,11 +509,13 @@ impl Default for AppSettings {
             sftp: SftpSettings::default(),
             mcp: McpSettings::default(),
             disabled_plugins: Vec::new(),
+            uninstalled_plugins: Vec::new(),
             hidden_local_shells: Vec::new(),
             saved_sessions: Vec::new(),
             host_extras: std::collections::HashMap::new(),
             host_tags_catalog: Vec::new(),
             custom_local_profiles: Vec::new(),
+            quick_snippets: None,
         }
     }
 }

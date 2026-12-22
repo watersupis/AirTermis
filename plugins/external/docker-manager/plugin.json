@@ -1,7 +1,9 @@
 {
   "id": "org.hypershell.docker-manager",
-  "name": "Docker 管理",
-  "version": "0.4.0",
-  "description": "远程 Docker 容器列表查看与启动 / 停止 / 重启管理",
-  "builtin": false
+  "name": "Docker 容器管理",
+  "version": "0.1.0",
+  "description": "查看远程 Docker 容器状态并执行启动、停止与重启操作",
+  "builtin": false,
+  "permissions": ["ssh_exec", "ui_panel"],
+  "capabilities": ["docker_manager"]
 }
