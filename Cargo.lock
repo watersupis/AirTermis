@@ -2768,6 +2768,7 @@ dependencies = [
  "hypershell-ssh",
  "hypershell-storage",
  "hypershell-ui",
+ "windows-sys 0.61.2",
  "winresource",
 ]
 
