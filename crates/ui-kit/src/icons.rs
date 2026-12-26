@@ -1,3 +1,5 @@
+//! 内置 SVG 矢量图标常量（`ICON_*`）、`EmbeddedAssets` 资源源与 `icon()` 渲染辅助函数。
+
 use gpui::{AssetSource, Result, SharedString, Styled, Svg, px, rgb, svg};
 use std::borrow::Cow;
 
@@ -223,6 +225,15 @@ impl AssetSource for EmbeddedAssets {
     }
 }
 
+/// 按内置 SVG 路径、像素尺寸与 24 位 RGB 颜色构建 GPUI `Svg` 图标元素。
+///
+/// # 参数
+/// - `path` (`&'static str`)
+/// - `size_px` (`f32`)
+/// - `color` (`u32`)
+///
+/// # 返回
+/// - `Svg`
 pub fn icon(path: &'static str, size_px: f32, color: u32) -> Svg {
     svg()
         .path(path)

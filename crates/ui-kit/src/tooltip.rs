@@ -1,3 +1,5 @@
+//! 轻量级悬浮文字提示组件（`text_tooltip`）。
+
 use gpui::{AnyView, App, AppContext, Context, IntoElement, ParentElement, Render, SharedString, Styled, Window, div, px, rgb};
 
 pub struct SimpleTooltip {

@@ -1,3 +1,5 @@
+//! 中英文国际化词典与 `Locale` / `t()` 翻译辅助函数。
+
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -8,6 +10,14 @@ pub enum Locale {
     En,
 }
 
+/// 按当前语言环境 `locale` 将英文界面键翻译为对应文案。
+///
+/// # 参数
+/// - `locale` (`Locale`)
+/// - `key` (`&'static str`)
+///
+/// # 返回
+/// - `&'static str`
 pub fn t(locale: Locale, key: &'static str) -> &'static str {
     if locale == Locale::En {
         return key;
@@ -44,7 +54,6 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         "Plugins" => "插件",
         "Backup" => "备份",
         "Updates" => "更新",
-        "About" => "关于",
         "About" => "关于",
         "System Logs" => "系统日志",
         "Host Monitor" => "主机性能监控",

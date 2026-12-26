@@ -1,3 +1,5 @@
+//! HyperShell 独立无界面 MCP 服务端入口（零 GPUI 依赖，共享 `~/.hypershell/hypershell.db`）。
+
 use clap::Parser;
 use hypershell_storage::Storage;
 

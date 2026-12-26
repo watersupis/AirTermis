@@ -1,5 +1,7 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
+//! HyperShell 主桌面应用入口：单实例控制、CLI 参数（`--mcp-only` / `--sftp-only` / 插件打包安装）与 GPUI 窗口启动。
+
 use clap::Parser;
 use gpui::{
     AppContext, Bounds, TitlebarOptions, WindowBounds, WindowDecorations, WindowOptions, px, size,

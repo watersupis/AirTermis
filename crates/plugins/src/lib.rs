@@ -1,3 +1,5 @@
+//! 插件生命周期管理器：内置与外置插件发现、启停/卸载/打包（`.hsplugin`）与声明式贡献点分发。
+
 use anyhow::{Context, Result};
 use hypershell_core::config_dir;
 pub use hypershell_plugin_api::{
@@ -23,10 +25,18 @@ use std::os::windows::process::CommandExt;
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+/// 返回用户外置插件解压安装目录路径（`~/.hypershell/plugins`）。
+///
+/// # 返回
+/// - `PathBuf`
 pub fn external_plugins_dir() -> PathBuf {
     config_dir().join("plugins")
 }
 
+/// 返回 `.hsplugin` 插件包输出目录路径。
+///
+/// # 返回
+/// - `PathBuf`
 pub fn plugin_packages_dir() -> PathBuf {
     config_dir().join("packages")
 }
@@ -353,12 +363,23 @@ pub fn discover_external_plugins() -> Vec<PluginDescriptor> {
     list
 }
 
+/// 列出全部内置与外置插件清单（含已卸载标记过滤前的完整集合）。
+///
+/// # 返回
+/// - `Vec<PluginDescriptor>`
 pub fn list_all_plugins() -> Vec<PluginDescriptor> {
     let mut all = builtin_plugins();
     all.extend(discover_external_plugins());
     all
 }
 
+/// 列出排除已卸载插件后的所有可用内置与外置插件清单。
+///
+/// # 参数
+/// - `ninstalled_ids` (`&[String]`)
+///
+/// # 返回
+/// - `Vec<PluginDescriptor>`
 pub fn list_active_plugins(uninstalled_ids: &[String]) -> Vec<PluginDescriptor> {
     list_all_plugins()
         .into_iter()
@@ -504,6 +525,13 @@ pub fn run_plugin_contribution(
     }
 }
 
+/// 在子进程中执行指定外置插件入口命令并返回结果输出。
+///
+/// # 参数
+/// - `plugin` (`&PluginDescriptor`)
+///
+/// # 返回
+/// - `Result<String>`
 pub fn run_external_plugin(plugin: &PluginDescriptor) -> Result<String> {
     run_plugin_contribution(plugin, None, &PluginInvocationContext::default())
 }

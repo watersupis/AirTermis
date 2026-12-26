@@ -3,19 +3,24 @@ name = "hypershell-ui"
 version.workspace = true
 edition.workspace = true
 
+[features]
+default = ["full"]
+full = ["dep:hypershell-plugins", "dep:hypershell-terminal", "dep:portable-pty"]
+
 [dependencies]
 anyhow.workspace = true
 arboard.workspace = true
 chrono.workspace = true
 dirs.workspace = true
 gpui.workspace = true
+gpui_platform.workspace = true
 hypershell-core = { path = "../core" }
-hypershell-mcp = { path = "../mcp" }
-hypershell-plugins = { path = "../plugins" }
+hypershell-plugins = { path = "../plugins", optional = true }
 hypershell-ssh = { path = "../ssh" }
 hypershell-storage = { path = "../storage" }
-hypershell-terminal = { path = "../terminal" }
-portable-pty.workspace = true
+hypershell-terminal = { path = "../terminal", optional = true }
+hypershell-ui-kit = { path = "../ui-kit" }
+portable-pty = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true
 uuid.workspace = true

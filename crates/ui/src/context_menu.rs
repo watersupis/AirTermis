@@ -1,3 +1,5 @@
+//! 全局浮动右键菜单状态模型、颜色圆点选择器与动作分发器。
+
 use crate::icons::{
     ICON_ACTIVITY, ICON_ARCHIVE, ICON_BOOKMARK, ICON_CLIPBOARD, ICON_CLOCK, ICON_COPY, ICON_DOCKER,
     ICON_EDIT, ICON_FOLDER, ICON_HISTORY, ICON_LINK, ICON_NETWORK, ICON_PLAY, ICON_SCISSORS,
@@ -89,7 +91,7 @@ pub(crate) enum ContextAction {
         old_path: String,
         current_name: String,
     },
-    SftpRemotePropsPrompt(usize, hypershell_plugins::sftp::RemoteFileEntry),
+    SftpRemotePropsPrompt(usize, hypershell_ssh::RemoteFileEntry),
     SftpRevealLocal(std::path::PathBuf),
     #[allow(dead_code)]
     SftpLocalMkdirOpen(usize),

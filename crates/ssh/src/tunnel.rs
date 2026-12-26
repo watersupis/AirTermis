@@ -1,3 +1,5 @@
+//! SSH 本地端口转发（`direct-tcpip`）异步隧道实现与生命周期句柄。
+
 use crate::{connect_and_auth, runtime};
 use anyhow::{Context, Result};
 use hypershell_core::{SshHostEntry, TunnelProfile};
@@ -11,6 +13,7 @@ pub struct TunnelHandle {
 }
 
 impl TunnelHandle {
+    /// 停止当前运行中的 SSH 端口转发隧道并释放监听端口。
     pub fn stop(&mut self) {
         if let Some(tx) = self.stop_tx.take() {
             let _ = tx.send(());
@@ -24,6 +27,14 @@ impl Drop for TunnelHandle {
     }
 }
 
+/// 在本地端口启动 SSH `direct-tcpip` 转发监听并返回控制句柄。
+///
+/// # 参数
+/// - `host` (`SshHostEntry`)
+/// - `profile` (`TunnelProfile`)
+///
+/// # 返回
+/// - `Result<TunnelHandle>`
 pub fn start_local_tunnel(host: SshHostEntry, profile: TunnelProfile) -> Result<TunnelHandle> {
     let bind_addr = format!("{}:{}", profile.local_host, profile.local_port);
     let profile_id = profile.id.clone();

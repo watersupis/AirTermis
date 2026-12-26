@@ -1,3 +1,5 @@
+//! 内置 HTTP/JSON-RPC MCP 服务器（基于 `axum`）：向外部 AI 客户端安全暴露主机别名列表（隐去 IP/端口）、远程/本地命令执行与 SFTP 文件操作。
+
 use anyhow::Result;
 use axum::{
     Json, Router,
@@ -34,6 +36,7 @@ pub struct McpServerHandle {
 }
 
 impl McpServerHandle {
+    /// 优雅关闭后台运行中的 MCP HTTP 服务器。
     pub fn stop(&mut self) {
         if let Some(tx) = self.stop_tx.take() {
             let _ = tx.send(());
@@ -47,6 +50,14 @@ impl Drop for McpServerHandle {
     }
 }
 
+/// 在后台 Tokio 任务中启动 MCP HTTP/JSON-RPC 服务并返回控制句柄。
+///
+/// # 参数
+/// - `storage` (`Storage`)
+/// - `settings` (`McpSettings`)
+///
+/// # 返回
+/// - `McpServerHandle`
 pub fn spawn_mcp_server_background(storage: Storage, settings: McpSettings) -> McpServerHandle {
     let bind_addr = format!("{}:{}", settings.host, settings.port);
     let addr_for_task = bind_addr.clone();
@@ -70,6 +81,14 @@ pub fn spawn_mcp_server_background(storage: Storage, settings: McpSettings) -> M
     }
 }
 
+/// 以阻塞方式运行无界面 MCP HTTP/JSON-RPC 服务（供 `--mcp-only` 与 `hypershell-mcp` 使用）。
+///
+/// # 参数
+/// - `storage` (`Storage`)
+/// - `settings` (`McpSettings`)
+///
+/// # 返回
+/// - `Result<()>`
 pub async fn run_mcp_server_blocking(storage: Storage, settings: McpSettings) -> Result<()> {
     let (_tx, rx) = oneshot::channel::<()>();
     run_mcp_server_with_shutdown(storage, settings, rx).await

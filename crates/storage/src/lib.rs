@@ -1,3 +1,5 @@
+//! SQLite 嵌入式本地存储引擎：主机凭据、连接历史、隧道配置、系统日志、全局 SFTP 操作记录与 Electron 历史库迁移。
+
 use anyhow::{Context, Result};
 use chrono::Local;
 use hypershell_core::{
@@ -28,6 +30,13 @@ pub struct Storage {
 }
 
 impl Storage {
+    /// 使用 SQLite 在线备份 API 将当前数据库完整热备到目标路径。
+    ///
+    /// # 参数
+    /// - `path` (`&Path`)
+    ///
+    /// # 返回
+    /// - `Result<()>`
     pub fn backup_to(&self, path: &Path) -> Result<()> {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
@@ -37,12 +46,23 @@ impl Storage {
             .with_context(|| format!("Failed to back up database to {:?}", path))
     }
 
+    /// 从指定备份文件恢复当前 SQLite 数据库内容。
+    ///
+    /// # 参数
+    /// - `path` (`&Path`)
+    ///
+    /// # 返回
+    /// - `Result<()>`
     pub fn restore_from(&self, path: &Path) -> Result<()> {
         let mut conn = self.conn.lock();
         conn.restore(rusqlite::MAIN_DB, path, None::<fn(rusqlite::backup::Progress)>)
             .with_context(|| format!("Failed to restore database from {:?}", path))
     }
 
+    /// 打开默认路径下的 SQLite 存储实例，并自动建表与迁移旧数据。
+    ///
+    /// # 返回
+    /// - `Result<Self>`
     pub fn open_default() -> Result<Self> {
         let path = db_path();
         if let Some(parent) = path.parent() {
@@ -52,6 +72,13 @@ impl Storage {
         Self::open_at(&path)
     }
 
+    /// 在指定路径打开或初始化 SQLite 存储实例。
+    ///
+    /// # 参数
+    /// - `path` (`&Path`)
+    ///
+    /// # 返回
+    /// - `Result<Self>`
     pub fn open_at(path: &Path) -> Result<Self> {
         let conn = Connection::open(path)
             .with_context(|| format!("Failed to open SQLite database at {:?}", path))?;
@@ -121,6 +148,10 @@ impl Storage {
         Ok(storage)
     }
 
+    /// 探测旧版 Electron HyperShell 的数据库路径（用于自动导入主机）。
+    ///
+    /// # 返回
+    /// - `Option<PathBuf>`
     pub fn electron_hypershell_db_path() -> Option<PathBuf> {
         let base = dirs::config_dir()?;
         let candidates = [
@@ -146,6 +177,10 @@ impl Storage {
         .to_string()
     }
 
+    /// 从旧版 Electron HyperShell 数据库导入主机与分组记录。
+    ///
+    /// # 返回
+    /// - `Result<usize>`
     pub fn import_from_electron_hypershell(&self) -> Result<usize> {
         let Some(src_path) = Self::electron_hypershell_db_path() else {
             return Ok(0);
@@ -212,6 +247,13 @@ impl Storage {
         Ok(imported)
     }
 
+    /// 从外部 SSHManager SQLite 数据库导入主机列表。
+    ///
+    /// # 参数
+    /// - `path` (`&Path`)
+    ///
+    /// # 返回
+    /// - `Result<usize>`
     pub fn import_sshmanager_database(&self, path: &Path) -> Result<usize> {
         let source = Connection::open_with_flags(
             path,
@@ -322,6 +364,10 @@ impl Storage {
         Ok(())
     }
 
+    /// 从 `settings` 表读取应用全局配置 `AppSettings`。
+    ///
+    /// # 返回
+    /// - `AppSettings`
     pub fn load_settings(&self) -> AppSettings {
         let guard = self.conn.lock();
         let raw: Option<String> = guard
@@ -335,6 +381,13 @@ impl Storage {
             .unwrap_or_default()
     }
 
+    /// 将应用全局配置 `AppSettings` 持久化到 `settings` 表。
+    ///
+    /// # 参数
+    /// - `settings` (`&AppSettings`)
+    ///
+    /// # 返回
+    /// - `Result<()>`
     pub fn save_settings(&self, settings: &AppSettings) -> Result<()> {
         let json = serde_json::to_string(settings)?;
         self.conn.lock().execute(
@@ -345,6 +398,10 @@ impl Storage {
         Ok(())
     }
 
+    /// 按分组与名称排序查询所有已保存的 SSH 主机。
+    ///
+    /// # 返回
+    /// - `Result<Vec<SshHostEntry>>`
     pub fn list_hosts(&self) -> Result<Vec<SshHostEntry>> {
         let guard = self.conn.lock();
         let mut stmt = guard.prepare(
@@ -372,6 +429,13 @@ impl Storage {
         Ok(hosts)
     }
 
+    /// 按主键 `id` 查询单台 SSH 主机配置。
+    ///
+    /// # 参数
+    /// - `id` (`&str`)
+    ///
+    /// # 返回
+    /// - `Result<Option<SshHostEntry>>`
     pub fn get_host(&self, id: &str) -> Result<Option<SshHostEntry>> {
         let guard = self.conn.lock();
         let mut stmt = guard.prepare(
@@ -398,6 +462,13 @@ impl Storage {
         }
     }
 
+    /// 新增或更新一台 SSH 主机配置并返回其主键 ID。
+    ///
+    /// # 参数
+    /// - `host` (`&SshHostEntry`)
+    ///
+    /// # 返回
+    /// - `Result<String>`
     pub fn upsert_host(&self, host: &SshHostEntry) -> Result<String> {
         let id = if host.id.trim().is_empty() {
             Uuid::new_v4().to_string()
@@ -442,6 +513,13 @@ impl Storage {
         Ok(id)
     }
 
+    /// 按主键 `id` 删除指定的 SSH 主机记录。
+    ///
+    /// # 参数
+    /// - `id` (`&str`)
+    ///
+    /// # 返回
+    /// - `Result<()>`
     pub fn delete_host(&self, id: &str) -> Result<()> {
         self.conn
             .lock()
@@ -449,6 +527,10 @@ impl Storage {
         Ok(())
     }
 
+    /// 查询所有已保存的 SSH 端口转发隧道配置。
+    ///
+    /// # 返回
+    /// - `Result<Vec<TunnelProfile>>`
     pub fn list_tunnels(&self) -> Result<Vec<TunnelProfile>> {
         let guard = self.conn.lock();
         let mut stmt = guard.prepare(
@@ -473,6 +555,13 @@ impl Storage {
         Ok(list)
     }
 
+    /// 新增或更新一条 SSH 端口转发隧道配置。
+    ///
+    /// # 参数
+    /// - `nnel` (`&TunnelProfile`)
+    ///
+    /// # 返回
+    /// - `Result<String>`
     pub fn upsert_tunnel(&self, tunnel: &TunnelProfile) -> Result<String> {
         let id = if tunnel.id.trim().is_empty() {
             Uuid::new_v4().to_string()
@@ -504,6 +593,13 @@ impl Storage {
         Ok(id)
     }
 
+    /// 按主键 `id` 删除指定的隧道配置。
+    ///
+    /// # 参数
+    /// - `id` (`&str`)
+    ///
+    /// # 返回
+    /// - `Result<()>`
     pub fn delete_tunnel(&self, id: &str) -> Result<()> {
         self.conn
             .lock()
@@ -511,6 +607,16 @@ impl Storage {
         Ok(())
     }
 
+    /// 向系统日志表追加一条带级别、分类与可选明细的日志记录。
+    ///
+    /// # 参数
+    /// - `level` (`&str`)
+    /// - `source` (`&str`)
+    /// - `essage` (`&str`)
+    /// - `detail` (`Option<&str>`)
+    ///
+    /// # 返回
+    /// - `Result<()>`
     pub fn append_log(
         &self,
         level: &str,
@@ -527,6 +633,13 @@ impl Storage {
         Ok(())
     }
 
+    /// 按时间倒序查询最近的 `limit` 条系统日志。
+    ///
+    /// # 参数
+    /// - `limit` (`usize`)
+    ///
+    /// # 返回
+    /// - `Result<Vec<SystemLogEntry>>`
     pub fn list_logs(&self, limit: usize) -> Result<Vec<SystemLogEntry>> {
         let guard = self.conn.lock();
         let mut stmt = guard.prepare(
@@ -550,11 +663,25 @@ impl Storage {
         Ok(list)
     }
 
+    /// 清空系统日志表中的所有记录。
+    ///
+    /// # 返回
+    /// - `Result<()>`
     pub fn clear_logs(&self) -> Result<()> {
         self.conn.lock().execute("DELETE FROM system_logs", [])?;
         Ok(())
     }
 
+    /// 记录一次主机连接历史条目（用于最近连接时间与历史弹窗）。
+    ///
+    /// # 参数
+    /// - `host_id` (`Option<&str>`)
+    /// - `host_name` (`&str`)
+    /// - `arget` (`&str`)
+    /// - `kind` (`&str`)
+    ///
+    /// # 返回
+    /// - `Result<()>`
     pub fn record_connection(
         &self,
         host_id: Option<&str>,
@@ -571,6 +698,14 @@ impl Storage {
         Ok(())
     }
 
+    /// 按时间倒序查询全部或指定主机的连接历史记录。
+    ///
+    /// # 参数
+    /// - `host_id` (`Option<&str>`)
+    /// - `limit` (`usize`)
+    ///
+    /// # 返回
+    /// - `Result<Vec<ConnectionHistoryEntry>>`
     pub fn list_connection_history(
         &self,
         host_id: Option<&str>,
@@ -618,6 +753,13 @@ impl Storage {
         Ok(list)
     }
 
+    /// 清空全部连接历史记录。
+    ///
+    /// # 参数
+    /// - `host_id` (`Option<&str>`)
+    ///
+    /// # 返回
+    /// - `Result<()>`
     pub fn clear_connection_history(&self, host_id: Option<&str>) -> Result<()> {
         let guard = self.conn.lock();
         if let Some(hid) = host_id {
@@ -628,6 +770,14 @@ impl Storage {
         Ok(())
     }
 
+    /// 缓存指定主机的系统信息与 SSH 协商算法 JSON。
+    ///
+    /// # 参数
+    /// - `host_id` (`&str`)
+    /// - `json_data` (`&str`)
+    ///
+    /// # 返回
+    /// - `Result<()>`
     pub fn save_host_properties(&self, host_id: &str, json_data: &str) -> Result<()> {
         let now = Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
         self.conn.lock().execute(
@@ -641,6 +791,13 @@ impl Storage {
         Ok(())
     }
 
+    /// 读取指定主机缓存的系统属性 JSON。
+    ///
+    /// # 参数
+    /// - `host_id` (`&str`)
+    ///
+    /// # 返回
+    /// - `Result<Option<String>>`
     pub fn load_host_properties(&self, host_id: &str) -> Result<Option<String>> {
         let guard = self.conn.lock();
         let mut stmt = guard.prepare("SELECT json_data FROM host_properties WHERE host_id = ?1")?;

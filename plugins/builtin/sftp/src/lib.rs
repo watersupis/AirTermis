@@ -1,3 +1,5 @@
+//! 内置 SFTP 文件管理插件清单与核心能力重导出。
+
 use hypershell_plugin_api::{HyperShellPlugin, PluginDescriptor};
 pub use hypershell_ssh::sftp::{
     sftp_backup_and_delete, sftp_compress_paths, sftp_download_file_with_progress,

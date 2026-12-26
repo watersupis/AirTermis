@@ -2903,8 +2903,6 @@ name = "hypershell-sftp"
 version = "0.4.0"
 dependencies = [
  "clap",
- "gpui",
- "gpui_platform",
  "hypershell-core",
  "hypershell-ui",
  "windows-sys 0.61.2",
@@ -2964,16 +2962,27 @@ dependencies = [
  "chrono",
  "dirs 7.0.0",
  "gpui",
+ "gpui_platform",
  "hypershell-core",
- "hypershell-mcp",
  "hypershell-plugins",
  "hypershell-ssh",
  "hypershell-storage",
  "hypershell-terminal",
+ "hypershell-ui-kit",
  "portable-pty",
  "serde",
  "serde_json",
  "uuid",
+]
+
+[[package]]
+name = "hypershell-ui-kit"
+version = "0.4.0"
+dependencies = [
+ "anyhow",
+ "arboard",
+ "gpui",
+ "hypershell-core",
 ]
 
 [[package]]

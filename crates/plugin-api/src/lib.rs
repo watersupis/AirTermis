@@ -1,3 +1,5 @@
+//! HyperShell 插件契约定义：插件清单 `PluginManifest`、能力枚举 `PluginCapability`、权限模型 `PluginPermission` 与声明式 UI 插槽 `PluginSlot`。
+
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -22,6 +24,10 @@ pub enum PluginPermission {
 }
 
 impl PluginPermission {
+    /// 返回插件能力或权限的简体中文显示名称。
+    ///
+    /// # 返回
+    /// - `&'static str`
     pub fn label_zh(self) -> &'static str {
         match self {
             Self::SshExec => "SSH命令",

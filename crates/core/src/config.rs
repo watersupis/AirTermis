@@ -1,3 +1,5 @@
+//! 应用与主机持久化配置结构（`AppSettings`、`SshHostEntry`、`SftpSettings`、`McpSettings` 等）及 `~/.hypershell` 配置目录解析。
+
 use crate::i18n::Locale;
 use crate::theme::ThemeId;
 use serde::{Deserialize, Serialize};
@@ -147,6 +149,13 @@ pub struct FileTypeMapping {
 }
 
 impl FileTypeMapping {
+    /// 返回 SSH 主机的展示标签（优先使用自定义名称，否则回退为 `username@hostname`）。
+    ///
+    /// # 参数
+    /// - `locale` (`Locale`)
+    ///
+    /// # 返回
+    /// - `&str`
     pub fn display_label(&self, locale: Locale) -> &str {
         match locale {
             Locale::ZhCn => {
@@ -201,6 +210,10 @@ fn default_chunk_size_kb() -> u32 {
     256
 }
 
+/// 返回内置默认 SFTP 文件扩展名到文件类型名称的映射表。
+///
+/// # 返回
+/// - `Vec<FileTypeMapping>`
 pub fn default_file_type_mappings() -> Vec<FileTypeMapping> {
     const DEFAULTS: &[(&str, &str, &str)] = &[
         (".rs", "Rust 源码", "Rust Source"),
@@ -317,6 +330,10 @@ pub struct CustomLocalProfile {
 }
 
 impl SftpSettings {
+    /// 解析 SFTP 删前备份目录的最终绝对路径（留空时回退到 `~/.hypershell/backups`）。
+    ///
+    /// # 返回
+    /// - `PathBuf`
     pub fn resolved_backup_dir(&self) -> PathBuf {
         let trimmed = self.backup_dir.trim();
         if trimmed.is_empty() {
@@ -337,6 +354,16 @@ impl SftpSettings {
     }
 }
 
+/// 根据文件名与语言环境解析对应的文件类型描述文本（支持自定义类型映射）。
+///
+/// # 参数
+/// - `name` (`&str`)
+/// - `is_dir` (`bool`)
+/// - `locale` (`Locale`)
+/// - `appings` (`&[FileTypeMapping]`)
+///
+/// # 返回
+/// - `String`
 pub fn resolve_file_type_label(
     name: &str,
     is_dir: bool,
@@ -547,6 +574,10 @@ impl Default for AppSettings {
     }
 }
 
+/// 获取 HyperShell 配置与数据根目录（`~/.hypershell`，首次自动从旧目录迁移）。
+///
+/// # 返回
+/// - `PathBuf`
 pub fn config_dir() -> PathBuf {
     let base = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
     let new_dir = base.join(".hypershell");
@@ -560,18 +591,34 @@ pub fn config_dir() -> PathBuf {
     new_dir
 }
 
+/// 返回默认 SQLite 数据库文件路径（`~/.hypershell/hypershell.db`）。
+///
+/// # 返回
+/// - `PathBuf`
 pub fn db_path() -> PathBuf {
     config_dir().join("hypershell.db")
 }
 
+/// 返回旧版 JSON 主机配置文件路径。
+///
+/// # 返回
+/// - `PathBuf`
 pub fn hosts_config_path() -> PathBuf {
     config_dir().join("hosts.json")
 }
 
+/// 返回旧版 JSON 应用配置文件路径。
+///
+/// # 返回
+/// - `PathBuf`
 pub fn settings_config_path() -> PathBuf {
     config_dir().join("settings.json")
 }
 
+/// 从旧版 JSON 文件加载应用设置（缺失时返回默认设置）。
+///
+/// # 返回
+/// - `AppSettings`
 pub fn load_settings() -> AppSettings {
     let path = settings_config_path();
     match fs::read_to_string(&path) {
@@ -580,6 +627,10 @@ pub fn load_settings() -> AppSettings {
     }
 }
 
+/// 将应用设置序列化写入 JSON 文件。
+///
+/// # 参数
+/// - `settings` (`&AppSettings`)
 pub fn save_settings(settings: &AppSettings) {
     let path = settings_config_path();
     if let Some(parent) = path.parent() {
@@ -590,6 +641,10 @@ pub fn save_settings(settings: &AppSettings) {
     }
 }
 
+/// 从旧版 JSON 文件加载 SSH 主机列表。
+///
+/// # 返回
+/// - `Vec<SshHostEntry>`
 pub fn load_ssh_hosts() -> Vec<SshHostEntry> {
     let path = hosts_config_path();
     if !path.exists() {

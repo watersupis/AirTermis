@@ -1,3 +1,5 @@
+//! 自研 GPUI 单行/多行文本输入框组件：支持鼠标拖选、双击选词、密码掩码、IME 中文输入与全局主题同步。
+
 use gpui::{
     Animation, AnimationExt, App, Bounds, Context, DispatchPhase, ElementInputHandler,
     EntityInputHandler, FocusHandle, Hsla, InteractiveElement, IntoElement, KeyDownEvent,
@@ -42,6 +44,10 @@ fn input_theme_store() -> &'static RwLock<InputThemeColors> {
     STORE.get_or_init(|| RwLock::new(InputThemeColors::default()))
 }
 
+/// 同步更新全局 `TextInput` 控件的主题色板（适配深色/浅色切换）。
+///
+/// # 参数
+/// - `heme` (`&AppTheme`)
 pub fn set_global_input_theme(theme: &AppTheme) {
     let is_dark = matches!(theme.variant, ThemeVariant::Dark);
     let next = InputThemeColors {
@@ -90,6 +96,14 @@ pub struct TextInput {
 }
 
 impl TextInput {
+    /// 创建带占位提示文本的单行 `TextInput` 实例。
+    ///
+    /// # 参数
+    /// - `placeholder` (`impl Into<SharedString>`)
+    /// - `cx` (`&mut Context<Self>`)
+    ///
+    /// # 返回
+    /// - `Self`
     pub fn new(placeholder: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
         Self {
             value: String::new(),
@@ -112,6 +126,13 @@ impl TextInput {
         }
     }
 
+    /// 设置 `TextInput` 的初始文本内容（链式构建）。
+    ///
+    /// # 参数
+    /// - `value` (`impl Into<String>`)
+    ///
+    /// # 返回
+    /// - `Self`
     pub fn with_value(mut self, value: impl Into<String>) -> Self {
         self.value = value.into();
         self.cursor = self.value.chars().count();
@@ -119,30 +140,58 @@ impl TextInput {
         self
     }
 
+    /// 启用密码掩码显示模式（输入内容渲染为圆点）。
+    ///
+    /// # 返回
+    /// - `Self`
     pub fn password(mut self) -> Self {
         self.password = true;
         self
     }
 
+    /// 配置输入框获得焦点时是否自动全选文本。
+    ///
+    /// # 返回
+    /// - `Self`
     pub fn with_select_all_on_focus(mut self) -> Self {
         self.select_all_on_focus = true;
         self
     }
 
+    /// 自定义输入框紧凑高度（像素）。
+    ///
+    /// # 参数
+    /// - `height` (`f32`)
+    ///
+    /// # 返回
+    /// - `Self`
     pub fn with_compact_height(mut self, height: f32) -> Self {
         self.compact_height = Some(height);
         self
     }
 
+    /// 启用多行软换行编辑与显示模式。
+    ///
+    /// # 返回
+    /// - `Self`
     pub fn with_soft_wrap(mut self) -> Self {
         self.soft_wrap = true;
         self
     }
 
+    /// 获取输入框当前的完整字符串内容。
+    ///
+    /// # 返回
+    /// - `&str`
     pub fn value(&self) -> &str {
         &self.value
     }
 
+    /// 以编程方式覆盖输入框内容并将光标移至末尾。
+    ///
+    /// # 参数
+    /// - `value` (`impl Into<String>`)
+    /// - `cx` (`&mut Context<Self>`)
     pub fn set_value(&mut self, value: impl Into<String>, cx: &mut Context<Self>) {
         // Guard single-line DirectWrite/GPUI shape_line against NUL bytes, raw newlines, and huge blobs.
         let sanitized: String = value
@@ -161,6 +210,10 @@ impl TextInput {
         cx.notify();
     }
 
+    /// 全选输入框中的全部文本。
+    ///
+    /// # 参数
+    /// - `cx` (`&mut Context<Self>`)
     pub fn select_all(&mut self, cx: &mut Context<Self>) {
         let len = self.char_len();
         if len > 0 {
@@ -174,6 +227,10 @@ impl TextInput {
         cx.notify();
     }
 
+    /// 获取输入框的 GPUI 焦点句柄。
+    ///
+    /// # 返回
+    /// - `&FocusHandle`
     pub fn focus_handle(&self) -> &FocusHandle {
         &self.focus_handle
     }

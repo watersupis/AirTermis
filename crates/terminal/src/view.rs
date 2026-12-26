@@ -1,3 +1,5 @@
+//! GPUI Canvas 终端渲染视图：ANSI 16/256/TrueColor 渲染、客户端自动提示符与日志高亮、4 种光标形态与 `Cursor Accent`、IME 输入法与文本选区。
+
 use crate::input::keystroke_to_bytes_with_capslock;
 use alacritty_terminal::event::{Event, EventListener};
 use alacritty_terminal::grid::{Dimensions, Scroll};
@@ -99,6 +101,13 @@ pub struct TerminalOptions {
 }
 
 impl TerminalOptions {
+    /// 使用指定终端调色板构造默认 `TerminalOptions`。
+    ///
+    /// # 参数
+    /// - `palette` (`TerminalPalette`)
+    ///
+    /// # 返回
+    /// - `Self`
     pub fn with_palette(palette: TerminalPalette) -> Self {
         Self {
             cols: 100,
@@ -263,6 +272,16 @@ fn font_fallbacks() -> Option<FontFallbacks> {
 }
 
 impl NativeTerminalView {
+    /// 创建新的原生 GPUI 终端视图 `NativeTerminalView` 并启动后台输出读取线程。
+    ///
+    /// # 参数
+    /// - `writer` (`W`)
+    /// - `reader` (`R`)
+    /// - `options` (`TerminalOptions`)
+    /// - `cx` (`&mut Context<Self>`)
+    ///
+    /// # 返回
+    /// - `Self`
     pub fn new<W, R>(
         writer: W,
         mut reader: R,
@@ -377,6 +396,13 @@ impl NativeTerminalView {
         }
     }
 
+    /// 注册终端行列尺寸变更回调（用于通知本地 PTY 或远程 SSH PTY 同步调整）。
+    ///
+    /// # 参数
+    /// - `callback` (`impl Fn(usize, usize) + Send + Sync + 'static`)
+    ///
+    /// # 返回
+    /// - `Self`
     pub fn with_resize_callback(
         mut self,
         callback: impl Fn(usize, usize) + Send + Sync + 'static,
@@ -385,6 +411,13 @@ impl NativeTerminalView {
         self
     }
 
+    /// 注册用户输入字节监听回调（用于多终端实时命令广播）。
+    ///
+    /// # 参数
+    /// - `callback` (`impl Fn(&[u8]) + Send + Sync + 'static`)
+    ///
+    /// # 返回
+    /// - `Self`
     pub fn with_input_callback(
         mut self,
         callback: impl Fn(&[u8]) + Send + Sync + 'static,
@@ -393,6 +426,10 @@ impl NativeTerminalView {
         self
     }
 
+    /// 克隆线程安全的终端标准输入写入句柄（供快捷指令与广播发送使用）。
+    ///
+    /// # 返回
+    /// - `Arc<dyn Fn(&[u8]) + Send + Sync>`
     pub fn clone_writer(&self) -> Arc<dyn Fn(&[u8]) + Send + Sync> {
         let writer = self.stdin_writer.clone();
         Arc::new(move |bytes: &[u8]| {
@@ -402,6 +439,13 @@ impl NativeTerminalView {
         })
     }
 
+    /// 注册终端 OSC 窗口标题变更回调。
+    ///
+    /// # 参数
+    /// - `callback` (`impl Fn(String, &mut Window, &mut Context<Self>) + 'static`)
+    ///
+    /// # 返回
+    /// - `Self`
     pub fn with_title_callback(
         mut self,
         callback: impl Fn(String, &mut Window, &mut Context<Self>) + 'static,
@@ -410,56 +454,108 @@ impl NativeTerminalView {
         self
     }
 
+    /// 获取终端视图的 GPUI 焦点句柄。
+    ///
+    /// # 返回
+    /// - `&FocusHandle`
     pub fn focus_handle(&self) -> &FocusHandle {
         &self.focus_handle
     }
 
+    /// 动态更新终端调色板并触发重绘。
+    ///
+    /// # 参数
+    /// - `palette` (`TerminalPalette`)
+    /// - `cx` (`&mut Context<Self>`)
     pub fn set_palette(&mut self, palette: TerminalPalette, cx: &mut Context<Self>) {
         self.options.palette = palette;
         cx.notify();
     }
 
+    /// 动态切换终端光标闪烁开关并触发重绘。
+    ///
+    /// # 参数
+    /// - `enabled` (`bool`)
+    /// - `cx` (`&mut Context<Self>`)
     pub fn set_cursor_blink(&mut self, enabled: bool, cx: &mut Context<Self>) {
         self.options.cursor_blink = enabled;
         cx.notify();
     }
 
+    /// 动态切换客户端自动提示符与日志关键词高亮开关并触发重绘。
+    ///
+    /// # 参数
+    /// - `enabled` (`bool`)
+    /// - `cx` (`&mut Context<Self>`)
     pub fn set_auto_highlight(&mut self, enabled: bool, cx: &mut Context<Self>) {
         self.options.auto_highlight = enabled;
         cx.notify();
     }
 
+    /// 动态调整终端字号（限制在 `10.0..=28.0`）并触发重绘。
+    ///
+    /// # 参数
+    /// - `font_size` (`f32`)
+    /// - `cx` (`&mut Context<Self>`)
     pub fn set_font_size(&mut self, font_size: f32, cx: &mut Context<Self>) {
         self.options.font_size = font_size.clamp(10.0, 28.0);
         cx.notify();
     }
 
+    /// 返回当前实际匹配生效的等宽字体名称。
+    ///
+    /// # 返回
+    /// - `SharedString`
     pub fn resolved_font_name(&self) -> SharedString {
         self.geometry.lock().resolved_font.clone()
     }
 
+    /// 向终端写入 UTF-8 文本（自动转为字节发送）。
+    ///
+    /// # 参数
+    /// - `ext` (`&str`)
     pub fn send_text(&self, text: &str) {
         self.write_raw_bytes(text.as_bytes());
     }
 
+    /// 直接向终端底层的 PTY/SSH 输入通道写入原始字节。
+    ///
+    /// # 参数
+    /// - `bytes` (`&[u8]`)
     pub fn write_raw_bytes(&self, bytes: &[u8]) {
         let mut writer = self.stdin_writer.lock();
         let _ = writer.write_all(bytes);
         let _ = writer.flush();
     }
 
+    /// 返回当前终端是否正在录制纯文本会话日志。
+    ///
+    /// # 返回
+    /// - `bool`
     pub fn is_logging_transcript(&self) -> bool {
         self.transcript_file.lock().is_some()
     }
 
+    /// 开启或关闭终端纯文本日志记录目标文件。
+    ///
+    /// # 参数
+    /// - `file` (`Option<std::fs::File>`)
     pub fn set_transcript_file(&self, file: Option<std::fs::File>) {
         *self.transcript_file.lock() = file;
     }
 
+    /// 返回当前终端是否正在进行带时间戳的回放录制。
+    ///
+    /// # 返回
+    /// - `bool`
     pub fn is_recording(&self) -> bool {
         self.recording_file.lock().is_some()
     }
 
+    /// 开启或关闭终端会话回放录制目标文件。
+    ///
+    /// # 参数
+    /// - `file` (`Option<std::fs::File>`)
     pub fn set_recording_file(&self, file: Option<std::fs::File>) {
         *self.recording_file.lock() = file;
     }

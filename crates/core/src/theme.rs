@@ -1,3 +1,5 @@
+//! 15 套内置应用主题（11 深色 + 4 浅色）、7 套内置终端 ANSI 调色板及 20 色自定义终端主题解析。
+
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,6 +32,13 @@ pub enum ThemeVariant {
 pub struct RgbColor(pub u8, pub u8, pub u8);
 
 impl RgbColor {
+    /// 从 24 位十六进制 RGB 整数（如 `0x07111f`）构造 `RgbColor`。
+    ///
+    /// # 参数
+    /// - `hex` (`u32`)
+    ///
+    /// # 返回
+    /// - `Self`
     pub const fn hex(hex: u32) -> Self {
         Self(
             ((hex >> 16) & 0xff) as u8,
@@ -38,6 +47,10 @@ impl RgbColor {
         )
     }
 
+    /// 将 `RgbColor` 转换为 24 位 `0xRRGGBB` 整数。
+    ///
+    /// # 返回
+    /// - `u32`
     pub const fn to_u32(self) -> u32 {
         ((self.0 as u32) << 16) | ((self.1 as u32) << 8) | (self.2 as u32)
     }
@@ -247,10 +260,21 @@ pub const THEMES: &[AppTheme] = &[
     },
 ];
 
+/// 返回全部 15 套内置应用主题（11 套深色 + 4 套浅色）。
+///
+/// # 返回
+/// - `&'static [AppTheme]`
 pub fn all_themes() -> &'static [AppTheme] {
     THEMES
 }
 
+/// 按 `ThemeId` 查找对应的内置 `AppTheme` 配置。
+///
+/// # 参数
+/// - `id` (`ThemeId`)
+///
+/// # 返回
+/// - `&'static AppTheme`
 pub fn theme_by_id(id: ThemeId) -> &'static AppTheme {
     THEMES.iter().find(|t| t.id == id).unwrap_or(&THEMES[0])
 }
@@ -310,6 +334,10 @@ fn parse_rgb_hex(s: &str, fallback: u32) -> RgbColor {
 }
 
 impl CustomTerminalTheme {
+    /// 将用户自定义的 20 色终端主题配置解析为运行时 `TerminalPalette`。
+    ///
+    /// # 返回
+    /// - `TerminalPalette`
     pub fn to_palette(&self) -> TerminalPalette {
         let bg = parse_rgb_hex(&self.background, 0x07111f);
         let fg = parse_rgb_hex(&self.foreground, 0xe2e8f0);
@@ -468,10 +496,22 @@ const BUILTIN_TERMINAL_THEMES: &[BuiltinTerminalTheme] = &[
     },
 ];
 
+/// 返回全部 7 套内置终端 ANSI 主题（Default / Dracula / Monokai 等）。
+///
+/// # 返回
+/// - `&'static [BuiltinTerminalTheme]`
 pub fn builtin_terminal_themes() -> &'static [BuiltinTerminalTheme] {
     BUILTIN_TERMINAL_THEMES
 }
 
+/// 按终端主题 ID 解析最终生效的 `TerminalPalette`（优先匹配内置，其次自定义主题）。
+///
+/// # 参数
+/// - `erminal_theme_id` (`&str`)
+/// - `custom_themes` (`&[CustomTerminalTheme]`)
+///
+/// # 返回
+/// - `TerminalPalette`
 pub fn resolve_terminal_palette(
     terminal_theme_id: &str,
     custom_themes: &[CustomTerminalTheme],

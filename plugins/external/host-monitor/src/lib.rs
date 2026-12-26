@@ -1,3 +1,5 @@
+//! 外置主机性能监控插件：SSH 采样 CPU/内存/磁盘/网络指标与历史曲线数据。
+
 use anyhow::Result;
 use hypershell_core::SshHostEntry;
 use hypershell_plugin_api::{HyperShellPlugin, PluginDescriptor};

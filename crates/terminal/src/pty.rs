@@ -1,3 +1,5 @@
+//! 跨平台本地伪终端（ConPTY / Unix PTY）启动器及 Windows/WSL/PowerShell/CMD 本地 Shell 自动发现。
+
 use anyhow::{Context, Result};
 use parking_lot::Mutex;
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
@@ -81,6 +83,10 @@ fn detect_wsl_distros() -> Vec<String> {
     }
 }
 
+/// 自动扫描本机可用的本地 Shell（PowerShell 7 / Windows PowerShell / CMD / WSL 发行版等）。
+///
+/// # 返回
+/// - `Vec<LocalShellProfile>`
 pub fn detect_local_shells() -> Vec<LocalShellProfile> {
     let mut shells = Vec::new();
     if cfg!(windows) {
@@ -165,6 +171,15 @@ pub fn detect_local_shells() -> Vec<LocalShellProfile> {
     shells
 }
 
+/// 启动本地伪终端（ConPTY / Unix PTY）进程并返回读写流与子进程句柄。
+///
+/// # 参数
+/// - `profile` (`&LocalShellProfile`)
+/// - `cols` (`u16`)
+/// - `rows` (`u16`)
+///
+/// # 返回
+/// - `Result<PtyStreams>`
 pub fn spawn_local_pty(profile: &LocalShellProfile, cols: u16, rows: u16) -> Result<PtyStreams> {
     let pty_system = native_pty_system();
     let pair = pty_system

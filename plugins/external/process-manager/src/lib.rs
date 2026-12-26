@@ -1,3 +1,5 @@
+//! 外置进程与端口管理插件：远程进程列表、监听端口映射、工作目录探测与进程终止。
+
 use anyhow::Result;
 use hypershell_core::SshHostEntry;
 use hypershell_plugin_api::{HyperShellPlugin, PluginDescriptor};

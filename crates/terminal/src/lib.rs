@@ -1,3 +1,5 @@
+//! 原生 GPUI 终端模拟器库：导出 `NativeTerminalView`、`TerminalOptions` 与本地 PTY 启动器。
+
 pub mod input;
 pub mod pty;
 pub mod view;

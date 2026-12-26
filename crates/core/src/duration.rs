@@ -1,3 +1,5 @@
+//! 时长解析与格式化辅助工具。
+
 use crate::Locale;
 
 /// Format Linux uptime output compactly, including values from older cached snapshots.

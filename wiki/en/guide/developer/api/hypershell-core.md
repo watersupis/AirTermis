@@ -1,0 +1,633 @@
+# `hypershell-core` API Reference
+
+> Path: `crates/core` · Version: `v0.4.0` · [← Back to Overview](../api-reference)
+
+## Module Summary
+
+| Module | Lines | Description (`//!`) |
+| :--- | ---: | :--- |
+| `crates/core/src/config.rs` | 682 | 应用与主机持久化配置结构（`AppSettings`、`SshHostEntry`、`SftpSettings`、`McpSettings` 等）及 `~/.hypershell` 配置目录解析。 |
+| `crates/core/src/duration.rs` | 47 | 时长解析与格式化辅助工具。 |
+| `crates/core/src/i18n.rs` | 91 | 中英文国际化词典与 `Locale` / `t()` 翻译辅助函数。 |
+| `crates/core/src/lib.rs` | 19 | HyperShell 核心基础库：配置模型、国际化词典、应用/终端主题调色板与公共类型导出。 |
+| `crates/core/src/theme.rs` | 529 | 15 套内置应用主题（11 深色 + 4 浅色）、7 套内置终端 ANSI 调色板及 20 色自定义终端主题解析。 |
+
+## Type Summary
+
+| Kind | Name | Source | Description |
+| :--- | :--- | :--- | :--- |
+| `struct` | **`SshHostEntry`** | `config.rs:10` | — |
+| `struct` | **`TunnelProfile`** | `config.rs:57` | — |
+| `struct` | **`SystemLogEntry`** | `config.rs:68` | — |
+| `struct` | **`McpSettings`** | `config.rs:78` | — |
+| `struct` | **`FileTypeMapping`** | `config.rs:140` | — |
+| `struct` | **`SftpSettings`** | `config.rs:184` | — |
+| `struct` | **`HostExtraConfig`** | `config.rs:279` | — |
+| `struct` | **`QuickCommandSnippet`** | `config.rs:299` | — |
+| `struct` | **`CustomLocalProfile`** | `config.rs:314` | — |
+| `struct` | **`SavedSessionTab`** | `config.rs:425` | — |
+| `struct` | **`AppSettings`** | `config.rs:432` | — |
+| `enum` | **`Locale`** | `i18n.rs:6` | — |
+| `enum` | **`ThemeId`** | `theme.rs:7` | — |
+| `enum` | **`ThemeVariant`** | `theme.rs:26` | — |
+| `struct` | **`RgbColor`** | `theme.rs:32` | — |
+| `struct` | **`TerminalPalette`** | `theme.rs:60` | — |
+| `struct` | **`AppTheme`** | `theme.rs:70` | — |
+| `struct` | **`BuiltinTerminalTheme`** | `theme.rs:283` | — |
+| `struct` | **`CustomTerminalTheme`** | `theme.rs:290` | — |
+
+## Field & Variant Summary
+
+### `struct SshHostEntry`
+
+| Field / Variant | Type |
+| :--- | :--- |
+| `id` | `String` |
+| `name` | `String` |
+| `hostname` | `String` |
+| `port` | `u16` |
+| `username` | `String` |
+| `group_name` | `String` |
+| `color` | `String` |
+| `password` | `Option<String>` |
+| `identity_file` | `Option<String>` |
+| `passphrase` | `Option<String>` |
+
+### `struct TunnelProfile`
+
+| Field / Variant | Type |
+| :--- | :--- |
+| `id` | `String` |
+| `host_id` | `String` |
+| `name` | `String` |
+| `local_host` | `String` |
+| `local_port` | `u16` |
+| `remote_host` | `String` |
+| `remote_port` | `u16` |
+
+### `struct SystemLogEntry`
+
+| Field / Variant | Type |
+| :--- | :--- |
+| `id` | `i64` |
+| `timestamp` | `String` |
+| `level` | `String` |
+| `source` | `String` |
+| `message` | `String` |
+| `detail` | `Option<String>` |
+
+### `struct McpSettings`
+
+| Field / Variant | Type |
+| :--- | :--- |
+| `enabled` | `bool` |
+| `host` | `String` |
+| `port` | `u16` |
+| `token` | `String` |
+| `allow_local_exec` | `bool` |
+| `allow_remote_exec` | `bool` |
+| `allow_file_read` | `bool` |
+| `allow_file_write` | `bool` |
+| `timeout_secs` | `u64` |
+
+### `struct FileTypeMapping`
+
+| Field / Variant | Type |
+| :--- | :--- |
+| `extension` | `String` |
+| `label_zh` | `String` |
+| `label_en` | `String` |
+| `label` | `String` |
+
+### `struct SftpSettings`
+
+| Field / Variant | Type |
+| :--- | :--- |
+| `default_local_dir` | `String` |
+| `default_remote_dir` | `String` |
+| `max_concurrent_transfers` | `u32` |
+| `enable_resume` | `bool` |
+| `verify_upload_sha256` | `bool` |
+| `sha256_helper_path` | `String` |
+| `chunk_size_kb` | `u32` |
+| `backup_dir` | `String` |
+| `file_type_mappings` | `Vec<FileTypeMapping>` |
+
+### `struct HostExtraConfig`
+
+| Field / Variant | Type |
+| :--- | :--- |
+| `auth_method` | `String` |
+| `tags` | `Vec<String>` |
+| `env_vars` | `Vec<(String` |
+| `proxy_jump` | `String` |
+| `keepalive_secs` | `Option<u32>` |
+| `auto_reconnect` | `bool` |
+| `detect_tmux` | `bool` |
+| `show_running_cmd` | `bool` |
+
+### `struct QuickCommandSnippet`
+
+| Field / Variant | Type |
+| :--- | :--- |
+| `id` | `String` |
+| `title` | `String` |
+| `command` | `String` |
+| `group` | `String` |
+| `use_count` | `u32` |
+| `last_used_at` | `u64` |
+| `created_at` | `u64` |
+
+### `struct CustomLocalProfile`
+
+| Field / Variant | Type |
+| :--- | :--- |
+| `id` | `String` |
+| `name` | `String` |
+| `executable` | `String` |
+| `args` | `String` |
+| `starting_dir` | `String` |
+| `claude_code_session` | `bool` |
+| `icon` | `String` |
+| `color` | `String` |
+| `env_vars` | `Vec<(String` |
+
+### `struct SavedSessionTab`
+
+| Field / Variant | Type |
+| :--- | :--- |
+| `kind` | `String` |
+| `target_id` | `String` |
+| `label` | `String` |
+
+### `struct AppSettings`
+
+| Field / Variant | Type |
+| :--- | :--- |
+| `theme` | `ThemeId` |
+| `preferred_dark_theme` | `ThemeId` |
+| `preferred_light_theme` | `ThemeId` |
+| `locale` | `Locale` |
+| `font_size` | `f32` |
+| `font_family` | `Option<String>` |
+| `session_recovery_prompt` | `bool` |
+| `crash_recovery_prompt` | `bool` |
+| `show_running_program_in_tab` | `bool` |
+| `confirm_on_close` | `bool` |
+| `enable_telnet` | `bool` |
+| `credential_cache_enabled` | `bool` |
+| `credential_cache_ttl_minutes` | `u32` |
+| `auto_record_sessions` | `bool` |
+| `idle_disconnect_minutes` | `u32` |
+| `line_height` | `f32` |
+| `cursor_blink` | `bool` |
+| `terminal_auto_highlight` | `bool` |
+| `scrollback_lines` | `usize` |
+| `copy_on_select` | `bool` |
+| `sync_terminal_theme` | `bool` |
+| `terminal_theme` | `String` |
+| `custom_terminal_themes` | `Vec<crate::theme::CustomTerminalTheme>` |
+| `sftp_show_hidden` | `bool` |
+| `sftp_allow_multiple` | `bool` |
+| `sftp_keepalive_secs` | `u32` |
+| `sftp_auto_hide_transfers` | `bool` |
+| `sftp_file_concurrency` | `u8` |
+| `sftp_chunk_threads` | `u8` |
+| `sftp` | `SftpSettings` |
+| `mcp` | `McpSettings` |
+| `disabled_plugins` | `Vec<String>` |
+| `uninstalled_plugins` | `Vec<String>` |
+| `hidden_local_shells` | `Vec<String>` |
+| `saved_sessions` | `Vec<SavedSessionTab>` |
+| `host_extras` | `std::collections::HashMap<String` |
+| `host_tags_catalog` | `Vec<String>` |
+| `custom_local_profiles` | `Vec<CustomLocalProfile>` |
+| `quick_snippets` | `Option<Vec<QuickCommandSnippet>>` |
+
+### `enum Locale`
+
+| Field / Variant | Type |
+| :--- | :--- |
+| `ZhCn` | `variant` |
+| `En` | `variant` |
+
+### `enum ThemeId`
+
+| Field / Variant | Type |
+| :--- | :--- |
+| `HyperShellDark` | `variant` |
+| `Mocha` | `variant` |
+| `Macchiato` | `variant` |
+| `Frappe` | `variant` |
+| `Nord` | `variant` |
+| `Dracula` | `variant` |
+| `TokyoNight` | `variant` |
+| `Cherry` | `variant` |
+| `Ocean` | `variant` |
+| `Amber` | `variant` |
+| `Mint` | `variant` |
+| `HyperShellLight` | `variant` |
+| `Latte` | `variant` |
+| `RosePineDawn` | `variant` |
+| `GruvboxLight` | `variant` |
+
+### `enum ThemeVariant`
+
+| Field / Variant | Type |
+| :--- | :--- |
+| `Dark` | `variant` |
+| `Light` | `variant` |
+
+### `struct TerminalPalette`
+
+| Field / Variant | Type |
+| :--- | :--- |
+| `background` | `RgbColor` |
+| `foreground` | `RgbColor` |
+| `cursor` | `RgbColor` |
+| `cursor_accent` | `RgbColor` |
+| `selection_bg` | `RgbColor` |
+| `ansi` | `[RgbColor; 16]` |
+
+### `struct AppTheme`
+
+| Field / Variant | Type |
+| :--- | :--- |
+| `id` | `ThemeId` |
+| `label` | `&'static str` |
+| `variant` | `ThemeVariant` |
+| `bg_canvas` | `u32` |
+| `bg_titlebar` | `u32` |
+| `bg_sidebar` | `u32` |
+| `bg_tab_active` | `u32` |
+| `bg_surface` | `u32` |
+| `bg_hover` | `u32` |
+| `bg_active` | `u32` |
+| `border` | `u32` |
+| `text_primary` | `u32` |
+| `text_secondary` | `u32` |
+| `text_muted` | `u32` |
+| `accent` | `u32` |
+| `success` | `u32` |
+| `warning` | `u32` |
+| `danger` | `u32` |
+| `terminal` | `TerminalPalette` |
+
+### `struct BuiltinTerminalTheme`
+
+| Field / Variant | Type |
+| :--- | :--- |
+| `id` | `&'static str` |
+| `label` | `&'static str` |
+| `palette` | `TerminalPalette` |
+
+### `struct CustomTerminalTheme`
+
+| Field / Variant | Type |
+| :--- | :--- |
+| `id` | `String` |
+| `name` | `String` |
+| `background` | `String` |
+| `foreground` | `String` |
+| `cursor` | `String` |
+| `cursor_accent` | `String` |
+| `selection_bg` | `String` |
+| `black` | `String` |
+| `red` | `String` |
+| `green` | `String` |
+| `yellow` | `String` |
+| `blue` | `String` |
+| `magenta` | `String` |
+| `cyan` | `String` |
+| `white` | `String` |
+| `bright_black` | `String` |
+| `bright_red` | `String` |
+| `bright_green` | `String` |
+| `bright_yellow` | `String` |
+| `bright_blue` | `String` |
+| `bright_magenta` | `String` |
+| `bright_cyan` | `String` |
+| `bright_white` | `String` |
+
+## Method Summary
+
+| Owner | Method | Returns | Summary |
+| :--- | :--- | :--- | :--- |
+| `FileTypeMapping` | [`display_label`](#filetypemapping-display_label) | `&str` | 返回 SSH 主机的展示标签（优先使用自定义名称，否则回退为 `username@hostname`）。 |
+| *free fn* | [`default_file_type_mappings`](#default_file_type_mappings) | `Vec<FileTypeMapping>` | 返回内置默认 SFTP 文件扩展名到文件类型名称的映射表。 |
+| `SftpSettings` | [`resolved_backup_dir`](#sftpsettings-resolved_backup_dir) | `PathBuf` | 解析 SFTP 删前备份目录的最终绝对路径（留空时回退到 `~/.hypershell/backups`）。 |
+| *free fn* | [`resolve_file_type_label`](#resolve_file_type_label) | `String` | 根据文件名与语言环境解析对应的文件类型描述文本（支持自定义类型映射）。 |
+| *free fn* | [`config_dir`](#config_dir) | `PathBuf` | 获取 HyperShell 配置与数据根目录（`~/.hypershell`，首次自动从旧目录迁移）。 |
+| *free fn* | [`db_path`](#db_path) | `PathBuf` | 返回默认 SQLite 数据库文件路径（`~/.hypershell/hypershell.db`）。 |
+| *free fn* | [`hosts_config_path`](#hosts_config_path) | `PathBuf` | 返回旧版 JSON 主机配置文件路径。 |
+| *free fn* | [`settings_config_path`](#settings_config_path) | `PathBuf` | 返回旧版 JSON 应用配置文件路径。 |
+| *free fn* | [`load_settings`](#load_settings) | `AppSettings` | 从旧版 JSON 文件加载应用设置（缺失时返回默认设置）。 |
+| *free fn* | [`save_settings`](#save_settings) | `()` | 将应用设置序列化写入 JSON 文件。 |
+| *free fn* | [`load_ssh_hosts`](#load_ssh_hosts) | `Vec<SshHostEntry>` | 从旧版 JSON 文件加载 SSH 主机列表。 |
+| *free fn* | [`format_uptime`](#format_uptime) | `String` | Format Linux uptime output compactly, including values from older cached snapshots. |
+| *free fn* | [`t`](#t) | `&'static str` | 按当前语言环境 `locale` 将英文界面键翻译为对应文案。 |
+| `RgbColor` | [`hex`](#rgbcolor-hex) | `Self` | 从 24 位十六进制 RGB 整数（如 `0x07111f`）构造 `RgbColor`。 |
+| `RgbColor` | [`to_u32`](#rgbcolor-to_u32) | `u32` | 将 `RgbColor` 转换为 24 位 `0xRRGGBB` 整数。 |
+| *free fn* | [`all_themes`](#all_themes) | `&'static [AppTheme]` | 返回全部 15 套内置应用主题（11 套深色 + 4 套浅色）。 |
+| *free fn* | [`theme_by_id`](#theme_by_id) | `&'static AppTheme` | 按 `ThemeId` 查找对应的内置 `AppTheme` 配置。 |
+| `CustomTerminalTheme` | [`to_palette`](#customterminaltheme-to_palette) | `TerminalPalette` | 将用户自定义的 20 色终端主题配置解析为运行时 `TerminalPalette`。 |
+| *free fn* | [`builtin_terminal_themes`](#builtin_terminal_themes) | `&'static [BuiltinTerminalTheme]` | 返回全部 7 套内置终端 ANSI 主题（Default / Dracula / Monokai 等）。 |
+| *free fn* | [`resolve_terminal_palette`](#resolve_terminal_palette) | `TerminalPalette` | 按终端主题 ID 解析最终生效的 `TerminalPalette`（优先匹配内置，其次自定义主题）。 |
+
+## Method Detail
+
+### `FileTypeMapping::display_label` {#filetypemapping-display_label}
+
+```rust
+pub fn display_label(&self, locale: Locale) -> &str
+```
+
+- **Description**: 返回 SSH 主机的展示标签（优先使用自定义名称，否则回退为 `username@hostname`）。
+- **Source**: `config.rs:159`
+
+| Parameter | Type |
+| :--- | :--- |
+| `locale` | `Locale` |
+
+- **Returns**: `&str`
+
+---
+
+### `default_file_type_mappings` {#default_file_type_mappings}
+
+```rust
+pub fn default_file_type_mappings() -> Vec<FileTypeMapping>
+```
+
+- **Description**: 返回内置默认 SFTP 文件扩展名到文件类型名称的映射表。
+- **Source**: `config.rs:217`
+
+- **Returns**: `Vec<FileTypeMapping>`
+
+---
+
+### `SftpSettings::resolved_backup_dir` {#sftpsettings-resolved_backup_dir}
+
+```rust
+pub fn resolved_backup_dir(&self) -> PathBuf
+```
+
+- **Description**: 解析 SFTP 删前备份目录的最终绝对路径（留空时回退到 `~/.hypershell/backups`）。
+- **Source**: `config.rs:337`
+
+- **Returns**: `PathBuf`
+
+---
+
+### `resolve_file_type_label` {#resolve_file_type_label}
+
+```rust
+pub fn resolve_file_type_label( name: &str, is_dir: bool, locale: Locale, mappings: &[FileTypeMapping], ) -> String
+```
+
+- **Description**: 根据文件名与语言环境解析对应的文件类型描述文本（支持自定义类型映射）。
+- **Source**: `config.rs:367`
+
+| Parameter | Type |
+| :--- | :--- |
+| `name` | `&str` |
+| `is_dir` | `bool` |
+| `locale` | `Locale` |
+| `appings` | `&[FileTypeMapping]` |
+
+- **Returns**: `String`
+
+---
+
+### `config_dir` {#config_dir}
+
+```rust
+pub fn config_dir() -> PathBuf
+```
+
+- **Description**: 获取 HyperShell 配置与数据根目录（`~/.hypershell`，首次自动从旧目录迁移）。
+- **Source**: `config.rs:581`
+
+- **Returns**: `PathBuf`
+
+---
+
+### `db_path` {#db_path}
+
+```rust
+pub fn db_path() -> PathBuf
+```
+
+- **Description**: 返回默认 SQLite 数据库文件路径（`~/.hypershell/hypershell.db`）。
+- **Source**: `config.rs:598`
+
+- **Returns**: `PathBuf`
+
+---
+
+### `hosts_config_path` {#hosts_config_path}
+
+```rust
+pub fn hosts_config_path() -> PathBuf
+```
+
+- **Description**: 返回旧版 JSON 主机配置文件路径。
+- **Source**: `config.rs:606`
+
+- **Returns**: `PathBuf`
+
+---
+
+### `settings_config_path` {#settings_config_path}
+
+```rust
+pub fn settings_config_path() -> PathBuf
+```
+
+- **Description**: 返回旧版 JSON 应用配置文件路径。
+- **Source**: `config.rs:614`
+
+- **Returns**: `PathBuf`
+
+---
+
+### `load_settings` {#load_settings}
+
+```rust
+pub fn load_settings() -> AppSettings
+```
+
+- **Description**: 从旧版 JSON 文件加载应用设置（缺失时返回默认设置）。
+- **Source**: `config.rs:622`
+
+- **Returns**: `AppSettings`
+
+---
+
+### `save_settings` {#save_settings}
+
+```rust
+pub fn save_settings(settings: &AppSettings)
+```
+
+- **Description**: 将应用设置序列化写入 JSON 文件。
+- **Source**: `config.rs:634`
+
+| Parameter | Type |
+| :--- | :--- |
+| `settings` | `&AppSettings` |
+
+---
+
+### `load_ssh_hosts` {#load_ssh_hosts}
+
+```rust
+pub fn load_ssh_hosts() -> Vec<SshHostEntry>
+```
+
+- **Description**: 从旧版 JSON 文件加载 SSH 主机列表。
+- **Source**: `config.rs:648`
+
+- **Returns**: `Vec<SshHostEntry>`
+
+---
+
+### `format_uptime` {#format_uptime}
+
+```rust
+pub fn format_uptime(raw: &str, locale: Locale) -> String
+```
+
+- **Description**: Format Linux uptime output compactly, including values from older cached snapshots.
+- **Source**: `duration.rs:6`
+
+| Parameter | Type |
+| :--- | :--- |
+| `raw` | `&str` |
+| `locale` | `Locale` |
+
+- **Returns**: `String`
+
+---
+
+### `t` {#t}
+
+```rust
+pub fn t(locale: Locale, key: &'static str) -> &'static str
+```
+
+- **Description**: 按当前语言环境 `locale` 将英文界面键翻译为对应文案。
+- **Source**: `i18n.rs:21`
+
+| Parameter | Type |
+| :--- | :--- |
+| `locale` | `Locale` |
+| `key` | `&'static str` |
+
+- **Returns**: `&'static str`
+
+---
+
+### `RgbColor::hex` {#rgbcolor-hex}
+
+```rust
+pub const fn hex(hex: u32) -> Self
+```
+
+- **Description**: 从 24 位十六进制 RGB 整数（如 `0x07111f`）构造 `RgbColor`。
+- **Source**: `theme.rs:42`
+
+| Parameter | Type |
+| :--- | :--- |
+| `hex` | `u32` |
+
+- **Returns**: `Self`
+
+---
+
+### `RgbColor::to_u32` {#rgbcolor-to_u32}
+
+```rust
+pub const fn to_u32(self) -> u32
+```
+
+- **Description**: 将 `RgbColor` 转换为 24 位 `0xRRGGBB` 整数。
+- **Source**: `theme.rs:54`
+
+- **Returns**: `u32`
+
+---
+
+### `all_themes` {#all_themes}
+
+```rust
+pub fn all_themes() -> &'static [AppTheme]
+```
+
+- **Description**: 返回全部 15 套内置应用主题（11 套深色 + 4 套浅色）。
+- **Source**: `theme.rs:267`
+
+- **Returns**: `&'static [AppTheme]`
+
+---
+
+### `theme_by_id` {#theme_by_id}
+
+```rust
+pub fn theme_by_id(id: ThemeId) -> &'static AppTheme
+```
+
+- **Description**: 按 `ThemeId` 查找对应的内置 `AppTheme` 配置。
+- **Source**: `theme.rs:278`
+
+| Parameter | Type |
+| :--- | :--- |
+| `id` | `ThemeId` |
+
+- **Returns**: `&'static AppTheme`
+
+---
+
+### `CustomTerminalTheme::to_palette` {#customterminaltheme-to_palette}
+
+```rust
+pub fn to_palette(&self) -> TerminalPalette
+```
+
+- **Description**: 将用户自定义的 20 色终端主题配置解析为运行时 `TerminalPalette`。
+- **Source**: `theme.rs:341`
+
+- **Returns**: `TerminalPalette`
+
+---
+
+### `builtin_terminal_themes` {#builtin_terminal_themes}
+
+```rust
+pub fn builtin_terminal_themes() -> &'static [BuiltinTerminalTheme]
+```
+
+- **Description**: 返回全部 7 套内置终端 ANSI 主题（Default / Dracula / Monokai 等）。
+- **Source**: `theme.rs:503`
+
+- **Returns**: `&'static [BuiltinTerminalTheme]`
+
+---
+
+### `resolve_terminal_palette` {#resolve_terminal_palette}
+
+```rust
+pub fn resolve_terminal_palette( terminal_theme_id: &str, custom_themes: &[CustomTerminalTheme], ) -> TerminalPalette
+```
+
+- **Description**: 按终端主题 ID 解析最终生效的 `TerminalPalette`（优先匹配内置，其次自定义主题）。
+- **Source**: `theme.rs:515`
+
+| Parameter | Type |
+| :--- | :--- |
+| `erminal_theme_id` | `&str` |
+| `custom_themes` | `&[CustomTerminalTheme]` |
+
+- **Returns**: `TerminalPalette`
+
+---

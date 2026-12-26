@@ -1,3 +1,5 @@
+//! 纯 Rust 异步 SFTP 文件操作层（基于 `russh-sftp`）：目录列表、断点续传、并发分片传输、权限修改与文件读写。
+
 use crate::{SshClientHandler, connect_and_auth, exec_ssh_command_async, runtime};
 use anyhow::{Context, Result};
 use hypershell_core::SshHostEntry;
@@ -126,6 +128,14 @@ fn is_sftp_protocol_error(err: &anyhow::Error) -> bool {
         || msg.contains("op unsupported")
 }
 
+/// 异步列出远程 SFTP 目录下的所有文件与子目录条目。
+///
+/// # 参数
+/// - `host` (`&SshHostEntry`)
+/// - `remote_path` (`&str`)
+///
+/// # 返回
+/// - `Result<Vec<RemoteFileEntry>>`
 pub async fn sftp_list_dir_async(
     host: &SshHostEntry,
     remote_path: &str,
@@ -140,6 +150,14 @@ pub async fn sftp_list_dir_async(
     }
 }
 
+/// 同步阻塞版远程 SFTP 目录列表查询。
+///
+/// # 参数
+/// - `host` (`&SshHostEntry`)
+/// - `remote_path` (`&str`)
+///
+/// # 返回
+/// - `Result<Vec<RemoteFileEntry>>`
 pub fn sftp_list_dir(host: &SshHostEntry, remote_path: &str) -> Result<Vec<RemoteFileEntry>> {
     runtime().block_on(sftp_list_dir_async(host, remote_path))
 }
@@ -163,6 +181,14 @@ async fn read_file_once(host: &SshHostEntry, remote_path: &str) -> Result<Vec<u8
     .with_context(|| format!("Timed out reading {}", remote_path))?
 }
 
+/// 异步读取远程 SFTP 文件内容（受最大字节数上限保护）。
+///
+/// # 参数
+/// - `host` (`&SshHostEntry`)
+/// - `remote_path` (`&str`)
+///
+/// # 返回
+/// - `Result<Vec<u8>>`
 pub async fn sftp_read_file_async(host: &SshHostEntry, remote_path: &str) -> Result<Vec<u8>> {
     match read_file_once(host, remote_path).await {
         Ok(b) => Ok(b),
@@ -174,6 +200,14 @@ pub async fn sftp_read_file_async(host: &SshHostEntry, remote_path: &str) -> Res
     }
 }
 
+/// 同步阻塞版远程 SFTP 文件读取。
+///
+/// # 参数
+/// - `host` (`&SshHostEntry`)
+/// - `remote_path` (`&str`)
+///
+/// # 返回
+/// - `Result<Vec<u8>>`
 pub fn sftp_read_file(host: &SshHostEntry, remote_path: &str) -> Result<Vec<u8>> {
     runtime().block_on(sftp_read_file_async(host, remote_path))
 }
@@ -197,6 +231,15 @@ async fn write_file_once(host: &SshHostEntry, remote_path: &str, data: &[u8]) ->
     .with_context(|| format!("Timed out writing {}", remote_path))?
 }
 
+/// 异步将字节内容写入远程 SFTP 文件。
+///
+/// # 参数
+/// - `host` (`&SshHostEntry`)
+/// - `remote_path` (`&str`)
+/// - `data` (`&[u8]`)
+///
+/// # 返回
+/// - `Result<()>`
 pub async fn sftp_write_file_async(
     host: &SshHostEntry,
     remote_path: &str,
@@ -212,10 +255,28 @@ pub async fn sftp_write_file_async(
     }
 }
 
+/// 同步阻塞版远程 SFTP 文件写入。
+///
+/// # 参数
+/// - `host` (`&SshHostEntry`)
+/// - `remote_path` (`&str`)
+/// - `data` (`&[u8]`)
+///
+/// # 返回
+/// - `Result<()>`
 pub fn sftp_write_file(host: &SshHostEntry, remote_path: &str, data: &[u8]) -> Result<()> {
     runtime().block_on(sftp_write_file_async(host, remote_path, data))
 }
 
+/// 异步将本地文件上传至远程 SFTP 路径。
+///
+/// # 参数
+/// - `host` (`&SshHostEntry`)
+/// - `local_path` (`&Path`)
+/// - `remote_path` (`&str`)
+///
+/// # 返回
+/// - `Result<usize>`
 pub async fn sftp_upload_file_async(
     host: &SshHostEntry,
     local_path: &Path,
@@ -229,6 +290,15 @@ pub async fn sftp_upload_file_async(
     Ok(len)
 }
 
+/// 同步阻塞版单文件 SFTP 上传。
+///
+/// # 参数
+/// - `host` (`&SshHostEntry`)
+/// - `local_path` (`&Path`)
+/// - `remote_path` (`&str`)
+///
+/// # 返回
+/// - `Result<usize>`
 pub fn sftp_upload_file(
     host: &SshHostEntry,
     local_path: &Path,
@@ -237,6 +307,15 @@ pub fn sftp_upload_file(
     runtime().block_on(sftp_upload_file_async(host, local_path, remote_path))
 }
 
+/// 异步将远程 SFTP 文件下载至本地路径。
+///
+/// # 参数
+/// - `host` (`&SshHostEntry`)
+/// - `remote_path` (`&str`)
+/// - `local_path` (`&Path`)
+///
+/// # 返回
+/// - `Result<usize>`
 pub async fn sftp_download_file_async(
     host: &SshHostEntry,
     remote_path: &str,
@@ -252,6 +331,15 @@ pub async fn sftp_download_file_async(
     Ok(data.len())
 }
 
+/// 同步阻塞版单文件 SFTP 下载。
+///
+/// # 参数
+/// - `host` (`&SshHostEntry`)
+/// - `remote_path` (`&str`)
+/// - `local_path` (`&Path`)
+///
+/// # 返回
+/// - `Result<usize>`
 pub fn sftp_download_file(
     host: &SshHostEntry,
     remote_path: &str,
@@ -260,6 +348,14 @@ pub fn sftp_download_file(
     runtime().block_on(sftp_download_file_async(host, remote_path, local_path))
 }
 
+/// 异步在远程 SFTP 主机上创建目录。
+///
+/// # 参数
+/// - `host` (`&SshHostEntry`)
+/// - `remote_path` (`&str`)
+///
+/// # 返回
+/// - `Result<()>`
 pub async fn sftp_mkdir_async(host: &SshHostEntry, remote_path: &str) -> Result<()> {
     let entry_arc = get_pooled_sftp(host).await?;
     let guard = tokio::time::timeout(SFTP_OP_TIMEOUT, entry_arc.lock())
@@ -272,6 +368,14 @@ pub async fn sftp_mkdir_async(host: &SshHostEntry, remote_path: &str) -> Result<
     Ok(())
 }
 
+/// 同步阻塞版远程 SFTP 目录创建。
+///
+/// # 参数
+/// - `host` (`&SshHostEntry`)
+/// - `remote_path` (`&str`)
+///
+/// # 返回
+/// - `Result<()>`
 pub fn sftp_mkdir(host: &SshHostEntry, remote_path: &str) -> Result<()> {
     runtime().block_on(sftp_mkdir_async(host, remote_path))
 }
@@ -294,6 +398,15 @@ async fn remove_once(host: &SshHostEntry, remote_path: &str, is_dir: bool) -> Re
     Ok(())
 }
 
+/// 异步删除远程 SFTP 文件或递归删除目录。
+///
+/// # 参数
+/// - `host` (`&SshHostEntry`)
+/// - `remote_path` (`&str`)
+/// - `is_dir` (`bool`)
+///
+/// # 返回
+/// - `Result<()>`
 pub async fn sftp_remove_async(
     host: &SshHostEntry,
     remote_path: &str,
@@ -345,6 +458,15 @@ pub async fn sftp_remove_async(
     }
 }
 
+/// 同步阻塞版远程 SFTP 文件/目录删除。
+///
+/// # 参数
+/// - `host` (`&SshHostEntry`)
+/// - `remote_path` (`&str`)
+/// - `is_dir` (`bool`)
+///
+/// # 返回
+/// - `Result<()>`
 pub fn sftp_remove(host: &SshHostEntry, remote_path: &str, is_dir: bool) -> Result<()> {
     runtime().block_on(sftp_remove_async(host, remote_path, is_dir))
 }
@@ -361,6 +483,15 @@ async fn rename_once(host: &SshHostEntry, old_path: &str, new_path: &str) -> Res
     Ok(())
 }
 
+/// 异步重命名或移动远程 SFTP 文件/目录。
+///
+/// # 参数
+/// - `host` (`&SshHostEntry`)
+/// - `old_path` (`&str`)
+/// - `new_path` (`&str`)
+///
+/// # 返回
+/// - `Result<()>`
 pub async fn sftp_rename_async(host: &SshHostEntry, old_path: &str, new_path: &str) -> Result<()> {
     match rename_once(host, old_path, new_path).await {
         Ok(()) => Ok(()),
@@ -372,6 +503,15 @@ pub async fn sftp_rename_async(host: &SshHostEntry, old_path: &str, new_path: &s
     }
 }
 
+/// 同步阻塞版远程 SFTP 重命名/移动。
+///
+/// # 参数
+/// - `host` (`&SshHostEntry`)
+/// - `old_path` (`&str`)
+/// - `new_path` (`&str`)
+///
+/// # 返回
+/// - `Result<()>`
 pub fn sftp_rename(host: &SshHostEntry, old_path: &str, new_path: &str) -> Result<()> {
     runtime().block_on(sftp_rename_async(host, old_path, new_path))
 }
@@ -390,6 +530,15 @@ async fn chmod_once(host: &SshHostEntry, remote_path: &str, mode: u32) -> Result
     Ok(())
 }
 
+/// 异步修改远程 SFTP 文件或目录的 POSIX 权限位。
+///
+/// # 参数
+/// - `host` (`&SshHostEntry`)
+/// - `remote_path` (`&str`)
+/// - `ode` (`u32`)
+///
+/// # 返回
+/// - `Result<()>`
 pub async fn sftp_chmod_async(host: &SshHostEntry, remote_path: &str, mode: u32) -> Result<()> {
     match chmod_once(host, remote_path, mode).await {
         Ok(()) => Ok(()),
@@ -401,6 +550,15 @@ pub async fn sftp_chmod_async(host: &SshHostEntry, remote_path: &str, mode: u32)
     }
 }
 
+/// 同步阻塞版远程 SFTP 权限修改。
+///
+/// # 参数
+/// - `host` (`&SshHostEntry`)
+/// - `remote_path` (`&str`)
+/// - `ode` (`u32`)
+///
+/// # 返回
+/// - `Result<()>`
 pub fn sftp_chmod(host: &SshHostEntry, remote_path: &str, mode: u32) -> Result<()> {
     runtime().block_on(sftp_chmod_async(host, remote_path, mode))
 }
@@ -409,6 +567,13 @@ fn shell_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
 }
 
+/// 计算本地文件的 SHA-256 十六进制摘要（用于断点续传校验）。
+///
+/// # 参数
+/// - `path` (`&Path`)
+///
+/// # 返回
+/// - `Result<String>`
 pub fn sftp_local_file_sha256(path: &Path) -> Result<String> {
     let mut file = std::fs::File::open(path)
         .with_context(|| format!("Failed to open local file {:?} for SHA-256", path))?;
@@ -435,6 +600,14 @@ fn parse_remote_sha256(output: &str) -> Result<String> {
 
 const PYTHON_SHA256_SCRIPT: &str = "import hashlib,sys\nh=hashlib.sha256()\nwith open(sys.argv[1],\"rb\") as f:\n for block in iter(lambda:f.read(1048576),b\"\"):\n  h.update(block)\nprint(h.hexdigest())";
 
+/// 通过远程校验工具计算远程文件的 SHA-256 摘要。
+///
+/// # 参数
+/// - `host` (`&SshHostEntry`)
+/// - `remote_path` (`&str`)
+///
+/// # 返回
+/// - `Result<Option<String>>`
 pub fn sftp_remote_file_sha256(host: &SshHostEntry, remote_path: &str) -> Result<Option<String>> {
     let path = shell_quote(remote_path);
     let python_script = shell_quote(PYTHON_SHA256_SCRIPT);
@@ -467,6 +640,14 @@ pub struct TemporarySha256Tool {
 }
 
 impl TemporarySha256Tool {
+    /// 向远程临时目录上传轻量级 SHA-256 校验脚本。
+    ///
+    /// # 参数
+    /// - `host` (`&SshHostEntry`)
+    /// - `local_path` (`&Path`)
+    ///
+    /// # 返回
+    /// - `Result<Self>`
     pub fn upload(host: &SshHostEntry, local_path: &Path) -> Result<Self> {
         if !local_path.is_file() {
             anyhow::bail!("SHA-256 helper is not a local file: {}", local_path.display());
@@ -501,6 +682,13 @@ impl TemporarySha256Tool {
         Ok(tool)
     }
 
+    /// 调用已上传的临时校验脚本计算远程文件 SHA-256。
+    ///
+    /// # 参数
+    /// - `remote_path` (`&str`)
+    ///
+    /// # 返回
+    /// - `Result<String>`
     pub fn file_sha256(&self, remote_path: &str) -> Result<String> {
         let command = format!("{} -- {}", shell_quote(&self.executable), shell_quote(remote_path));
         let output = crate::exec_ssh_command(&self.host, &command, 60)?;
@@ -510,6 +698,10 @@ impl TemporarySha256Tool {
         parse_remote_sha256(&output.stdout)
     }
 
+    /// 清理远程临时目录中上传的校验脚本。
+    ///
+    /// # 返回
+    /// - `Result<()>`
     pub fn cleanup(&mut self) -> Result<()> {
         if !self.cleaned {
             let command = format!("rm -f -- {} && rmdir -- {}", shell_quote(&self.executable), shell_quote(&self.directory));
@@ -529,11 +721,25 @@ impl Drop for TemporarySha256Tool {
     }
 }
 
+/// 检测远程主机是否已安装 `sha256sum` / `shasum` / `python3` 等哈希工具。
+///
+/// # 参数
+/// - `host` (`&SshHostEntry`)
+///
+/// # 返回
+/// - `Result<bool>`
 pub fn sftp_remote_sha256_tool_available(host: &SshHostEntry) -> Result<bool> {
     let command = "command -v sha256sum >/dev/null 2>&1 || command -v shasum >/dev/null 2>&1 || command -v openssl >/dev/null 2>&1 || command -v python3 >/dev/null 2>&1 || command -v python >/dev/null 2>&1 || (command -v busybox >/dev/null 2>&1 && busybox sha256sum /dev/null >/dev/null 2>&1)";
     Ok(crate::exec_ssh_command(host, command, 30)?.exit_code == 0)
 }
 
+/// 在远程主机尝试安装或准备 SHA-256 校验工具。
+///
+/// # 参数
+/// - `host` (`&SshHostEntry`)
+///
+/// # 返回
+/// - `Result<()>`
 pub fn sftp_install_remote_sha256_tool(host: &SshHostEntry) -> Result<()> {
     let command = r#"set -e
 if command -v sha256sum >/dev/null 2>&1 || command -v shasum >/dev/null 2>&1 || command -v openssl >/dev/null 2>&1 || command -v python3 >/dev/null 2>&1 || command -v python >/dev/null 2>&1 || (command -v busybox >/dev/null 2>&1 && busybox sha256sum /dev/null >/dev/null 2>&1); then exit 0; fi
@@ -559,6 +765,18 @@ else echo HS_NO_PACKAGE_MANAGER; exit 3; fi
     anyhow::bail!("Remote SHA-256 tool installation failed: {}", output.stderr.trim())
 }
 
+/// 带实时进度回调、断点续传与多线程分片的异步 SFTP 上传。
+///
+/// # 参数
+/// - `host` (`&SshHostEntry`)
+/// - `local_path` (`&Path`)
+/// - `remote_path` (`&str`)
+/// - `resume` (`bool`)
+/// - `chunk_size_kb` (`u32`)
+/// - `on_progress` (`F`)
+///
+/// # 返回
+/// - `Result<u64>`
 pub async fn sftp_upload_file_with_progress_async<F>(
     host: &SshHostEntry,
     local_path: &Path,
@@ -645,6 +863,18 @@ where
     Ok(transferred)
 }
 
+/// 同步阻塞版带进度回调的 SFTP 上传入口。
+///
+/// # 参数
+/// - `host` (`&SshHostEntry`)
+/// - `local_path` (`&Path`)
+/// - `remote_path` (`&str`)
+/// - `resume` (`bool`)
+/// - `chunk_size_kb` (`u32`)
+/// - `on_progress` (`F`)
+///
+/// # 返回
+/// - `Result<u64>`
 pub fn sftp_upload_file_with_progress<F>(
     host: &SshHostEntry,
     local_path: &Path,
@@ -666,6 +896,18 @@ where
     ))
 }
 
+/// 带实时进度回调与断点续传的异步 SFTP 下载。
+///
+/// # 参数
+/// - `host` (`&SshHostEntry`)
+/// - `remote_path` (`&str`)
+/// - `local_path` (`&Path`)
+/// - `resume` (`bool`)
+/// - `chunk_size_kb` (`u32`)
+/// - `on_progress` (`F`)
+///
+/// # 返回
+/// - `Result<u64>`
 pub async fn sftp_download_file_with_progress_async<F>(
     host: &SshHostEntry,
     remote_path: &str,
@@ -762,6 +1004,18 @@ where
     Ok(transferred)
 }
 
+/// 同步阻塞版带进度回调的 SFTP 下载入口。
+///
+/// # 参数
+/// - `host` (`&SshHostEntry`)
+/// - `remote_path` (`&str`)
+/// - `local_path` (`&Path`)
+/// - `resume` (`bool`)
+/// - `chunk_size_kb` (`u32`)
+/// - `on_progress` (`F`)
+///
+/// # 返回
+/// - `Result<u64>`
 pub fn sftp_download_file_with_progress<F>(
     host: &SshHostEntry,
     remote_path: &str,
@@ -783,6 +1037,15 @@ where
     ))
 }
 
+/// 在远程主机上异步解压常见归档文件（`.zip` / `.tar.gz` / `.tar` 等）。
+///
+/// # 参数
+/// - `host` (`&SshHostEntry`)
+/// - `remote_archive_path` (`&str`)
+/// - `dest_dir` (`&str`)
+///
+/// # 返回
+/// - `Result<String>`
 pub async fn sftp_extract_archive_async(
     host: &SshHostEntry,
     remote_archive_path: &str,
@@ -846,6 +1109,15 @@ pub async fn sftp_extract_archive_async(
     }
 }
 
+/// 同步阻塞版远程归档解压入口。
+///
+/// # 参数
+/// - `host` (`&SshHostEntry`)
+/// - `remote_archive_path` (`&str`)
+/// - `dest_dir` (`&str`)
+///
+/// # 返回
+/// - `Result<String>`
 pub fn sftp_extract_archive(
     host: &SshHostEntry,
     remote_archive_path: &str,
@@ -858,6 +1130,16 @@ pub fn sftp_extract_archive(
     ))
 }
 
+/// 在远程主机上异步将指定路径打包压缩为归档文件。
+///
+/// # 参数
+/// - `host` (`&SshHostEntry`)
+/// - `base_dir` (`&str`)
+/// - `names` (`&[String]`)
+/// - `archive_name` (`&str`)
+///
+/// # 返回
+/// - `Result<String>`
 pub async fn sftp_compress_paths_async(
     host: &SshHostEntry,
     base_dir: &str,
@@ -908,6 +1190,16 @@ pub async fn sftp_compress_paths_async(
     }
 }
 
+/// 同步阻塞版远程文件打包压缩入口。
+///
+/// # 参数
+/// - `host` (`&SshHostEntry`)
+/// - `base_dir` (`&str`)
+/// - `names` (`&[String]`)
+/// - `archive_name` (`&str`)
+///
+/// # 返回
+/// - `Result<String>`
 pub fn sftp_compress_paths(
     host: &SshHostEntry,
     base_dir: &str,
@@ -946,6 +1238,15 @@ fn sanitize_host_name(host: &SshHostEntry) -> String {
     }
 }
 
+/// 先将远程待删目标打包下载到本地备份目录，确认备份成功后再异步执行删除。
+///
+/// # 参数
+/// - `host` (`&SshHostEntry`)
+/// - `remote_paths` (`&[(String, bool)]`)
+/// - `local_backup_dir` (`&Path`)
+///
+/// # 返回
+/// - `Result<PathBuf>`
 pub async fn sftp_backup_and_delete_async(
     host: &SshHostEntry,
     remote_paths: &[(String, bool)],
@@ -1049,6 +1350,15 @@ pub async fn sftp_backup_and_delete_async(
     Ok(local_backup_path)
 }
 
+/// 同步阻塞版远程“先备份再删除”入口。
+///
+/// # 参数
+/// - `host` (`&SshHostEntry`)
+/// - `remote_paths` (`&[(String, bool)]`)
+/// - `local_backup_dir` (`&Path`)
+///
+/// # 返回
+/// - `Result<PathBuf>`
 pub fn sftp_backup_and_delete(
     host: &SshHostEntry,
     remote_paths: &[(String, bool)],

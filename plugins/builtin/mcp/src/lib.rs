@@ -1,3 +1,5 @@
+//! 内置 MCP 服务插件清单与后台 HTTP/JSON-RPC MCP 服务重导出。
+
 pub use hypershell_mcp::{McpServerHandle, run_mcp_server_blocking, spawn_mcp_server_background};
 use hypershell_plugin_api::{HyperShellPlugin, PluginDescriptor};
 

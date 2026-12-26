@@ -1,3 +1,5 @@
+//! 纯 Rust 异步 SSH2 会话核心（基于 `russh`）：密钥/密码认证、交互式 PTY 会话、远程命令执行与共享 Tokio 运行时。
+
 pub mod host_info;
 pub mod sftp;
 pub mod tunnel;
@@ -24,6 +26,10 @@ pub use tunnel::{TunnelHandle, start_local_tunnel};
 
 static TOKIO_RT: OnceLock<Runtime> = OnceLock::new();
 
+/// 获取全局共享的多线程 Tokio 异步运行时实例（供 SSH / SFTP / MCP 复用）。
+///
+/// # 返回
+/// - `&'static Runtime`
 pub fn runtime() -> &'static Runtime {
     TOKIO_RT.get_or_init(|| {
         tokio::runtime::Builder::new_multi_thread()
@@ -124,6 +130,15 @@ pub struct ExecOutput {
     pub exit_code: u32,
 }
 
+/// 在远程 SSH 主机上异步执行单条命令并返回标准输出、标准错误与退出码。
+///
+/// # 参数
+/// - `host` (`&SshHostEntry`)
+/// - `command` (`&str`)
+/// - `imeout_secs` (`u64`)
+///
+/// # 返回
+/// - `Result<ExecOutput>`
 pub async fn exec_ssh_command_async(
     host: &SshHostEntry,
     command: &str,
@@ -167,6 +182,15 @@ pub async fn exec_ssh_command_async(
     })
 }
 
+/// 同步阻塞版远程 SSH 命令执行入口。
+///
+/// # 参数
+/// - `host` (`&SshHostEntry`)
+/// - `command` (`&str`)
+/// - `imeout_secs` (`u64`)
+///
+/// # 返回
+/// - `Result<ExecOutput>`
 pub fn exec_ssh_command(host: &SshHostEntry, command: &str, timeout_secs: u64) -> Result<ExecOutput> {
     runtime().block_on(exec_ssh_command_async(host, command, timeout_secs))
 }
@@ -316,6 +340,15 @@ async fn run_ssh_session(
     Ok(())
 }
 
+/// 启动交互式 SSH PTY 终端会话并返回读写流及窗口尺寸回调句柄。
+///
+/// # 参数
+/// - `host` (`SshHostEntry`)
+/// - `cols` (`u16`)
+/// - `rows` (`u16`)
+///
+/// # 返回
+/// - `SshStreams`
 pub fn spawn_ssh_session(host: SshHostEntry, cols: u16, rows: u16) -> SshStreams {
     let (out_tx, out_rx) = mpsc::channel::<Vec<u8>>();
     let (ctrl_tx, ctrl_rx) = tokio_mpsc::unbounded_channel::<SshControl>();

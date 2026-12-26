@@ -1,10 +1,9 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
+//! HyperShell 独立 SFTP 文件管理器入口（独立单实例锁，通过 `hypershell-sftp-ui` 启动）。
+
 use clap::Parser;
-use gpui::{
-    AppContext, Bounds, TitlebarOptions, WindowBounds, WindowDecorations, WindowOptions, px, size,
-};
-use hypershell_ui::{EmbeddedAssets, HyperShellWorkspace, LaunchMode};
+use hypershell_ui::{StandaloneSftpConfig, run_standalone_sftp_app};
 
 #[cfg(windows)]
 struct InstanceGuard(windows_sys::Win32::Foundation::HANDLE);
@@ -105,29 +104,8 @@ fn main() {
         None => return,
     };
 
-    let launch_mode = LaunchMode::SftpOnly { host: cli.host };
-    let window_title = "HyperShell SFTP";
-
-    gpui_platform::application()
-        .with_assets(EmbeddedAssets)
-        .run(move |cx| {
-            let bounds = Bounds::centered(None, size(px(1280.0), px(800.0)), cx);
-            let options = WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                window_decorations: Some(WindowDecorations::Client),
-                titlebar: Some(TitlebarOptions {
-                    title: Some(window_title.into()),
-                    appears_transparent: true,
-                    traffic_light_position: None,
-                }),
-                ..Default::default()
-            };
-
-            let mode = launch_mode.clone();
-            cx.open_window(options, move |window, cx| {
-                window.set_window_title(window_title);
-                cx.new(|cx| HyperShellWorkspace::new_with_mode(mode, window, cx))
-            })
-            .detach();
-        });
+    run_standalone_sftp_app(StandaloneSftpConfig {
+        initial_host: cli.host,
+        window_title: Some("HyperShell SFTP".to_string()),
+    });
 }

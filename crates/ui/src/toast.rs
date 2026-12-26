@@ -1,3 +1,5 @@
+//! 右下角上滑式统一消息提示卡片（带 3 秒倒计时进度条与手动关闭）。
+
 use crate::icons::{ICON_CLOSE, icon};
 use crate::workspace::HyperShellWorkspace;
 use gpui::{

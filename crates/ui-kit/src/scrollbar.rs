@@ -1,3 +1,5 @@
+//! 半透明悬浮滚动条组件（`wrap_v_scroll` / `render_v_scrollbar`）与区域加载遮罩（`render_loading_overlay`）。
+
 use crate::icons::{ICON_REFRESH, icon};
 use gpui::{
     Animation, AnimationExt, Div, ElementId, FontWeight, InteractiveElement, ParentElement,

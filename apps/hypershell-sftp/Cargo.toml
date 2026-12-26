@@ -9,10 +9,8 @@ path = "src/main.rs"
 
 [dependencies]
 clap.workspace = true
-gpui.workspace = true
-gpui_platform.workspace = true
 hypershell-core = { path = "../../crates/core" }
-hypershell-ui = { path = "../../crates/ui" }
+hypershell-ui = { path = "../../crates/ui", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }

@@ -1,3 +1,5 @@
+//! 键盘事件到 VT/ANSI 终端字节序列编码器（兼容 CapsLock、Shift、修饰键与功能键）。
+
 use alacritty_terminal::term::TermMode;
 use gpui::Keystroke;
 
@@ -17,10 +19,27 @@ fn normalize_ascii_letter_case(text: &str, capslock_on: bool, shift: bool) -> St
     text.to_string()
 }
 
+/// 将 GPUI 键盘事件编码为 VT/ANSI 终端输入字节序列。
+///
+/// # 参数
+/// - `keystroke` (`&Keystroke`)
+/// - `ode` (`TermMode`)
+///
+/// # 返回
+/// - `Option<Vec<u8>>`
 pub fn keystroke_to_bytes(keystroke: &Keystroke, mode: TermMode) -> Option<Vec<u8>> {
     keystroke_to_bytes_with_capslock(keystroke, mode, false)
 }
 
+/// 结合 CapsLock 锁定状态将 GPUI 键盘事件编码为终端输入字节序列。
+///
+/// # 参数
+/// - `keystroke` (`&Keystroke`)
+/// - `ode` (`TermMode`)
+/// - `capslock_on` (`bool`)
+///
+/// # 返回
+/// - `Option<Vec<u8>>`
 pub fn keystroke_to_bytes_with_capslock(
     keystroke: &Keystroke,
     mode: TermMode,

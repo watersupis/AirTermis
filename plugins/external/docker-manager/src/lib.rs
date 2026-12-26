@@ -1,3 +1,5 @@
+//! 外置容器管理插件：支持 Docker 与 Podman 容器列表、启停重启与日志拉取。
+
 use anyhow::Result;
 use hypershell_core::SshHostEntry;
 use hypershell_plugin_api::{HyperShellPlugin, PluginDescriptor};

@@ -1,3 +1,5 @@
+//! SSH 主机系统信息与协商算法（KEX / Cipher / MAC / HostKey）异步探测。
+
 use crate::expand_tilde;
 use anyhow::{Context, Result};
 use hypershell_core::SshHostEntry;
@@ -103,6 +105,13 @@ fn format_uptime_secs(secs_f: f64) -> String {
     format!("up {}", parts.join(", "))
 }
 
+/// 异步连接 SSH 主机并采集系统信息（OS/内核/CPU/内存/运行时间）与 SSH 协商算法。
+///
+/// # 参数
+/// - `host` (`&SshHostEntry`)
+///
+/// # 返回
+/// - `Result<HostSystemProperties>`
 pub async fn fetch_host_properties_async(host: &SshHostEntry) -> Result<HostSystemProperties> {
     let config = Arc::new(client::Config {
         inactivity_timeout: Some(Duration::from_secs(60)),
@@ -270,6 +279,13 @@ pub async fn fetch_host_properties_async(host: &SshHostEntry) -> Result<HostSyst
     Ok(props)
 }
 
+/// 同步阻塞版主机系统属性与 SSH 协商算法采集入口。
+///
+/// # 参数
+/// - `host` (`&SshHostEntry`)
+///
+/// # 返回
+/// - `Result<HostSystemProperties>`
 pub fn fetch_host_properties(host: &SshHostEntry) -> Result<HostSystemProperties> {
     crate::runtime().block_on(fetch_host_properties_async(host))
 }
