@@ -1,9 +1,9 @@
 [package]
-name = "hypershell-plugin-mcp"
+name = "oxtermis-plugin-mcp"
 version = "0.1.1"
 edition.workspace = true
 
 [dependencies]
-hypershell-mcp = { path = "../../../crates/mcp" }
-hypershell-plugin-api = { path = "../../../crates/plugin-api" }
+oxtermis-mcp = { path = "../../../crates/mcp" }
+oxtermis-plugin-api = { path = "../../../crates/plugin-api" }
 serde_json.workspace = true

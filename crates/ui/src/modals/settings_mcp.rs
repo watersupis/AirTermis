@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl HyperShellWorkspace {
+impl OxTermisWorkspace {
     pub(super) fn render_settings_mcp(
         &self,
         theme: &AppTheme,

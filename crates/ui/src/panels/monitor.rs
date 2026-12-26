@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl HyperShellWorkspace {
+impl OxTermisWorkspace {
     pub(crate) fn render_monitor_panel(
         &self,
         theme: &AppTheme,
@@ -159,7 +159,7 @@ impl HyperShellWorkspace {
             .map(|m| {
                 format!(
                     "1m: {:.2}  5m: {:.2}  15m: {:.2}  ·  运行: {}",
-                    m.load1, m.load5, m.load15, hypershell_core::format_uptime(&m.uptime, locale)
+                    m.load1, m.load5, m.load15, oxtermis_core::format_uptime(&m.uptime, locale)
                 )
             })
             .unwrap_or_else(|| {

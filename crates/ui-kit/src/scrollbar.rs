@@ -6,7 +6,7 @@ use gpui::{
     ScrollHandle, StatefulInteractiveElement, Styled, Transformation, div, percentage, px, rgb,
     rgba,
 };
-use hypershell_core::AppTheme;
+use oxtermis_core::AppTheme;
 use std::time::Duration;
 
 /// Renders a sleek, translucent vertical overlay scrollbar bound to a GPUI `ScrollHandle`.
@@ -27,7 +27,7 @@ pub fn render_v_scrollbar(handle: &ScrollHandle, theme: &AppTheme) -> Option<Div
     let max_travel = (track_h - thumb_h).max(0.0);
     let thumb_top = pad + (cur_y / max_y) * max_travel;
 
-    let is_dark = matches!(theme.variant, hypershell_core::ThemeVariant::Dark);
+    let is_dark = matches!(theme.variant, oxtermis_core::ThemeVariant::Dark);
     let thumb_rest = rgba((theme.text_muted << 8) | if is_dark { 0x62 } else { 0x52 });
     let thumb_hover = rgba((theme.text_muted << 8) | if is_dark { 0xa8 } else { 0x99 });
     let track_hover = rgba(if is_dark { 0xffffff0d } else { 0x0000000a });
@@ -106,7 +106,7 @@ pub fn render_loading_overlay(
             cx.stop_propagation();
         })
         .bg(rgba(
-            if matches!(theme.variant, hypershell_core::ThemeVariant::Dark) {
+            if matches!(theme.variant, oxtermis_core::ThemeVariant::Dark) {
                 0x0b102099
             } else {
                 0xf8fafcbb

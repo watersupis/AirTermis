@@ -1,5 +1,5 @@
 [package]
-name = "hypershell-ui-kit"
+name = "oxtermis-ui-kit"
 version.workspace = true
 edition.workspace = true
 
@@ -7,4 +7,4 @@ edition.workspace = true
 anyhow.workspace = true
 arboard.workspace = true
 gpui.workspace = true
-hypershell-core = { path = "../core" }
+oxtermis-core = { path = "../core" }

@@ -19,7 +19,7 @@ use crate::sftp_ops::{
 };
 use crate::tooltip::text_tooltip;
 use crate::workspace::{
-    HyperShellWorkspace, LocalFileEntry, SftpBookmark, SftpSortField, SftpState, list_local_dir,
+    OxTermisWorkspace, LocalFileEntry, SftpBookmark, SftpSortField, SftpState, list_local_dir,
     save_sftp_bookmarks, truncate_ellipsis,
 };
 use chrono::{Local, TimeZone};
@@ -29,8 +29,8 @@ use gpui::{
     KeyDownEvent, MouseButton, MouseDownEvent, ParentElement, Render, StatefulInteractiveElement,
     Styled, Window, div, px, relative, rgb, rgba,
 };
-use hypershell_core::{AppTheme, Locale, resolve_file_type_label};
-use hypershell_ssh::RemoteFileEntry;
+use oxtermis_core::{AppTheme, Locale, resolve_file_type_label};
+use oxtermis_ssh::RemoteFileEntry;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, atomic::Ordering};
 
@@ -273,7 +273,7 @@ pub(super) fn regex_lite_match(pattern: &str, text: &str) -> Result<bool, ()> {
     Ok(false)
 }
 
-pub(super) fn sftp_nav_local(state: &mut SftpState, target: PathBuf, cx: &mut Context<HyperShellWorkspace>) {
+pub(super) fn sftp_nav_local(state: &mut SftpState, target: PathBuf, cx: &mut Context<OxTermisWorkspace>) {
     if state.local_dir != target {
         state.local_history.truncate(state.local_history_idx + 1);
         state.local_history.push(target.clone());
@@ -287,10 +287,10 @@ pub(super) fn sftp_nav_local(state: &mut SftpState, target: PathBuf, cx: &mut Co
     let disp = state.local_dir.display().to_string();
     let inp = state.local_path_input.clone();
     inp.update(cx, |i, cx| i.set_value(disp, cx));
-    HyperShellWorkspace::scroll_sftp_bc_to_end(state.local_bc_scroll.clone(), cx);
+    OxTermisWorkspace::scroll_sftp_bc_to_end(state.local_bc_scroll.clone(), cx);
 }
 
-pub(super) fn sftp_nav_remote(state: &mut SftpState, target: String, cx: &mut Context<HyperShellWorkspace>) {
+pub(super) fn sftp_nav_remote(state: &mut SftpState, target: String, cx: &mut Context<OxTermisWorkspace>) {
     let norm = if target.is_empty() {
         "/".to_string()
     } else {
@@ -307,7 +307,7 @@ pub(super) fn sftp_nav_remote(state: &mut SftpState, target: String, cx: &mut Co
     }
     let inp = state.remote_path_input.clone();
     inp.update(cx, |i, cx| i.set_value(norm, cx));
-    HyperShellWorkspace::scroll_sftp_bc_to_end(state.remote_bc_scroll.clone(), cx);
+    OxTermisWorkspace::scroll_sftp_bc_to_end(state.remote_bc_scroll.clone(), cx);
 }
 
 pub(super) fn join_remote(dir: &str, name: &str) -> String {
@@ -320,7 +320,7 @@ pub(super) fn join_remote(dir: &str, name: &str) -> String {
 }
 
 
-impl HyperShellWorkspace {
+impl OxTermisWorkspace {
     pub(crate) fn render_sftp_panel(
         &self,
         tab_id: usize,

@@ -1,4 +1,4 @@
-//! HyperShell 主桌面 UI 库：装配工作区、页签分屏、弹窗、右键菜单、右侧边栏、运维面板与 SFTP 面板。
+//! OxTermis 主桌面 UI 库：装配工作区、页签分屏、弹窗、右键菜单、右侧边栏、运维面板与 SFTP 面板。
 
 #![cfg_attr(not(feature = "full"), allow(dead_code, unused_mut))]
 
@@ -16,7 +16,7 @@ pub mod sftp_standalone;
 pub mod toast;
 pub mod workspace;
 
-pub use hypershell_ui_kit::{icons, scrollbar, text_input, tooltip};
+pub use oxtermis_ui_kit::{icons, scrollbar, text_input, tooltip};
 pub use icons::EmbeddedAssets;
 pub use sftp_standalone::{StandaloneSftpConfig, run_standalone_sftp_app};
-pub use workspace::{HyperShellWorkspace, LaunchMode};
+pub use workspace::{OxTermisWorkspace, LaunchMode};

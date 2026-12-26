@@ -20,7 +20,7 @@ cargo build --release --bin hypershell
 ```
 
 Artifacts:
-- Windows: `target/release/hypershell.exe` (embedded app icon, console window hidden)
+- Windows: `target/release/oxtermis.exe` (embedded app icon, console window hidden)
 - macOS / Linux: `target/release/hypershell`
 
 ## CI & Release Workflows (GitHub Actions)

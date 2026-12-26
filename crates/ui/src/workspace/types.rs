@@ -170,7 +170,7 @@ pub(crate) enum ActiveResize {
 }
 
 pub(crate) fn sftp_bookmarks_path() -> PathBuf {
-    hypershell_core::config_dir().join("sftp_bookmarks.json")
+    oxtermis_core::config_dir().join("sftp_bookmarks.json")
 }
 
 pub(crate) fn load_sftp_bookmarks() -> Vec<SftpBookmark> {

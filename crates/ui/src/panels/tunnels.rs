@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl HyperShellWorkspace {
+impl OxTermisWorkspace {
     pub(crate) fn render_tunnels_panel(
         &self,
         theme: &AppTheme,

@@ -1,6 +1,6 @@
 # Getting Started
 
-HyperShell v0.4.0 is a pure **Rust + GPUI 0.3** native desktop application. No Node.js, Electron, or `pnpm` toolchain is required to build or run the app (Node.js is only needed if you preview the VitePress wiki locally).
+OxTermis v0.4.0 is a pure **Rust + GPUI 0.3** native desktop application. No Node.js, Electron, or `pnpm` toolchain is required to build or run the app (Node.js is only needed if you preview the VitePress wiki locally).
 
 ## 1. Prerequisites
 
@@ -11,8 +11,8 @@ HyperShell v0.4.0 is a pure **Rust + GPUI 0.3** native desktop application. No N
 ## 2. Clone & Verify
 
 ```powershell
-git clone https://github.com/watersupis/HyperShell.git
-cd HyperShell
+git clone https://github.com/watersupis/OxTermis.git
+cd OxTermis
 
 # Workspace type & compile check
 cargo check --workspace

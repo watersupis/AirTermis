@@ -1,5 +1,5 @@
 [package]
-name = "hypershell-plugin-api"
+name = "oxtermis-plugin-api"
 version.workspace = true
 edition.workspace = true
 

@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl HyperShellWorkspace {
+impl OxTermisWorkspace {
     pub(super) fn render_settings_modal(
         &self,
         section: SettingsSection,
@@ -166,7 +166,7 @@ impl HyperShellWorkspace {
                                     .enumerate()
                                     .map(|(idx, (plg, contrib))| {
                                         let icon_path =
-                                            HyperShellWorkspace::plugin_icon_asset(contrib.icon.as_deref());
+                                            OxTermisWorkspace::plugin_icon_asset(contrib.icon.as_deref());
                                         let label = contrib.label.clone();
                                         let mapped_sec = match contrib.id.as_str() {
                                             "settings.sftp" => Some(SettingsSection::Sftp),
@@ -296,7 +296,7 @@ impl HyperShellWorkspace {
             .gap(px(10.0))
             .child(setting_row(
                 "语言",
-                "选择 HyperShell 的界面语言",
+                "选择 OxTermis 的界面语言",
                 theme,
                 self.render_select_dropdown(
                     "set-lang-toggle",
@@ -874,7 +874,7 @@ impl HyperShellWorkspace {
                                     let mut cmd = std::process::Command::new("ssh-keygen");
                                     cmd.args(["-q", "-t", "ed25519", "-N", ""])
                                         .arg("-C")
-                                        .arg("HyperShell")
+                                        .arg("OxTermis")
                                         .arg("-f")
                                         .arg(&path);
                                     #[cfg(windows)]
@@ -909,9 +909,9 @@ impl HyperShellWorkspace {
                              description: &'static str,
                              label: &'static str,
                              icon_path: &'static str,
-                             action: Box<dyn Fn(&mut HyperShellWorkspace, &mut Window, &mut Context<HyperShellWorkspace>) + 'static>,
-                             _this: &HyperShellWorkspace,
-                             cx: &mut Context<HyperShellWorkspace>| {
+                             action: Box<dyn Fn(&mut OxTermisWorkspace, &mut Window, &mut Context<OxTermisWorkspace>) + 'static>,
+                             _this: &OxTermisWorkspace,
+                             cx: &mut Context<OxTermisWorkspace>| {
             let action = std::rc::Rc::new(action);
             div()
                 .id(id)
@@ -955,10 +955,10 @@ impl HyperShellWorkspace {
                 )
         };
 
-        let ssh_config_action: Box<dyn Fn(&mut HyperShellWorkspace, &mut Window, &mut Context<HyperShellWorkspace>) + 'static> = Box::new(|this, _window, cx| {
+        let ssh_config_action: Box<dyn Fn(&mut OxTermisWorkspace, &mut Window, &mut Context<OxTermisWorkspace>) + 'static> = Box::new(|this, _window, cx| {
             this.import_ssh_hosts_from_dialog(cx);
         });
-        let putty_action: Box<dyn Fn(&mut HyperShellWorkspace, &mut Window, &mut Context<HyperShellWorkspace>) + 'static> = Box::new(|this, _window, cx| {
+        let putty_action: Box<dyn Fn(&mut OxTermisWorkspace, &mut Window, &mut Context<OxTermisWorkspace>) + 'static> = Box::new(|this, _window, cx| {
             #[cfg(windows)]
             {
                 let output = std::process::Command::new("reg")
@@ -971,10 +971,10 @@ impl HyperShellWorkspace {
                     let mut hostname = String::new();
                     let mut username = "root".to_string();
                     let mut port = 22u16;
-                    let flush = |name: &mut Option<String>, hostname: &mut String, username: &mut String, port: &mut u16, hosts: &mut Vec<hypershell_core::SshHostEntry>| {
+                    let flush = |name: &mut Option<String>, hostname: &mut String, username: &mut String, port: &mut u16, hosts: &mut Vec<oxtermis_core::SshHostEntry>| {
                         if let Some(name) = name.take() {
                             if !hostname.trim().is_empty() {
-                                hosts.push(hypershell_core::SshHostEntry { id: uuid::Uuid::new_v4().to_string(), name: name.replace("%20", " "), hostname: std::mem::take(hostname), port: *port, username: std::mem::replace(username, "root".into()), group_name: "UNGROUPED".into(), color: String::new(), password: None, identity_file: None, passphrase: None });
+                                hosts.push(oxtermis_core::SshHostEntry { id: uuid::Uuid::new_v4().to_string(), name: name.replace("%20", " "), hostname: std::mem::take(hostname), port: *port, username: std::mem::replace(username, "root".into()), group_name: "UNGROUPED".into(), color: String::new(), password: None, identity_file: None, passphrase: None });
                             }
                             *port = 22;
                         }
@@ -1014,7 +1014,7 @@ impl HyperShellWorkspace {
             this.push_toast(crate::toast::ToastLevel::Warning, "当前平台不支持", "PuTTY 会话注册表导入仅适用于 Windows。", cx);
             cx.notify();
         });
-        let sshmanager_action: Box<dyn Fn(&mut HyperShellWorkspace, &mut Window, &mut Context<HyperShellWorkspace>) + 'static> = Box::new(|_this, _window, cx| {
+        let sshmanager_action: Box<dyn Fn(&mut OxTermisWorkspace, &mut Window, &mut Context<OxTermisWorkspace>) + 'static> = Box::new(|_this, _window, cx| {
             let rx = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some("选择 SshManager SQLite 数据库".into()) });
             cx.spawn(async move |this, cx| {
                 let path = match rx.await { Ok(Ok(Some(mut paths))) => paths.pop(), _ => None };
@@ -1203,7 +1203,7 @@ impl HyperShellWorkspace {
         let release_url = self
             .update_release_url
             .clone()
-            .unwrap_or_else(|| "https://github.com/watersupis/HyperShell/releases".to_string());
+            .unwrap_or_else(|| "https://github.com/watersupis/OxTermis/releases".to_string());
         let checking = self.update_checking;
 
         div()
@@ -1417,7 +1417,7 @@ impl HyperShellWorkspace {
                                             .child(
                                                 div()
                                                     .text_color(rgb(theme.text_primary))
-                                                    .child("HyperShell"),
+                                                    .child("OxTermis"),
                                             )
                                             .child(
                                                 div()
@@ -1472,7 +1472,7 @@ impl HyperShellWorkspace {
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(|this, _ev, _window, _cx| {
-                                    this.open_external_url("https://github.com/watersupis/HyperShell");
+                                    this.open_external_url("https://github.com/watersupis/OxTermis");
                                 }),
                             )
                             .child(icon(ICON_GITHUB, 13.0, theme.text_primary))

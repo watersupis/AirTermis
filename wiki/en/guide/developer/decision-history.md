@@ -1,6 +1,6 @@
 # Decision History
 
-Key architectural decisions shaping HyperShell v0.4.0.
+Key architectural decisions shaping OxTermis v0.4.0.
 
 ## 1. Native Rust + GPUI Rewrite (v0.4.0)
 - **Context**: Legacy v0.3.3 (Electron + React + xterm.js) incurred high memory overhead, native Node ABI rebuild friction, and cross-process IPC serialization costs.

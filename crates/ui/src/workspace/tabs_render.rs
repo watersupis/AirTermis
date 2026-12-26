@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl HyperShellWorkspace {
+impl OxTermisWorkspace {
     pub(crate) fn build_tab_context_items(&self, tab_id: usize) -> Vec<ContextMenuItem> {
         let mut items = vec![
             ContextMenuItem {
@@ -71,7 +71,7 @@ impl HyperShellWorkspace {
     pub(super) fn render_tab_bar(
         &self,
         pane_id: usize,
-        theme: &hypershell_core::AppTheme,
+        theme: &oxtermis_core::AppTheme,
         cx: &mut Context<Self>,
     ) -> Div {
         let Some(pane) = self.panes.iter().find(|pane| pane.id == pane_id) else {
@@ -593,7 +593,7 @@ impl HyperShellWorkspace {
     pub(super) fn render_terminal_toolbar(
         &self,
         tab_id: usize,
-        theme: &hypershell_core::AppTheme,
+        theme: &oxtermis_core::AppTheme,
         cx: &mut Context<Self>,
     ) -> Div {
         let Some(tab) = self.tabs.iter().find(|tab| tab.id == tab_id) else {
@@ -815,7 +815,7 @@ impl HyperShellWorkspace {
                 let pid = plg.id.clone();
                 let cid = contrib.id.clone();
                 let hid_slot = hid_proc.clone();
-                let icon_path = HyperShellWorkspace::plugin_icon_asset(contrib.icon.as_deref());
+                let icon_path = OxTermisWorkspace::plugin_icon_asset(contrib.icon.as_deref());
                 let tip = contrib
                     .tooltip
                     .clone()
@@ -864,7 +864,7 @@ impl HyperShellWorkspace {
     pub(super) fn render_single_tab_body(
         &self,
         tab_idx: usize,
-        theme: &hypershell_core::AppTheme,
+        theme: &oxtermis_core::AppTheme,
         locale: Locale,
         cx: &mut Context<Self>,
     ) -> Div {
@@ -890,7 +890,7 @@ impl HyperShellWorkspace {
     pub(super) fn render_pane_group(
         &self,
         pane_id: usize,
-        theme: &hypershell_core::AppTheme,
+        theme: &oxtermis_core::AppTheme,
         locale: Locale,
         cx: &mut Context<Self>,
     ) -> Div {
@@ -938,7 +938,7 @@ impl HyperShellWorkspace {
     pub(super) fn render_split_tree(
         &self,
         node: &SplitNode,
-        theme: &hypershell_core::AppTheme,
+        theme: &oxtermis_core::AppTheme,
         locale: Locale,
         cx: &mut Context<Self>,
     ) -> Div {
@@ -949,7 +949,7 @@ impl HyperShellWorkspace {
         &self,
         node: &SplitNode,
         path: Vec<bool>,
-        theme: &hypershell_core::AppTheme,
+        theme: &oxtermis_core::AppTheme,
         locale: Locale,
         cx: &mut Context<Self>,
     ) -> Div {

@@ -1,5 +1,5 @@
 [package]
-name = "hypershell-terminal"
+name = "oxtermis-terminal"
 version.workspace = true
 edition.workspace = true
 
@@ -10,6 +10,6 @@ arboard.workspace = true
 dirs.workspace = true
 flume.workspace = true
 gpui.workspace = true
-hypershell-core = { path = "../core" }
+oxtermis-core = { path = "../core" }
 parking_lot.workspace = true
 portable-pty.workspace = true

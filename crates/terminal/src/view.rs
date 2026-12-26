@@ -18,7 +18,7 @@ use gpui::{
     UTF16Selection, WeakEntity, Window, canvas, div, fill, point, px, rgb, size,
     transparent_black,
 };
-use hypershell_core::theme::{RgbColor, TerminalPalette};
+use oxtermis_core::theme::{RgbColor, TerminalPalette};
 use parking_lot::Mutex;
 use std::io::{Read, Write};
 use std::sync::Arc;

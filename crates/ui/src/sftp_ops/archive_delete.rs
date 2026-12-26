@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl HyperShellWorkspace {
+impl OxTermisWorkspace {
     pub(crate) fn sftp_extract_remote(
         &mut self,
         tab_id: usize,

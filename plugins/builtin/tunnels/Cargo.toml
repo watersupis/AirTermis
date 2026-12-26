@@ -1,9 +1,9 @@
 [package]
-name = "hypershell-plugin-tunnels"
+name = "oxtermis-plugin-tunnels"
 version = "0.1.2"
 edition.workspace = true
 
 [dependencies]
-hypershell-plugin-api = { path = "../../../crates/plugin-api" }
-hypershell-ssh = { path = "../../../crates/ssh" }
+oxtermis-plugin-api = { path = "../../../crates/plugin-api" }
+oxtermis-ssh = { path = "../../../crates/ssh" }
 serde_json.workspace = true

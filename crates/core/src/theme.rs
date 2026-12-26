@@ -5,7 +5,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ThemeId {
-    HyperShellDark,
+    #[serde(alias = "hyper-shell-dark")]
+    OxTermisDark,
     Mocha,
     Macchiato,
     Frappe,
@@ -16,7 +17,8 @@ pub enum ThemeId {
     Ocean,
     Amber,
     Mint,
-    HyperShellLight,
+    #[serde(alias = "hyper-shell-light")]
+    OxTermisLight,
     Latte,
     RosePineDawn,
     GruvboxLight,
@@ -162,7 +164,7 @@ const fn dark_theme(
 
 pub const THEMES: &[AppTheme] = &[
     // 11 Dark Themes (1:1 with Electron appThemes.ts)
-    dark_theme(ThemeId::HyperShellDark, "HyperShell", 0x07111f, 0x0b1020, 0x0e1b2e, 0x1e293b, 0x1e293b, 0xe2e8f0, 0x94a3b8, 0x64748b, 0x38bdf8),
+    dark_theme(ThemeId::OxTermisDark, "OxTermis", 0x07111f, 0x0b1020, 0x0e1b2e, 0x1e293b, 0x1e293b, 0xe2e8f0, 0x94a3b8, 0x64748b, 0x38bdf8),
     dark_theme(ThemeId::Mocha, "Mocha", 0x1e1e2e, 0x181825, 0x25253a, 0x313244, 0x313244, 0xcdd6f4, 0xa6adc8, 0x7f849c, 0xcba6f7),
     dark_theme(ThemeId::Macchiato, "Macchiato", 0x24273a, 0x1e2030, 0x2d3149, 0x363a4f, 0x363a4f, 0xcad3f5, 0xa5adcb, 0x8087a2, 0x8aadf4),
     dark_theme(ThemeId::Frappe, "Frappé", 0x303446, 0x292c3c, 0x3a3e52, 0x414559, 0x414559, 0xc6d0f5, 0xa5adce, 0x838ba7, 0x8caaee),
@@ -175,8 +177,8 @@ pub const THEMES: &[AppTheme] = &[
     dark_theme(ThemeId::Mint, "Mint", 0x0f1a16, 0x0b1310, 0x1a2e27, 0x233d34, 0x233d34, 0xd1fae5, 0x93c5b1, 0x5e8c7a, 0x34d399),
     // 4 Light Themes (1:1 with Electron appThemes.ts)
     AppTheme {
-        id: ThemeId::HyperShellLight,
-        label: "HyperShell Light",
+        id: ThemeId::OxTermisLight,
+        label: "OxTermis Light",
         variant: ThemeVariant::Light,
         bg_canvas: 0xe3e8f0,
         bg_titlebar: 0xe3e8f0,

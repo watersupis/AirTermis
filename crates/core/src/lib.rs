@@ -1,4 +1,4 @@
-//! HyperShell 核心基础库：配置模型、国际化词典、应用/终端主题调色板与公共类型导出。
+//! OxTermis 核心基础库：配置模型、国际化词典、应用/终端主题调色板与公共类型导出。
 
 pub mod config;
 pub mod duration;

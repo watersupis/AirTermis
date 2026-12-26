@@ -1,9 +1,9 @@
 //! 外置进程与端口管理插件：远程进程列表、监听端口映射、工作目录探测与进程终止。
 
 use anyhow::Result;
-use hypershell_core::SshHostEntry;
-use hypershell_plugin_api::{HyperShellPlugin, PluginDescriptor};
-use hypershell_ssh::exec_ssh_command;
+use oxtermis_core::SshHostEntry;
+use oxtermis_plugin_api::{OxTermisPlugin, PluginDescriptor};
+use oxtermis_ssh::exec_ssh_command;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -117,7 +117,7 @@ pub fn fetch_ports(host: &SshHostEntry) -> Result<Vec<RemotePort>> {
 
 pub struct ProcessManagerPlugin;
 
-impl HyperShellPlugin for ProcessManagerPlugin {
+impl OxTermisPlugin for ProcessManagerPlugin {
     fn descriptor(&self) -> PluginDescriptor {
         let mut desc: PluginDescriptor = serde_json::from_str(include_str!("../plugin.json"))
             .expect("valid process-manager plugin.json");

@@ -1,6 +1,6 @@
 # Features & Plugin Catalog
 
-HyperShell v0.4.0 is built on **native Rust + GPUI 0.3**, unifying SSH terminal sessions, dual-pane SFTP, local shells, a native MCP server, multiline Quick Commands + Broadcast, and a zero-coupling plugin architecture in a fast, GPU-accelerated desktop workbench.
+OxTermis v0.4.0 is built on **native Rust + GPUI 0.3**, unifying SSH terminal sessions, dual-pane SFTP, local shells, a native MCP server, multiline Quick Commands + Broadcast, and a zero-coupling plugin architecture in a fast, GPU-accelerated desktop workbench.
 
 ## Core Workbench Capabilities
 
@@ -43,9 +43,9 @@ Every built-in and external plugin maintains an **independent semver starting at
 ### External Plugins (`plugins/external/` & `.hsplugin`)
 | Plugin ID | Name | Version | Capabilities / Registered Slots |
 | --- | --- | --- | --- |
-| `org.hypershell.host-monitor` | Host Monitor | `0.1.0` | `host_monitor` |
-| `org.hypershell.process-manager` | Process & Port Manager | `0.1.1` | `process_manager`; slot: `ops_tab` (Processes / Ports) |
-| `org.hypershell.docker-manager` | Docker Manager | `0.1.1` | `docker_manager`; slot: `ops_tab` (Docker) |
+| `org.oxtermis.host-monitor` | Host Monitor | `0.1.0` | `host_monitor` |
+| `org.oxtermis.process-manager` | Process & Port Manager | `0.1.1` | `process_manager`; slot: `ops_tab` (Processes / Ports) |
+| `org.oxtermis.docker-manager` | Docker Manager | `0.1.1` | `docker_manager`; slot: `ops_tab` (Docker) |
 
 - Every plugin supports enable/disable; every external plugin supports uninstall and multi-select batch install/update (updates matching IDs, installs new IDs).
 - Plugin changes trigger a dismissible restart prompt so multiple changes can be batched, followed by a mandatory non-dismissible restart modal when closing the Plugins tab.

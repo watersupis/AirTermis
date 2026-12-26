@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl HyperShellWorkspace {
+impl OxTermisWorkspace {
     pub(super) fn render_settings_appearance(&self, theme: &AppTheme, cx: &mut Context<Self>) -> Div {
         // 1. Compact App UI Theme pills (图 4)
         let mut dark_grid = div().flex().flex_wrap().gap(px(8.0));

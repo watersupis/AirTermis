@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl HyperShellWorkspace {
+impl OxTermisWorkspace {
     pub(crate) fn load_cached_host_properties(&mut self, host_id: &str) {
         if self.host_props_cache.contains_key(host_id) {
             return;
@@ -131,7 +131,7 @@ impl HyperShellWorkspace {
     }
 
     pub(crate) fn export_hosts_as_json(&mut self, cx: &mut Context<Self>) {
-        let out = Self::export_dir().join("hypershell-hosts.json");
+        let out = Self::export_dir().join("oxtermis-hosts.json");
         match serde_json::to_string_pretty(&self.ssh_hosts)
             .map_err(|e| format!("{e}"))
             .and_then(|s| fs::write(&out, s).map_err(|e| format!("{e}")))
@@ -147,7 +147,7 @@ impl HyperShellWorkspace {
     }
 
     pub(crate) fn export_hosts_as_csv(&mut self, cx: &mut Context<Self>) {
-        let out = Self::export_dir().join("hypershell-hosts.csv");
+        let out = Self::export_dir().join("oxtermis-hosts.csv");
         let mut buf = String::from("name,hostname,port,username,group_name,identity_file\n");
         for h in &self.ssh_hosts {
             buf.push_str(&format!(
@@ -172,7 +172,7 @@ impl HyperShellWorkspace {
     }
 
     pub(crate) fn export_hosts_as_ssh_config(&mut self, cx: &mut Context<Self>) {
-        let out = Self::export_dir().join("hypershell-ssh-config");
+        let out = Self::export_dir().join("oxtermis-ssh-config");
         let mut buf = String::new();
         for h in &self.ssh_hosts {
             let alias = h.name.replace(' ', "_");
@@ -397,7 +397,7 @@ impl HyperShellWorkspace {
 
     pub(crate) fn open_custom_theme_draft(&mut self, base_id: &str, cx: &mut Context<Self>) {
         let p = resolve_terminal_palette(base_id, &self.settings.custom_terminal_themes);
-        let hex = |c: hypershell_core::theme::RgbColor| format!("#{:06x}", c.to_u32());
+        let hex = |c: oxtermis_core::theme::RgbColor| format!("#{:06x}", c.to_u32());
         let mk = |val: String, cx: &mut Context<Self>| {
             cx.new(|cx| TextInput::new("#000000", cx).with_value(val).with_compact_height(26.0))
         };
@@ -521,7 +521,7 @@ impl HyperShellWorkspace {
         cx.notify();
     }
 
-    pub(crate) fn set_theme(&mut self, id: hypershell_core::ThemeId, cx: &mut Context<Self>) {
+    pub(crate) fn set_theme(&mut self, id: oxtermis_core::ThemeId, cx: &mut Context<Self>) {
         let next = theme_by_id(id);
         self.settings.theme = next.id;
         match next.variant {
@@ -1275,10 +1275,10 @@ pub(super) fn fetch_latest_github_release() -> Result<(String, String), String> 
         "-m",
         "8",
         "-H",
-        "User-Agent: HyperShell",
+        "User-Agent: OxTermis",
         "-H",
         "Accept: application/vnd.github+json",
-        "https://api.github.com/repos/watersupis/HyperShell/releases/latest",
+        "https://api.github.com/repos/watersupis/OxTermis/releases/latest",
     ]);
     #[cfg(windows)]
     {
@@ -1304,7 +1304,7 @@ pub(super) fn fetch_latest_github_release() -> Result<(String, String), String> 
     let html_url = v
         .get("html_url")
         .and_then(|x| x.as_str())
-        .unwrap_or("https://github.com/watersupis/HyperShell/releases")
+        .unwrap_or("https://github.com/watersupis/OxTermis/releases")
         .to_string();
     Ok((tag, html_url))
 }

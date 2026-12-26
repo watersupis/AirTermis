@@ -53,9 +53,9 @@ const enSidebar = [
 ]
 
 export default defineConfig({
-  base: '/HyperShell/',
-  title: 'HyperShell Wiki',
-  description: 'HyperShell user and developer guides',
+  base: '/OxTermis/',
+  title: 'OxTermis Wiki',
+  description: 'OxTermis user and developer guides',
   cleanUrls: true,
   lastUpdated: true,
   locales: {
@@ -67,7 +67,7 @@ export default defineConfig({
           { text: '用户指南', link: '/guide/user/' },
           { text: '开发者指南', link: '/guide/developer/' },
           { text: '版本更新', link: '/guide/user/releases' },
-          { text: '项目仓库', link: 'https://github.com/watersupis/HyperShell' },
+          { text: '项目仓库', link: 'https://github.com/watersupis/OxTermis' },
         ],
         sidebar: zhSidebar,
         outline: { label: '本页目录', level: [2, 3] },
@@ -84,7 +84,7 @@ export default defineConfig({
           { text: 'User Guide', link: '/en/guide/user/' },
           { text: 'Developer Guide', link: '/en/guide/developer/' },
           { text: 'Release Notes', link: '/en/guide/user/releases' },
-          { text: 'Repository', link: 'https://github.com/watersupis/HyperShell' },
+          { text: 'Repository', link: 'https://github.com/watersupis/OxTermis' },
         ],
         sidebar: enSidebar,
         outline: { label: 'On this page', level: [2, 3] },
@@ -94,7 +94,7 @@ export default defineConfig({
   },
   themeConfig: {
     logo: '/logo.svg',
-    socialLinks: [{ icon: 'github', link: 'https://github.com/watersupis/HyperShell' }],
+    socialLinks: [{ icon: 'github', link: 'https://github.com/watersupis/OxTermis' }],
     search: {
       provider: 'local',
       options: {

@@ -20,7 +20,7 @@ cargo build --release --bin hypershell
 ```
 
 编译产物位于：
-- Windows：`target/release/hypershell.exe`（已嵌入应用图标并隐藏控制台黑窗）
+- Windows：`target/release/oxtermis.exe`（已嵌入应用图标并隐藏控制台黑窗）
 - macOS / Linux：`target/release/hypershell`
 
 ## CI 与自动发布（GitHub Actions）

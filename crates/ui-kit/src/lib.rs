@@ -1,4 +1,4 @@
-//! HyperShell 零终端/零 MCP 依赖的纯 GPUI 基础组件库，供主工作台与独立桌面应用复用。
+//! OxTermis 零终端/零 MCP 依赖的纯 GPUI 基础组件库，供主工作台与独立桌面应用复用。
 
 pub mod icons;
 pub mod scrollbar;

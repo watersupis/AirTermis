@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl HyperShellWorkspace {
+impl OxTermisWorkspace {
     pub(super) fn render_plugin_restart_modal(
         &self,
         force_mandatory: bool,
@@ -19,7 +19,7 @@ impl HyperShellWorkspace {
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(theme.text_primary))
                     .child(if force_mandatory {
-                        "需要立即重启 HyperShell"
+                        "需要立即重启 OxTermis"
                     } else {
                         "插件变更需要重启生效"
                     }),
@@ -857,7 +857,7 @@ impl HyperShellWorkspace {
                     .child(prop_row("系统架构", p.arch.clone(), true))
                     .child(prop_row("处理器", p.cpu.clone(), false))
                     .child(prop_row("内存", p.memory.clone(), true))
-                    .child(prop_row("运行时间", hypershell_core::format_uptime(&p.uptime, self.settings.locale), true))
+                    .child(prop_row("运行时间", oxtermis_core::format_uptime(&p.uptime, self.settings.locale), true))
                     .child(
                         div()
                             .pt(px(8.0))

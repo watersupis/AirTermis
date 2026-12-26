@@ -22,17 +22,17 @@ use crate::icons::{
 };
 use crate::scrollbar::{render_v_scrollbar, wrap_v_scroll};
 use crate::workspace::{
-    ActiveModal, HyperShellWorkspace, SessionKind, SettingsSection, parse_hex_color,
+    ActiveModal, OxTermisWorkspace, SessionKind, SettingsSection, parse_hex_color,
 };
 use gpui::{
     AppContext, Context, Div, FontWeight, InteractiveElement, MouseButton, ParentElement,
     PathPromptOptions, StatefulInteractiveElement, Styled, Window, div, px, rgb, rgba,
 };
-use hypershell_core::{
+use oxtermis_core::{
     AppTheme, Locale, ThemeVariant, all_themes, builtin_terminal_themes, config_dir, db_path, t,
 };
 #[cfg(feature = "full")]
-use hypershell_plugins::PluginSlot;
+use oxtermis_plugins::PluginSlot;
 #[cfg(not(feature = "full"))]
 use crate::full_stubs::PluginSlot;
 
@@ -315,7 +315,7 @@ pub(super) fn setting_row(
 }
 
 
-impl HyperShellWorkspace {
+impl OxTermisWorkspace {
     pub(crate) fn render_select_dropdown<T, F>(
         &self,
         id: &'static str,

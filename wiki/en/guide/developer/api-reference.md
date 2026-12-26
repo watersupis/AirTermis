@@ -6,9 +6,9 @@
 
 ```mermaid
 flowchart LR
-  app_main["apps/hypershell (Full GUI)"] --> ui_full["crates/ui (feature=full)"]
-  app_sftp["apps/hypershell-sftp (Standalone SFTP)"] --> ui_sftp["crates/ui (default-features=false)"]
-  app_mcp["apps/hypershell-mcp (Headless MCP)"] --> mcp["crates/mcp"]
+  app_main["apps/oxtermis (Full GUI)"] --> ui_full["crates/ui (feature=full)"]
+  app_sftp["apps/oxtermis-sftp (Standalone SFTP)"] --> ui_sftp["crates/ui (default-features=false)"]
+  app_mcp["apps/oxtermis-mcp (Headless MCP)"] --> mcp["crates/mcp"]
   ui_full --> ui_kit["crates/ui-kit"]
   ui_full --> terminal["crates/terminal"]
   ui_full --> plugins["crates/plugins"]
@@ -30,24 +30,24 @@ flowchart LR
 
 | Layer | Crate (Click for Details) | Path | Modules | Public Types | Public Methods |
 | :--- | :--- | :--- | ---: | ---: | ---: |
-| Core Layer | [`hypershell-core`](./api/hypershell-core) | `crates/core` | 5 | 19 | 20 |
-| Core Layer | [`hypershell-plugin-api`](./api/hypershell-plugin-api) | `crates/plugin-api` | 1 | 9 | 1 |
-| Core Layer | [`hypershell-storage`](./api/hypershell-storage) | `crates/storage` | 1 | 2 | 24 |
-| Core Layer | [`hypershell-ssh`](./api/hypershell-ssh) | `crates/ssh` | 4 | 8 | 43 |
-| Core Layer | [`hypershell-terminal`](./api/hypershell-terminal) | `crates/terminal` | 4 | 4 | 23 |
-| Core Layer | [`hypershell-mcp`](./api/hypershell-mcp) | `crates/mcp` | 1 | 1 | 3 |
-| Core Layer | [`hypershell-plugins`](./api/hypershell-plugins) | `crates/plugins` | 1 | 0 | 13 |
-| Desktop UI & Component Kit | [`hypershell-ui-kit`](./api/hypershell-ui-kit) | `crates/ui-kit` | 5 | 3 | 16 |
-| Desktop UI & Component Kit | [`hypershell-ui`](./api/hypershell-ui) | `crates/ui` | 44 | 6 | 18 |
-| Built-in & External Plugins | [`hypershell-plugin-sftp`](./api/hypershell-plugin-sftp) | `plugins/builtin/sftp` | 1 | 1 | 0 |
-| Built-in & External Plugins | [`hypershell-plugin-tunnels`](./api/hypershell-plugin-tunnels) | `plugins/builtin/tunnels` | 1 | 1 | 0 |
-| Built-in & External Plugins | [`hypershell-plugin-mcp`](./api/hypershell-plugin-mcp) | `plugins/builtin/mcp` | 1 | 1 | 0 |
-| Built-in & External Plugins | [`hypershell-plugin-host-monitor`](./api/hypershell-plugin-host-monitor) | `plugins/external/host-monitor` | 1 | 2 | 1 |
-| Built-in & External Plugins | [`hypershell-plugin-process-manager`](./api/hypershell-plugin-process-manager) | `plugins/external/process-manager` | 1 | 3 | 4 |
-| Built-in & External Plugins | [`hypershell-plugin-docker-manager`](./api/hypershell-plugin-docker-manager) | `plugins/external/docker-manager` | 1 | 3 | 7 |
-| Executable Binaries | [`hypershell`](./api/hypershell) | `apps/hypershell` | 1 | 0 | 0 |
-| Executable Binaries | [`hypershell-sftp`](./api/hypershell-sftp) | `apps/hypershell-sftp` | 1 | 0 | 0 |
-| Executable Binaries | [`hypershell-mcp-server`](./api/hypershell-mcp-server) | `apps/hypershell-mcp` | 1 | 0 | 0 |
+| Core Layer | [`oxtermis-core`](./api/oxtermis-core) | `crates/core` | 5 | 19 | 20 |
+| Core Layer | [`oxtermis-plugin-api`](./api/oxtermis-plugin-api) | `crates/plugin-api` | 1 | 9 | 1 |
+| Core Layer | [`oxtermis-storage`](./api/oxtermis-storage) | `crates/storage` | 1 | 2 | 24 |
+| Core Layer | [`oxtermis-ssh`](./api/oxtermis-ssh) | `crates/ssh` | 4 | 8 | 43 |
+| Core Layer | [`oxtermis-terminal`](./api/oxtermis-terminal) | `crates/terminal` | 4 | 4 | 23 |
+| Core Layer | [`oxtermis-mcp`](./api/oxtermis-mcp) | `crates/mcp` | 1 | 1 | 3 |
+| Core Layer | [`oxtermis-plugins`](./api/oxtermis-plugins) | `crates/plugins` | 1 | 0 | 13 |
+| Desktop UI & Component Kit | [`oxtermis-ui-kit`](./api/oxtermis-ui-kit) | `crates/ui-kit` | 5 | 3 | 16 |
+| Desktop UI & Component Kit | [`oxtermis-ui`](./api/oxtermis-ui) | `crates/ui` | 44 | 6 | 18 |
+| Built-in & External Plugins | [`oxtermis-plugin-sftp`](./api/oxtermis-plugin-sftp) | `plugins/builtin/sftp` | 1 | 1 | 0 |
+| Built-in & External Plugins | [`oxtermis-plugin-tunnels`](./api/oxtermis-plugin-tunnels) | `plugins/builtin/tunnels` | 1 | 1 | 0 |
+| Built-in & External Plugins | [`oxtermis-plugin-mcp`](./api/oxtermis-plugin-mcp) | `plugins/builtin/mcp` | 1 | 1 | 0 |
+| Built-in & External Plugins | [`oxtermis-plugin-host-monitor`](./api/oxtermis-plugin-host-monitor) | `plugins/external/host-monitor` | 1 | 2 | 1 |
+| Built-in & External Plugins | [`oxtermis-plugin-process-manager`](./api/oxtermis-plugin-process-manager) | `plugins/external/process-manager` | 1 | 3 | 4 |
+| Built-in & External Plugins | [`oxtermis-plugin-docker-manager`](./api/oxtermis-plugin-docker-manager) | `plugins/external/docker-manager` | 1 | 3 | 7 |
+| Executable Binaries | [`oxtermis`](./api/oxtermis) | `apps/oxtermis` | 1 | 0 | 0 |
+| Executable Binaries | [`oxtermis-sftp`](./api/oxtermis-sftp) | `apps/oxtermis-sftp` | 1 | 0 | 0 |
+| Executable Binaries | [`oxtermis-mcp-server`](./api/oxtermis-mcp-server) | `apps/oxtermis-mcp` | 1 | 0 | 0 |
 
 ## Regenerating & Local Rustdoc
 

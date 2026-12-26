@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl HyperShellWorkspace {
+impl OxTermisWorkspace {
     pub(super) fn render_right_monitor_sidebar(
         &self,
         host_id: String,
@@ -48,7 +48,7 @@ impl HyperShellWorkspace {
             .unwrap_or_else(|| "—".into());
         let uptime = snap
             .and_then(|s| s.metrics.as_ref())
-            .map(|m| hypershell_core::format_uptime(&m.uptime, self.settings.locale))
+            .map(|m| oxtermis_core::format_uptime(&m.uptime, self.settings.locale))
             .unwrap_or_else(|| "—".into());
         let avail_gb = mem_total.saturating_sub(mem_used) as f32 / 1024.0;
         let sub_tab = self.right_monitor_tab;

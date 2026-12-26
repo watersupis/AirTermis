@@ -1,5 +1,5 @@
 {
-  "id": "org.hypershell.docker-manager",
+  "id": "org.oxtermis.docker-manager",
   "name": "容器管理",
   "version": "0.1.4",
   "description": "查看远程 Docker / Podman 容器状态，支持启动、停止、重启与日志查看",

@@ -2755,237 +2755,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "hypershell"
-version = "0.4.0"
-dependencies = [
- "anyhow",
- "clap",
- "gpui",
- "gpui_platform",
- "hypershell-core",
- "hypershell-mcp",
- "hypershell-plugins",
- "hypershell-ssh",
- "hypershell-storage",
- "hypershell-ui",
- "windows-sys 0.61.2",
- "winresource",
-]
-
-[[package]]
-name = "hypershell-core"
-version = "0.4.0"
-dependencies = [
- "dirs 7.0.0",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "hypershell-mcp"
-version = "0.4.0"
-dependencies = [
- "anyhow",
- "axum",
- "chrono",
- "hypershell-core",
- "hypershell-ssh",
- "hypershell-storage",
- "hypershell-terminal",
- "serde",
- "serde_json",
- "tokio",
-]
-
-[[package]]
-name = "hypershell-mcp-server"
-version = "0.4.0"
-dependencies = [
- "anyhow",
- "clap",
- "hypershell-core",
- "hypershell-mcp",
- "hypershell-ssh",
- "hypershell-storage",
- "winresource",
-]
-
-[[package]]
-name = "hypershell-plugin-api"
-version = "0.4.0"
-dependencies = [
- "serde",
-]
-
-[[package]]
-name = "hypershell-plugin-docker-manager"
-version = "0.1.4"
-dependencies = [
- "anyhow",
- "hypershell-core",
- "hypershell-plugin-api",
- "hypershell-ssh",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "hypershell-plugin-host-monitor"
-version = "0.1.3"
-dependencies = [
- "anyhow",
- "hypershell-core",
- "hypershell-plugin-api",
- "hypershell-ssh",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "hypershell-plugin-mcp"
-version = "0.1.1"
-dependencies = [
- "hypershell-mcp",
- "hypershell-plugin-api",
- "serde_json",
-]
-
-[[package]]
-name = "hypershell-plugin-process-manager"
-version = "0.1.4"
-dependencies = [
- "anyhow",
- "hypershell-core",
- "hypershell-plugin-api",
- "hypershell-ssh",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "hypershell-plugin-sftp"
-version = "0.1.3"
-dependencies = [
- "hypershell-plugin-api",
- "hypershell-ssh",
- "serde_json",
-]
-
-[[package]]
-name = "hypershell-plugin-tunnels"
-version = "0.1.2"
-dependencies = [
- "hypershell-plugin-api",
- "hypershell-ssh",
- "serde_json",
-]
-
-[[package]]
-name = "hypershell-plugins"
-version = "0.4.0"
-dependencies = [
- "anyhow",
- "hypershell-core",
- "hypershell-plugin-api",
- "hypershell-plugin-docker-manager",
- "hypershell-plugin-host-monitor",
- "hypershell-plugin-mcp",
- "hypershell-plugin-process-manager",
- "hypershell-plugin-sftp",
- "hypershell-plugin-tunnels",
- "serde",
- "serde_json",
- "zip",
-]
-
-[[package]]
-name = "hypershell-sftp"
-version = "0.4.0"
-dependencies = [
- "clap",
- "hypershell-core",
- "hypershell-ui",
- "windows-sys 0.61.2",
- "winresource",
-]
-
-[[package]]
-name = "hypershell-ssh"
-version = "0.4.0"
-dependencies = [
- "anyhow",
- "dirs 7.0.0",
- "hypershell-core",
- "russh",
- "russh-sftp",
- "serde",
- "sha2",
- "tokio",
-]
-
-[[package]]
-name = "hypershell-storage"
-version = "0.4.0"
-dependencies = [
- "anyhow",
- "chrono",
- "dirs 7.0.0",
- "hypershell-core",
- "parking_lot 0.13.0",
- "rusqlite",
- "serde",
- "serde_json",
- "uuid",
-]
-
-[[package]]
-name = "hypershell-terminal"
-version = "0.4.0"
-dependencies = [
- "alacritty_terminal",
- "anyhow",
- "arboard",
- "dirs 7.0.0",
- "flume",
- "gpui",
- "hypershell-core",
- "parking_lot 0.13.0",
- "portable-pty",
-]
-
-[[package]]
-name = "hypershell-ui"
-version = "0.4.0"
-dependencies = [
- "anyhow",
- "arboard",
- "chrono",
- "dirs 7.0.0",
- "gpui",
- "gpui_platform",
- "hypershell-core",
- "hypershell-plugins",
- "hypershell-ssh",
- "hypershell-storage",
- "hypershell-terminal",
- "hypershell-ui-kit",
- "portable-pty",
- "serde",
- "serde_json",
- "uuid",
-]
-
-[[package]]
-name = "hypershell-ui-kit"
-version = "0.4.0"
-dependencies = [
- "anyhow",
- "arboard",
- "gpui",
- "hypershell-core",
-]
-
-[[package]]
 name = "iana-time-zone"
 version = "0.1.65"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4412,6 +4181,237 @@ checksum = "7e27344bab6bd370563c941d3bc338c1af8c6b93245abbe4a9a75f7c03a8c41f"
 dependencies = [
  "futures-core",
  "pin-project-lite",
+]
+
+[[package]]
+name = "oxtermis"
+version = "0.4.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "gpui",
+ "gpui_platform",
+ "oxtermis-core",
+ "oxtermis-mcp",
+ "oxtermis-plugins",
+ "oxtermis-ssh",
+ "oxtermis-storage",
+ "oxtermis-ui",
+ "windows-sys 0.61.2",
+ "winresource",
+]
+
+[[package]]
+name = "oxtermis-core"
+version = "0.4.0"
+dependencies = [
+ "dirs 7.0.0",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "oxtermis-mcp"
+version = "0.4.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "chrono",
+ "oxtermis-core",
+ "oxtermis-ssh",
+ "oxtermis-storage",
+ "oxtermis-terminal",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "oxtermis-mcp-server"
+version = "0.4.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "oxtermis-core",
+ "oxtermis-mcp",
+ "oxtermis-ssh",
+ "oxtermis-storage",
+ "winresource",
+]
+
+[[package]]
+name = "oxtermis-plugin-api"
+version = "0.4.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "oxtermis-plugin-docker-manager"
+version = "0.1.4"
+dependencies = [
+ "anyhow",
+ "oxtermis-core",
+ "oxtermis-plugin-api",
+ "oxtermis-ssh",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "oxtermis-plugin-host-monitor"
+version = "0.1.3"
+dependencies = [
+ "anyhow",
+ "oxtermis-core",
+ "oxtermis-plugin-api",
+ "oxtermis-ssh",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "oxtermis-plugin-mcp"
+version = "0.1.1"
+dependencies = [
+ "oxtermis-mcp",
+ "oxtermis-plugin-api",
+ "serde_json",
+]
+
+[[package]]
+name = "oxtermis-plugin-process-manager"
+version = "0.1.4"
+dependencies = [
+ "anyhow",
+ "oxtermis-core",
+ "oxtermis-plugin-api",
+ "oxtermis-ssh",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "oxtermis-plugin-sftp"
+version = "0.1.3"
+dependencies = [
+ "oxtermis-plugin-api",
+ "oxtermis-ssh",
+ "serde_json",
+]
+
+[[package]]
+name = "oxtermis-plugin-tunnels"
+version = "0.1.2"
+dependencies = [
+ "oxtermis-plugin-api",
+ "oxtermis-ssh",
+ "serde_json",
+]
+
+[[package]]
+name = "oxtermis-plugins"
+version = "0.4.0"
+dependencies = [
+ "anyhow",
+ "oxtermis-core",
+ "oxtermis-plugin-api",
+ "oxtermis-plugin-docker-manager",
+ "oxtermis-plugin-host-monitor",
+ "oxtermis-plugin-mcp",
+ "oxtermis-plugin-process-manager",
+ "oxtermis-plugin-sftp",
+ "oxtermis-plugin-tunnels",
+ "serde",
+ "serde_json",
+ "zip",
+]
+
+[[package]]
+name = "oxtermis-sftp"
+version = "0.4.0"
+dependencies = [
+ "clap",
+ "oxtermis-core",
+ "oxtermis-ui",
+ "windows-sys 0.61.2",
+ "winresource",
+]
+
+[[package]]
+name = "oxtermis-ssh"
+version = "0.4.0"
+dependencies = [
+ "anyhow",
+ "dirs 7.0.0",
+ "oxtermis-core",
+ "russh",
+ "russh-sftp",
+ "serde",
+ "sha2",
+ "tokio",
+]
+
+[[package]]
+name = "oxtermis-storage"
+version = "0.4.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "dirs 7.0.0",
+ "oxtermis-core",
+ "parking_lot 0.13.0",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "uuid",
+]
+
+[[package]]
+name = "oxtermis-terminal"
+version = "0.4.0"
+dependencies = [
+ "alacritty_terminal",
+ "anyhow",
+ "arboard",
+ "dirs 7.0.0",
+ "flume",
+ "gpui",
+ "oxtermis-core",
+ "parking_lot 0.13.0",
+ "portable-pty",
+]
+
+[[package]]
+name = "oxtermis-ui"
+version = "0.4.0"
+dependencies = [
+ "anyhow",
+ "arboard",
+ "chrono",
+ "dirs 7.0.0",
+ "gpui",
+ "gpui_platform",
+ "oxtermis-core",
+ "oxtermis-plugins",
+ "oxtermis-ssh",
+ "oxtermis-storage",
+ "oxtermis-terminal",
+ "oxtermis-ui-kit",
+ "portable-pty",
+ "serde",
+ "serde_json",
+ "uuid",
+]
+
+[[package]]
+name = "oxtermis-ui-kit"
+version = "0.4.0"
+dependencies = [
+ "anyhow",
+ "arboard",
+ "gpui",
+ "oxtermis-core",
 ]
 
 [[package]]

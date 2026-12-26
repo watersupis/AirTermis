@@ -2,16 +2,16 @@
 
 ## Data Directory Layout
 
-HyperShell (Rust + GPUI) stores configuration and persistent state under `~/.hypershell/`:
+OxTermis (Rust + GPUI) stores configuration and persistent state under `~/.oxtermis/`:
 
 | File / Directory | Purpose |
 | --- | --- |
-| `~/.hypershell/hypershell.db` | SQLite database: SSH host entries, connection history, cached host system properties, and global system logs |
-| `~/.hypershell/settings.json` | Global `AppSettings` (theme, terminal font, SFTP settings, MCP settings, `host_extras`, `custom_local_profiles`) |
-| `~/.hypershell/sftp_bookmarks.json` | Local and remote SFTP bookmarks |
-| `~/.hypershell/workspaces.json` | Saved multi-session workspace presets |
-| `~/.hypershell/plugins/` | User-installed external `.hsplugin` packages |
-| `~/.hypershell/backups/` | Default local backup directory for SFTP backup-before-delete (configurable in SFTP settings) |
+| `~/.oxtermis/oxtermis.db` | SQLite database: SSH host entries, connection history, cached host system properties, and global system logs |
+| `~/.oxtermis/settings.json` | Global `AppSettings` (theme, terminal font, SFTP settings, MCP settings, `host_extras`, `custom_local_profiles`) |
+| `~/.oxtermis/sftp_bookmarks.json` | Local and remote SFTP bookmarks |
+| `~/.oxtermis/workspaces.json` | Saved multi-session workspace presets |
+| `~/.oxtermis/plugins/` | User-installed external `.hsplugin` packages |
+| `~/.oxtermis/backups/` | Default local backup directory for SFTP backup-before-delete (configurable in SFTP settings) |
 
 ## Key Settings
 

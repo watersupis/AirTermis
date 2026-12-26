@@ -2,7 +2,7 @@
 
 use anyhow::{Context, Result};
 use chrono::Local;
-use hypershell_core::{
+use oxtermis_core::{
     AppSettings, SshHostEntry, SystemLogEntry, TunnelProfile, db_path, load_settings,
     load_ssh_hosts,
 };
@@ -148,15 +148,15 @@ impl Storage {
         Ok(storage)
     }
 
-    /// 探测旧版 Electron HyperShell 的数据库路径（用于自动导入主机）。
+    /// 探测旧版 Electron OxTermis 的数据库路径（用于自动导入主机）。
     ///
     /// # 返回
     /// - `Option<PathBuf>`
     pub fn electron_hypershell_db_path() -> Option<PathBuf> {
         let base = dirs::config_dir()?;
         let candidates = [
-            base.join("HyperShell").join("hypershell.db"),
-            base.join("@hypershell").join("desktop").join("hypershell.db"),
+            base.join("OxTermis").join("oxtermis.db"),
+            base.join("@hypershell").join("desktop").join("oxtermis.db"),
         ];
         candidates.into_iter().find(|p| p.exists())
     }
@@ -177,7 +177,7 @@ impl Storage {
         .to_string()
     }
 
-    /// 从旧版 Electron HyperShell 数据库导入主机与分组记录。
+    /// 从旧版 Electron OxTermis 数据库导入主机与分组记录。
     ///
     /// # 返回
     /// - `Result<usize>`
@@ -189,7 +189,7 @@ impl Storage {
             &src_path,
             OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )
-        .with_context(|| format!("Failed to open Electron HyperShell DB at {:?}", src_path))?;
+        .with_context(|| format!("Failed to open Electron OxTermis DB at {:?}", src_path))?;
 
         let mut group_names: HashMap<String, String> = HashMap::new();
         if let Ok(mut gstmt) = src.prepare("SELECT id, name FROM host_groups") {
@@ -240,7 +240,7 @@ impl Storage {
             let _ = self.append_log(
                 "INFO",
                 "app",
-                &format!("Imported {imported} host(s) from Electron HyperShell DB"),
+                &format!("Imported {imported} host(s) from Electron OxTermis DB"),
                 Some(&src_path.display().to_string()),
             );
         }

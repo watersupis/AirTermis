@@ -6,9 +6,9 @@
 
 ```mermaid
 flowchart LR
-  app_main["apps/hypershell (Full GUI)"] --> ui_full["crates/ui (feature=full)"]
-  app_sftp["apps/hypershell-sftp (Standalone SFTP)"] --> ui_sftp["crates/ui (default-features=false)"]
-  app_mcp["apps/hypershell-mcp (Headless MCP)"] --> mcp["crates/mcp"]
+  app_main["apps/oxtermis (Full GUI)"] --> ui_full["crates/ui (feature=full)"]
+  app_sftp["apps/oxtermis-sftp (Standalone SFTP)"] --> ui_sftp["crates/ui (default-features=false)"]
+  app_mcp["apps/oxtermis-mcp (Headless MCP)"] --> mcp["crates/mcp"]
   ui_full --> ui_kit["crates/ui-kit"]
   ui_full --> terminal["crates/terminal"]
   ui_full --> plugins["crates/plugins"]
@@ -30,24 +30,24 @@ flowchart LR
 
 | 层级 | Crate（点击进入详情） | 路径 | 模块数 | 公开类型 | 公开方法 |
 | :--- | :--- | :--- | ---: | ---: | ---: |
-| 核心基础层 | [`hypershell-core`](./api/hypershell-core) | `crates/core` | 5 | 19 | 20 |
-| 核心基础层 | [`hypershell-plugin-api`](./api/hypershell-plugin-api) | `crates/plugin-api` | 1 | 9 | 1 |
-| 核心基础层 | [`hypershell-storage`](./api/hypershell-storage) | `crates/storage` | 1 | 2 | 24 |
-| 核心基础层 | [`hypershell-ssh`](./api/hypershell-ssh) | `crates/ssh` | 4 | 8 | 43 |
-| 核心基础层 | [`hypershell-terminal`](./api/hypershell-terminal) | `crates/terminal` | 4 | 4 | 23 |
-| 核心基础层 | [`hypershell-mcp`](./api/hypershell-mcp) | `crates/mcp` | 1 | 1 | 3 |
-| 核心基础层 | [`hypershell-plugins`](./api/hypershell-plugins) | `crates/plugins` | 1 | 0 | 13 |
-| 桌面 UI 与组件库层 | [`hypershell-ui-kit`](./api/hypershell-ui-kit) | `crates/ui-kit` | 5 | 3 | 16 |
-| 桌面 UI 与组件库层 | [`hypershell-ui`](./api/hypershell-ui) | `crates/ui` | 44 | 6 | 18 |
-| 内置与外置插件 | [`hypershell-plugin-sftp`](./api/hypershell-plugin-sftp) | `plugins/builtin/sftp` | 1 | 1 | 0 |
-| 内置与外置插件 | [`hypershell-plugin-tunnels`](./api/hypershell-plugin-tunnels) | `plugins/builtin/tunnels` | 1 | 1 | 0 |
-| 内置与外置插件 | [`hypershell-plugin-mcp`](./api/hypershell-plugin-mcp) | `plugins/builtin/mcp` | 1 | 1 | 0 |
-| 内置与外置插件 | [`hypershell-plugin-host-monitor`](./api/hypershell-plugin-host-monitor) | `plugins/external/host-monitor` | 1 | 2 | 1 |
-| 内置与外置插件 | [`hypershell-plugin-process-manager`](./api/hypershell-plugin-process-manager) | `plugins/external/process-manager` | 1 | 3 | 4 |
-| 内置与外置插件 | [`hypershell-plugin-docker-manager`](./api/hypershell-plugin-docker-manager) | `plugins/external/docker-manager` | 1 | 3 | 7 |
-| 可执行程序入口 | [`hypershell`](./api/hypershell) | `apps/hypershell` | 1 | 0 | 0 |
-| 可执行程序入口 | [`hypershell-sftp`](./api/hypershell-sftp) | `apps/hypershell-sftp` | 1 | 0 | 0 |
-| 可执行程序入口 | [`hypershell-mcp-server`](./api/hypershell-mcp-server) | `apps/hypershell-mcp` | 1 | 0 | 0 |
+| 核心基础层 | [`oxtermis-core`](./api/oxtermis-core) | `crates/core` | 5 | 19 | 20 |
+| 核心基础层 | [`oxtermis-plugin-api`](./api/oxtermis-plugin-api) | `crates/plugin-api` | 1 | 9 | 1 |
+| 核心基础层 | [`oxtermis-storage`](./api/oxtermis-storage) | `crates/storage` | 1 | 2 | 24 |
+| 核心基础层 | [`oxtermis-ssh`](./api/oxtermis-ssh) | `crates/ssh` | 4 | 8 | 43 |
+| 核心基础层 | [`oxtermis-terminal`](./api/oxtermis-terminal) | `crates/terminal` | 4 | 4 | 23 |
+| 核心基础层 | [`oxtermis-mcp`](./api/oxtermis-mcp) | `crates/mcp` | 1 | 1 | 3 |
+| 核心基础层 | [`oxtermis-plugins`](./api/oxtermis-plugins) | `crates/plugins` | 1 | 0 | 13 |
+| 桌面 UI 与组件库层 | [`oxtermis-ui-kit`](./api/oxtermis-ui-kit) | `crates/ui-kit` | 5 | 3 | 16 |
+| 桌面 UI 与组件库层 | [`oxtermis-ui`](./api/oxtermis-ui) | `crates/ui` | 44 | 6 | 18 |
+| 内置与外置插件 | [`oxtermis-plugin-sftp`](./api/oxtermis-plugin-sftp) | `plugins/builtin/sftp` | 1 | 1 | 0 |
+| 内置与外置插件 | [`oxtermis-plugin-tunnels`](./api/oxtermis-plugin-tunnels) | `plugins/builtin/tunnels` | 1 | 1 | 0 |
+| 内置与外置插件 | [`oxtermis-plugin-mcp`](./api/oxtermis-plugin-mcp) | `plugins/builtin/mcp` | 1 | 1 | 0 |
+| 内置与外置插件 | [`oxtermis-plugin-host-monitor`](./api/oxtermis-plugin-host-monitor) | `plugins/external/host-monitor` | 1 | 2 | 1 |
+| 内置与外置插件 | [`oxtermis-plugin-process-manager`](./api/oxtermis-plugin-process-manager) | `plugins/external/process-manager` | 1 | 3 | 4 |
+| 内置与外置插件 | [`oxtermis-plugin-docker-manager`](./api/oxtermis-plugin-docker-manager) | `plugins/external/docker-manager` | 1 | 3 | 7 |
+| 可执行程序入口 | [`oxtermis`](./api/oxtermis) | `apps/oxtermis` | 1 | 0 | 0 |
+| 可执行程序入口 | [`oxtermis-sftp`](./api/oxtermis-sftp) | `apps/oxtermis-sftp` | 1 | 0 | 0 |
+| 可执行程序入口 | [`oxtermis-mcp-server`](./api/oxtermis-mcp-server) | `apps/oxtermis-mcp` | 1 | 0 | 0 |
 
 ## 重新生成与本地 Rustdoc
 

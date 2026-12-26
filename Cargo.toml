@@ -16,9 +16,9 @@ members = [
     "crates/plugins",
     "crates/ui-kit",
     "crates/ui",
-    "apps/hypershell",
-    "apps/hypershell-mcp",
-    "apps/hypershell-sftp",
+    "apps/oxtermis",
+    "apps/oxtermis-mcp",
+    "apps/oxtermis-sftp",
 ]
 
 [workspace.package]

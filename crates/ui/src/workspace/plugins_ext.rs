@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl HyperShellWorkspace {
+impl OxTermisWorkspace {
     pub(crate) fn is_plugin_enabled(&self, plugin_id: &str) -> bool {
         !self.settings.disabled_plugins.iter().any(|id| id == plugin_id)
     }
@@ -390,7 +390,7 @@ impl HyperShellWorkspace {
                 let _ = self.storage.append_log(
                     "INFO",
                     "plugin",
-                    &format!("Scaffolded external plugin org.hypershell.{slug}"),
+                    &format!("Scaffolded external plugin org.oxtermis.{slug}"),
                     Some(&dir.display().to_string()),
                 );
             }
@@ -457,7 +457,7 @@ impl HyperShellWorkspace {
             files: true,
             directories: false,
             multiple: true,
-            prompt: Some("选择 HyperShell 外置插件包 (.hsplugin / .zip，支持多选安装或更新)".into()),
+            prompt: Some("选择 OxTermis 外置插件包 (.hsplugin / .zip，支持多选安装或更新)".into()),
         });
         cx.spawn(async move |this, cx| {
             let paths = match rx.await {
@@ -620,7 +620,7 @@ impl HyperShellWorkspace {
     }
 
     pub(crate) fn open_plugins_folder(&mut self, cx: &mut Context<Self>) {
-        let dir = hypershell_plugins::external_plugins_dir();
+        let dir = oxtermis_plugins::external_plugins_dir();
         let _ = fs::create_dir_all(&dir);
         #[cfg(windows)]
         let _ = std::process::Command::new("explorer.exe").arg(&dir).spawn();

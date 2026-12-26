@@ -1,14 +1,14 @@
 ---
 layout: home
-title: HyperShell Wiki
+title: OxTermis Wiki
 titleTemplate: SSH Operations Workbench Guides
 hero:
-  name: HyperShell Wiki
+  name: OxTermis Wiki
   text: User and Developer Guides
   tagline: Practical guidance for SSH sessions, plugins, builds, and releases.
   image:
     src: /logo.svg
-    alt: HyperShell
+    alt: OxTermis
   actions:
     - theme: brand
       text: Get started

@@ -1,5 +1,5 @@
 {
-  "id": "org.hypershell.process-manager",
+  "id": "org.oxtermis.process-manager",
   "name": "远程进程与端口管理",
   "version": "0.1.4",
   "description": "查看远程主机进程、监听端口、工作目录并支持终止进程",

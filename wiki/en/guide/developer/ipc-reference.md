@@ -15,12 +15,12 @@ Following the v0.4.0 native Rust + GPUI rewrite, legacy Electron IPC channels ha
   - `write_remote_file` / `upload_file`: SFTP write/upload (`allow_file_write`).
 - **Audit Logging**: Every MCP tool invocation records timestamp, client context, tool name, arguments, and result into SQLite `system_logs`.
 
-## 2. CLI Flags (`apps/hypershell/src/main.rs`)
+## 2. CLI Flags (`apps/oxtermis/src/main.rs`)
 
 | Flag | Description |
 | --- | --- |
 | `--sftp-only [--host <name-or-id>]` | Launch standalone SFTP mode (host sidebar + SFTP tab only) |
 | `--mcp-only [--mcp-host <ip>] [--mcp-port <port>]` | Run headless native HTTP MCP server |
 | `--pack-plugin <dir> [--out <path>]` | Package a plugin directory containing `plugin.json` into `.hsplugin` |
-| `--install-plugin <package>` | Install or update a `.hsplugin` archive under `~/.hypershell/plugins/` |
+| `--install-plugin <package>` | Install or update a `.hsplugin` archive under `~/.oxtermis/plugins/` |
 | `--uninstall-plugin <plugin-id>` | Uninstall an external plugin |

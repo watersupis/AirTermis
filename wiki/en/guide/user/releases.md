@@ -2,7 +2,7 @@
 
 ## v0.4.0 — Native Rust + GPUI 0.3 Rewrite & Zero-Coupling Plugin Architecture
 
-HyperShell v0.4.0 rewrites the desktop workbench in **native Rust + GPUI 0.3**, eliminating Electron / Chromium overhead and promoting the Rust workspace to the main branch:
+OxTermis v0.4.0 rewrites the desktop workbench in **native Rust + GPUI 0.3**, eliminating Electron / Chromium overhead and promoting the Rust workspace to the main branch:
 
 - **Modernized Rust Stack**: `gpui 0.3.0`, `gpui_platform 0.3`, `russh 0.66`, `russh-sftp 4.0`, `alacritty_terminal 0.26`, `rusqlite 0.44`, `zip 9.10`, `tokio 1.55`.
 - **Zero-Coupling Plugin Architecture**:
@@ -18,4 +18,4 @@ HyperShell v0.4.0 rewrites the desktop workbench in **native Rust + GPUI 0.3**, 
 
 ## v0.3.x and Earlier
 
-See `CHANGELOG.md` in the repository root or visit [GitHub Releases](https://github.com/watersupis/HyperShell/releases).
+See `CHANGELOG.md` in the repository root or visit [GitHub Releases](https://github.com/watersupis/OxTermis/releases).

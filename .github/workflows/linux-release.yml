@@ -45,8 +45,8 @@ jobs:
           TAG="${{ inputs.release_tag || github.ref_name }}"
           VER="${TAG#v}"
           mkdir -p dist
-          cp target/release/hypershell dist/HyperShell
-          tar -czf "dist/hypershell-${VER}-linux-x64.tar.gz" -C dist HyperShell
+          cp target/release/hypershell dist/OxTermis
+          tar -czf "dist/hypershell-${VER}-linux-x64.tar.gz" -C dist OxTermis
 
       - name: Upload release artifacts
         uses: actions/upload-artifact@v4

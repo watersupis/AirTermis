@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl HyperShellWorkspace {
+impl OxTermisWorkspace {
     pub(super) fn render_sftp_hash_tool_confirm_modal(
         &self,
         decision: std::sync::Arc<std::sync::atomic::AtomicU8>,
@@ -82,7 +82,7 @@ impl HyperShellWorkspace {
 
     pub(super) fn render_sftp_remote_props_modal(
         &self,
-        entry: &hypershell_ssh::RemoteFileEntry,
+        entry: &oxtermis_ssh::RemoteFileEntry,
         pending_mode: u32,
         theme: &AppTheme,
         cx: &mut Context<Self>,
@@ -103,7 +103,7 @@ impl HyperShellWorkspace {
             pending_mode & 0o7777,
             crate::sftp_ops::format_mode_rwx(pending_mode)
         );
-        let file_type = hypershell_core::resolve_file_type_label(
+        let file_type = oxtermis_core::resolve_file_type_label(
             &entry.name,
             entry.is_dir,
             self.settings.locale,

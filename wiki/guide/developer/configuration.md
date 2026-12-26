@@ -1,12 +1,12 @@
 # 配置与数据目录
 
-HyperShell v0.4.0 将所有本地配置、数据库、书签、工作区与外置插件统一存放在用户主目录下的 `~/.hypershell/`（为保持存量配置向后兼容，目录名保持稳定）。
+OxTermis v0.4.0 将所有本地配置、数据库、书签、工作区与外置插件统一存放在用户主目录下的 `~/.oxtermis/`（为保持存量配置向后兼容，目录名保持稳定）。
 
 ## 目录结构
 
 ```text
-~/.hypershell/
-├── hypershell.db          # SQLite 数据库（主机、连接历史、主机系统属性缓存、系统审计日志、隧道）
+~/.oxtermis/
+├── oxtermis.db          # SQLite 数据库（主机、连接历史、主机系统属性缓存、系统审计日志、隧道）
 ├── settings.json          # AppSettings JSON（主题、终端、SFTP、MCP、插件启停/卸载列表、多行快捷指令）
 ├── sftp_bookmarks.json    # SFTP 本地与远程收藏书签
 ├── workspaces.json        # 已保存的多会话分屏工作区预设

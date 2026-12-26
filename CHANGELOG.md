@@ -15,15 +15,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/) and this 
 ### Added
 
 - **Built-in MCP Plugin (`agent-bridge`)** — exposes saved SSH hosts to Claude Code, Codex CLI, and Antigravity over a local Streamable HTTP MCP server (`127.0.0.1` or optional `0.0.0.0` for WSL2/LAN) with Bearer token auth, host allowlist, audit log, and one-click CLI config snippets — without revealing IPs, ports, usernames, or passwords.
-- **Standalone Docker Manager plugin (`org.hypershell.docker-manager`)** — split Docker management (Containers, Images, Volumes, Networks, Compose) into its own dedicated external plugin.
-- **Process working directory & Port right-click inspection** — Process & Port Manager (`org.hypershell.process-manager`) now displays structured listening ports, supports right-click inspection of the occupying program, PID, working directory (`cwd`), executable path (`exe`), and process termination.
+- **Standalone Docker Manager plugin (`org.oxtermis.docker-manager`)** — split Docker management (Containers, Images, Volumes, Networks, Compose) into its own dedicated external plugin.
+- **Process working directory & Port right-click inspection** — Process & Port Manager (`org.oxtermis.process-manager`) now displays structured listening ports, supports right-click inspection of the occupying program, PID, working directory (`cwd`), executable path (`exe`), and process termination.
 - **Unified incremental plugin packaging (`pnpm plugin:pack:all`)** — outputs all external `.hspkg` archives into `plugins/.packages/` and skips plugins whose version has not changed.
 
 ### Changed
 
 - **Appearance & Theme System** — title-bar light/dark toggle now preserves your preferred dark and light themes; added **System / Dark / Light** mode selector, 3-color theme palette previews, optional terminal theme auto-sync, prompt/output contrast previews, and a unified **Host & Tab Color Markers** manager in Settings → Appearance.
-- **Host Monitor (`org.hypershell.host-monitor`)** — redesigned full-width metric cards and Add Host modal, independent monitoring of saved hosts without requiring an open terminal tab, chained refresh timer fixing interval switching, and automatic sidebar sync with the active terminal tab.
-- **Plugin Manager & IDs** — added button icons, collapsible External Plugins section (default open), normalized built-in IDs (`quick-command-center`) with legacy data migration, and standardized external plugin IDs to `org.hypershell.*`.
+- **Host Monitor (`org.oxtermis.host-monitor`)** — redesigned full-width metric cards and Add Host modal, independent monitoring of saved hosts without requiring an open terminal tab, chained refresh timer fixing interval switching, and automatic sidebar sync with the active terminal tab.
+- **Plugin Manager & IDs** — added button icons, collapsible External Plugins section (default open), normalized built-in IDs (`quick-command-center`) with legacy data migration, and standardized external plugin IDs to `org.oxtermis.*`.
 - **Startup & Memory Optimizations** — visibility-aware WebGL lifecycle for background terminal tabs, SQLite `PRAGMA user_version` startup fast path, debounced project log persistence, and deferred non-critical startup work.
 
 ### Fixed
@@ -70,7 +70,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/) and this 
 - **WebGL terminal rendering** — terminals load the xterm WebGL renderer when the GPU allows it and fall back silently to the DOM renderer when it does not.
 - **Nerd Font glyphs and Unicode grapheme clustering** — the terminal font stack appends Nerd Font families so private-use glyphs from oh-my-posh, starship, and Terminal-Icons render instead of tofu, and the graphemes addon (pinned Unicode version) keeps emoji and combining sequences from splitting across cells.
 - **Collapsible host groups** — sidebar groups collapse and expand with a host count, persisted per group. Host rows gained a hover action that opens SFTP directly, and empty lists now show actionable empty states instead of blank space.
-- **Electron end-to-end tests** — a Playwright suite that boots the real shell now covers what headless Chromium cannot: preload bridge availability, IPC schema enforcement, native modules, renderer/Node isolation, SQLite persistence across restarts, editor-window creation, local shell sessions, process-title events, hosts CRUD, backup/restore, and a full session lifecycle against a local TCP echo server. Each test runs against a fresh temp data directory via `HYPERSHELL_DATA_DIR`.
+- **Electron end-to-end tests** — a Playwright suite that boots the real shell now covers what headless Chromium cannot: preload bridge availability, IPC schema enforcement, native modules, renderer/Node isolation, SQLite persistence across restarts, editor-window creation, local shell sessions, process-title events, hosts CRUD, backup/restore, and a full session lifecycle against a local TCP echo server. Each test runs against a fresh temp data directory via `OXTERMIS_DATA_DIR`.
 
 ### Changed
 
@@ -93,11 +93,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/) and this 
 
 ### Added
 
-- **App themes** — Settings → Appearance now offers 15 full-application color themes that re-skin the entire UI chrome (sidebar, tabs, panels, dialogs), grouped into **Dark** and **Light** with a "Follow system" option. Dark: HyperShell, Catppuccin Mocha / Macchiato / Frappé, Nord, Dracula, Tokyo Night, Cherry, Ocean, Amber, Mint. Light: HyperShell Light, Latte, Rosé Pine Dawn, Gruvbox Light. Each theme defines the complete CSS-variable palette (via a `data-theme` id plus a `data-variant` light/dark attribute that drives the editor and selection styling), so light themes never inherit dark values. The terminal color scheme remains an independent picker. The previous System/Light/Dark toggle is replaced — existing `appearance.themeMode` settings migrate automatically (light → HyperShell Light, dark → HyperShell, system → Follow system).
+- **App themes** — Settings → Appearance now offers 15 full-application color themes that re-skin the entire UI chrome (sidebar, tabs, panels, dialogs), grouped into **Dark** and **Light** with a "Follow system" option. Dark: OxTermis, Catppuccin Mocha / Macchiato / Frappé, Nord, Dracula, Tokyo Night, Cherry, Ocean, Amber, Mint. Light: OxTermis Light, Latte, Rosé Pine Dawn, Gruvbox Light. Each theme defines the complete CSS-variable palette (via a `data-theme` id plus a `data-variant` light/dark attribute that drives the editor and selection styling), so light themes never inherit dark values. The terminal color scheme remains an independent picker. The previous System/Light/Dark toggle is replaced — existing `appearance.themeMode` settings migrate automatically (light → OxTermis Light, dark → OxTermis, system → Follow system).
 
 ### Changed
 
-- **Update notification moved into the sidebar footer** — the floating bottom-center update banner is removed. The footer version label is now update-aware: when an update is available, `HyperShell>_ v{version}` morphs — via a terminal-style character-decode animation — into a clickable `Update>_ vX.Y.Z` prompt that keeps the `>_` logo motif. Clicking runs the action directly (download → `Downloading>_ NN%` with a thin accent progress underline → `Restart>_ ready` to install; manual updates open the release page). The notification is frameless and matches the logo styling; the footer Settings button is vertically centered on the same line.
+- **Update notification moved into the sidebar footer** — the floating bottom-center update banner is removed. The footer version label is now update-aware: when an update is available, `OxTermis>_ v{version}` morphs — via a terminal-style character-decode animation — into a clickable `Update>_ vX.Y.Z` prompt that keeps the `>_` logo motif. Clicking runs the action directly (download → `Downloading>_ NN%` with a thin accent progress underline → `Restart>_ ready` to install; manual updates open the release page). The notification is frameless and matches the logo styling; the footer Settings button is vertically centered on the same line.
 
 ## [0.2.5] - 2026-05-31
 
@@ -133,7 +133,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/) and this 
 
 ### Added
 
-- **In-app auto-update via GitHub Releases** — HyperShell now checks GitHub Releases on launch and roughly every 4 hours, and can update itself. On **Windows and Linux** it updates in-app (notify + one-click): a dismissible banner offers Download → progress → **Restart & install**, backed by `electron-updater` (Authenticode publisher verification on Windows, sha512 verification of the AppImage on Linux). On **macOS** (unsigned builds) the banner instead links to the release page for a manual download. A new **Settings → Updates** section shows the current version, a manual "Check for updates" button, and the last-checked time. Release builds now publish `latest.yml` / `latest-linux.yml` + `.blockmap` metadata to each GitHub Release (uploaded after the installer to avoid a race). See the [build and release guide](wiki/guide/developer/build-test.md) for release ordering and verification; note the one-time bootstrap caveat: the **first** auto-update-enabled release must be installed manually; every release after it updates automatically.
+- **In-app auto-update via GitHub Releases** — OxTermis now checks GitHub Releases on launch and roughly every 4 hours, and can update itself. On **Windows and Linux** it updates in-app (notify + one-click): a dismissible banner offers Download → progress → **Restart & install**, backed by `electron-updater` (Authenticode publisher verification on Windows, sha512 verification of the AppImage on Linux). On **macOS** (unsigned builds) the banner instead links to the release page for a manual download. A new **Settings → Updates** section shows the current version, a manual "Check for updates" button, and the last-checked time. Release builds now publish `latest.yml` / `latest-linux.yml` + `.blockmap` metadata to each GitHub Release (uploaded after the installer to avoid a race). See the [build and release guide](wiki/guide/developer/build-test.md) for release ordering and verification; note the one-time bootstrap caveat: the **first** auto-update-enabled release must be installed manually; every release after it updates automatically.
 
 ## [0.1.9] - 2026-05-02
 
@@ -265,7 +265,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/) and this 
 
 ### Changed
 
-- Renamed project from SSHTerm to HyperShell across all packages, imports, and CI workflows.
+- Renamed project from SSHTerm to OxTermis across all packages, imports, and CI workflows.
 
 ### Fixed
 
@@ -273,7 +273,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/) and this 
 
 ## [0.1.0] - 2026-04-06
 
-First release of HyperShell (formerly SSHTerm). A fully functional SSH and serial terminal with SFTP file management.
+First release of OxTermis (formerly SSHTerm). A fully functional SSH and serial terminal with SFTP file management.
 
 ### Terminal & Sessions
 

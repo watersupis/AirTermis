@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl HyperShellWorkspace {
+impl OxTermisWorkspace {
     pub(crate) fn render_plugins_panel(
         &self,
         theme: &AppTheme,
@@ -14,7 +14,7 @@ impl HyperShellWorkspace {
 
         let render_row = |prefix: &'static str,
                           idx: usize,
-                          plugin: &hypershell_plugins::PluginDescriptor,
+                          plugin: &oxtermis_plugins::PluginDescriptor,
                           enabled: bool,
                           cx: &mut Context<Self>| {
             let pid = plugin.id.clone();

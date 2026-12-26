@@ -1,6 +1,6 @@
 # 数据模型与 SQLite 存储
 
-HyperShell v0.4.0 使用 `rusqlite 0.44`（bundled SQLite）将持久化状态存储在 `~/.hypershell/hypershell.db`，由 `crates/storage/src/lib.rs` 统一管理初始化与读写。
+OxTermis v0.4.0 使用 `rusqlite 0.44`（bundled SQLite）将持久化状态存储在 `~/.oxtermis/oxtermis.db`，由 `crates/storage/src/lib.rs` 统一管理初始化与读写。
 
 ## 核心数据表
 
@@ -20,5 +20,5 @@ HyperShell v0.4.0 使用 `rusqlite 0.44`（bundled SQLite）将持久化状态�
 
 ## 备份与恢复
 
-- 支持在「设置 → 备份」中一键创建 SQLite 备份至 `~/.hypershell/backups/` 并随时回滚恢复。
+- 支持在「设置 → 备份」中一键创建 SQLite 备份至 `~/.oxtermis/backups/` 并随时回滚恢复。
 - SFTP 删除确认框提供「先打包下载到本地备份目录再删除」选项，并将删除文件明细写入全局系统日志。

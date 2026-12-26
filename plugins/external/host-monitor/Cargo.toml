@@ -1,12 +1,12 @@
 [package]
-name = "hypershell-plugin-host-monitor"
+name = "oxtermis-plugin-host-monitor"
 version = "0.1.3"
 edition.workspace = true
 
 [dependencies]
 anyhow.workspace = true
-hypershell-core = { path = "../../../crates/core" }
-hypershell-plugin-api = { path = "../../../crates/plugin-api" }
-hypershell-ssh = { path = "../../../crates/ssh" }
+oxtermis-core = { path = "../../../crates/core" }
+oxtermis-plugin-api = { path = "../../../crates/plugin-api" }
+oxtermis-ssh = { path = "../../../crates/ssh" }
 serde.workspace = true
 serde_json.workspace = true

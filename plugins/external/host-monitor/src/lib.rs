@@ -1,9 +1,9 @@
 //! 外置主机性能监控插件：SSH 采样 CPU/内存/磁盘/网络指标与历史曲线数据。
 
 use anyhow::Result;
-use hypershell_core::SshHostEntry;
-use hypershell_plugin_api::{HyperShellPlugin, PluginDescriptor};
-use hypershell_ssh::exec_ssh_command;
+use oxtermis_core::SshHostEntry;
+use oxtermis_plugin_api::{OxTermisPlugin, PluginDescriptor};
+use oxtermis_ssh::exec_ssh_command;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -113,7 +113,7 @@ echo "NETIO:$(awk 'NR>2 && $1 !~ /^lo:/ {gsub(":","",$1); rx+=$2; tx+=$10} END {
 
 pub struct HostMonitorPlugin;
 
-impl HyperShellPlugin for HostMonitorPlugin {
+impl OxTermisPlugin for HostMonitorPlugin {
     fn descriptor(&self) -> PluginDescriptor {
         let mut desc: PluginDescriptor = serde_json::from_str(include_str!("../plugin.json"))
             .expect("valid host-monitor plugin.json");

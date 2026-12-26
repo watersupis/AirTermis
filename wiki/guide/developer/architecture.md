@@ -1,11 +1,11 @@
 # 架构与代码地图
 
-HyperShell v0.4.0 采用标准 Cargo Workspace 分层架构，将核心配置、SQLite 存储、本地终端、SSH/SFTP 传输、原生 MCP 服务、插件接口与 GPUI 0.3 桌面工作台清晰解耦。
+OxTermis v0.4.0 采用标准 Cargo Workspace 分层架构，将核心配置、SQLite 存储、本地终端、SSH/SFTP 传输、原生 MCP 服务、插件接口与 GPUI 0.3 桌面工作台清晰解耦。
 
 ## Workspace 目录总览
 
 ```text
-HyperShell/
+OxTermis/
 ├── apps/
 │   └── hypershell/               # 桌面可执行入口（CLI 参数、窗口启动、Windows 图标与无黑窗配置）
 ├── crates/

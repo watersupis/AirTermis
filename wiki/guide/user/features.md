@@ -1,6 +1,6 @@
 # 功能与插件目录
 
-HyperShell v0.4.0 基于 **原生 Rust + GPUI 0.3** 构建，将 SSH 运维、双栏 SFTP、本地终端、原生 MCP 服务、多行快捷指令广播与零耦合插件体系整合在一个轻量、GPU 加速的原生桌面工作台中。
+OxTermis v0.4.0 基于 **原生 Rust + GPUI 0.3** 构建，将 SSH 运维、双栏 SFTP、本地终端、原生 MCP 服务、多行快捷指令广播与零耦合插件体系整合在一个轻量、GPU 加速的原生桌面工作台中。
 
 ## 核心工作台功能
 
@@ -45,9 +45,9 @@ HyperShell v0.4.0 基于 **原生 Rust + GPUI 0.3** 构建，将 SSH 运维、�
 ### 外置插件（`plugins/external/` 与 `.hsplugin`）
 | 插件 ID | 名称 | 当前版本 | 声明能力 / 扩展槽位 |
 | --- | --- | --- | --- |
-| `org.hypershell.host-monitor` | 主机性能监控 | `0.1.0` | `host_monitor` |
-| `org.hypershell.process-manager` | 远程进程与端口管理 | `0.1.1` | `process_manager`；注册 `ops_tab`（进程 / 端口） |
-| `org.hypershell.docker-manager` | Docker 容器管理 | `0.1.1` | `docker_manager`；注册 `ops_tab`（Docker） |
+| `org.oxtermis.host-monitor` | 主机性能监控 | `0.1.0` | `host_monitor` |
+| `org.oxtermis.process-manager` | 远程进程与端口管理 | `0.1.1` | `process_manager`；注册 `ops_tab`（进程 / 端口） |
+| `org.oxtermis.docker-manager` | Docker 容器管理 | `0.1.1` | `docker_manager`；注册 `ops_tab`（Docker） |
 
 - 所有插件（含内置）均支持独立启停，所有外置插件均支持卸载、多选批量安装/更新（同 ID 自动覆盖更新，新 ID 自动安装）。
 - 任意装卸/启停操作后会弹出可关闭的重启提示框以便批量操作；关闭「插件管理」页签时若存在未生效变更，将弹出不可关闭的强制重启确认框。

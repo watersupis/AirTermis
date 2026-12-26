@@ -5,7 +5,7 @@ pub mod sftp;
 pub mod tunnel;
 
 use anyhow::{Context, Result};
-use hypershell_core::SshHostEntry;
+use oxtermis_core::SshHostEntry;
 use russh::ChannelMsg;
 use russh::client;
 use russh::keys::{PrivateKeyWithHashAlg, PublicKeyOrCertificate, load_secret_key};
@@ -34,7 +34,7 @@ pub fn runtime() -> &'static Runtime {
     TOKIO_RT.get_or_init(|| {
         tokio::runtime::Builder::new_multi_thread()
             .enable_all()
-            .thread_name("hypershell-ssh")
+            .thread_name("oxtermis-ssh")
             .build()
             .expect("Failed to create Tokio runtime for SSH")
     })
@@ -280,7 +280,7 @@ async fn run_ssh_session(
         host.name.trim()
     };
     let banner = format!(
-        "\x1b[36m[HyperShell russh]\x1b[0m Connecting to {}...\r\n",
+        "\x1b[36m[OxTermis russh]\x1b[0m Connecting to {}...\r\n",
         display_target
     );
     let _ = out_tx.send(banner.into_bytes());

@@ -1,4 +1,4 @@
-//! 应用与主机持久化配置结构（`AppSettings`、`SshHostEntry`、`SftpSettings`、`McpSettings` 等）及 `~/.hypershell` 配置目录解析。
+//! 应用与主机持久化配置结构（`AppSettings`、`SshHostEntry`、`SftpSettings`、`McpSettings` 等）及 `~/.oxtermis` 配置目录解析。
 
 use crate::i18n::Locale;
 use crate::theme::ThemeId;
@@ -330,7 +330,7 @@ pub struct CustomLocalProfile {
 }
 
 impl SftpSettings {
-    /// 解析 SFTP 删前备份目录的最终绝对路径（留空时回退到 `~/.hypershell/backups`）。
+    /// 解析 SFTP 删前备份目录的最终绝对路径（留空时回退到 `~/.oxtermis/backups`）。
     ///
     /// # 返回
     /// - `PathBuf`
@@ -339,7 +339,7 @@ impl SftpSettings {
         if trimmed.is_empty() {
             return dirs::home_dir()
                 .unwrap_or_else(|| PathBuf::from("."))
-                .join(".hypershell")
+                .join(".oxtermis")
                 .join("backups");
         }
         if let Some(rest) = trimmed
@@ -531,9 +531,9 @@ fn default_chunk_threads() -> u8 {
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
-            theme: ThemeId::HyperShellLight,
-            preferred_dark_theme: ThemeId::HyperShellDark,
-            preferred_light_theme: ThemeId::HyperShellLight,
+            theme: ThemeId::OxTermisLight,
+            preferred_dark_theme: ThemeId::OxTermisDark,
+            preferred_light_theme: ThemeId::OxTermisLight,
             locale: Locale::ZhCn,
             font_size: 14.0,
             font_family: None,
@@ -574,29 +574,47 @@ impl Default for AppSettings {
     }
 }
 
-/// 获取 HyperShell 配置与数据根目录（`~/.hypershell`，首次自动从旧目录迁移）。
+/// 获取 OxTermis 配置与数据根目录（`~/.oxtermis`，首次自动从旧目录迁移）。
 ///
 /// # 返回
 /// - `PathBuf`
 pub fn config_dir() -> PathBuf {
     let base = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
-    let new_dir = base.join(".hypershell");
+    let new_dir = base.join(".oxtermis");
     static MIGRATED: std::sync::Once = std::sync::Once::new();
     MIGRATED.call_once(|| {
-        let legacy_dir = base.join(".hypershell-gpui");
-        if !new_dir.exists() && legacy_dir.exists() {
-            let _ = std::fs::rename(&legacy_dir, &new_dir);
+        if !new_dir.exists() {
+            for legacy_name in [".hypershell", ".hypershell-gpui"] {
+                let legacy_dir = base.join(legacy_name);
+                if legacy_dir.exists() {
+                    let _ = std::fs::rename(&legacy_dir, &new_dir);
+                    break;
+                }
+            }
+        }
+        // Migrate legacy SQLite filename hypershell.db -> oxtermis.db (with WAL/SHM sidecars)
+        let new_db = new_dir.join("oxtermis.db");
+        let old_db = new_dir.join("hypershell.db");
+        if !new_db.exists() && old_db.exists() {
+            let _ = std::fs::rename(&old_db, &new_db);
+            for suffix in ["-wal", "-shm"] {
+                let old_sc = new_dir.join(format!("hypershell.db{suffix}"));
+                let new_sc = new_dir.join(format!("oxtermis.db{suffix}"));
+                if old_sc.exists() && !new_sc.exists() {
+                    let _ = std::fs::rename(&old_sc, &new_sc);
+                }
+            }
         }
     });
     new_dir
 }
 
-/// 返回默认 SQLite 数据库文件路径（`~/.hypershell/hypershell.db`）。
+/// 返回默认 SQLite 数据库文件路径（`~/.oxtermis/oxtermis.db`）。
 ///
 /// # 返回
 /// - `PathBuf`
 pub fn db_path() -> PathBuf {
-    config_dir().join("hypershell.db")
+    config_dir().join("oxtermis.db")
 }
 
 /// 返回旧版 JSON 主机配置文件路径。

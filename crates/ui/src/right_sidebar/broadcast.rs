@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl HyperShellWorkspace {
+impl OxTermisWorkspace {
     pub(crate) fn send_command_to_active_or_broadcast(
         &mut self,
         cmd: &str,

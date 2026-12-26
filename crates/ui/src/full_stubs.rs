@@ -5,12 +5,12 @@
 
 #![allow(dead_code, unused_variables)]
 
-use crate::workspace::HyperShellWorkspace;
+use crate::workspace::OxTermisWorkspace;
 use gpui::{Context, Div, Window, div};
-use hypershell_core::{AppTheme, Locale};
+use oxtermis_core::{AppTheme, Locale};
 use std::path::PathBuf;
 
-// ── Minimal stub types replacing hypershell-plugins / hypershell-terminal / portable-pty ──
+// ── Minimal stub types replacing oxtermis-plugins / oxtermis-terminal / portable-pty ──
 
 #[derive(Debug, Clone)]
 pub(crate) struct LocalShellProfile {
@@ -32,7 +32,7 @@ impl NativeTerminalView {
     pub fn focus_handle(&self) -> gpui::FocusHandle {
         unreachable!("NativeTerminalView is unavailable in standalone SFTP build")
     }
-    pub fn set_palette(&mut self, _p: hypershell_core::theme::TerminalPalette, _cx: &mut Context<Self>) {}
+    pub fn set_palette(&mut self, _p: oxtermis_core::theme::TerminalPalette, _cx: &mut Context<Self>) {}
     pub fn set_cursor_blink(&mut self, _b: bool, _cx: &mut Context<Self>) {}
     pub fn set_auto_highlight(&mut self, _b: bool, _cx: &mut Context<Self>) {}
     pub fn set_font_size(&mut self, _s: f32, _cx: &mut Context<Self>) {}
@@ -205,23 +205,23 @@ pub(crate) fn list_active_plugins(_uninstalled: &[String]) -> Vec<PluginDescript
 }
 
 pub(crate) fn spawn_mcp_server_background(
-    _storage: hypershell_storage::Storage,
-    _cfg: hypershell_core::McpSettings,
+    _storage: oxtermis_storage::Storage,
+    _cfg: oxtermis_core::McpSettings,
 ) -> McpServerHandle {
     McpServerHandle
 }
 
-pub(crate) fn hypershell_data_dir() -> PathBuf {
-    hypershell_core::config_dir()
+pub(crate) fn oxtermis_data_dir() -> PathBuf {
+    oxtermis_core::config_dir()
 }
 
 pub(crate) fn load_workspace_presets() -> Vec<SavedWorkspacePreset> {
     Vec::new()
 }
 
-// ── No-op stub methods on HyperShellWorkspace for full-only features ──
+// ── No-op stub methods on OxTermisWorkspace for full-only features ──
 
-impl HyperShellWorkspace {
+impl OxTermisWorkspace {
     pub(crate) fn is_plugin_enabled(&self, _id: &str) -> bool { false }
     pub(crate) fn has_capability(&self, cap: PluginCapability) -> bool {
         matches!(cap, PluginCapability::SftpBrowser)
@@ -294,5 +294,5 @@ impl HyperShellWorkspace {
     pub(crate) fn render_workspaces_modal(&self, _n: &gpui::Entity<crate::text_input::TextInput>, _t: &AppTheme, _cx: &mut Context<Self>) -> Div { div() }
     pub(crate) fn render_recordings_modal(&self, _p: &Option<(String, String)>, _t: &AppTheme, _cx: &mut Context<Self>) -> Div { div() }
     pub(crate) fn open_local_tab(&mut self, _p: LocalShellProfile, _s: bool, _w: &mut Window, _cx: &mut Context<Self>) {}
-    pub(crate) fn open_ssh_tab(&mut self, _h: hypershell_core::SshHostEntry, _w: &mut Window, _cx: &mut Context<Self>) {}
+    pub(crate) fn open_ssh_tab(&mut self, _h: oxtermis_core::SshHostEntry, _w: &mut Window, _cx: &mut Context<Self>) {}
 }

@@ -1,12 +1,12 @@
 # Configuration & Data Directory
 
-HyperShell v0.4.0 stores all local settings, SQLite databases, bookmarks, workspace presets, and installed external plugins under `~/.hypershell/` (retained for backward compatibility with existing installations).
+OxTermis v0.4.0 stores all local settings, SQLite databases, bookmarks, workspace presets, and installed external plugins under `~/.oxtermis/` (retained for backward compatibility with existing installations).
 
 ## Directory Layout
 
 ```text
-~/.hypershell/
-├── hypershell.db          # SQLite database (hosts, connection_history, host_properties, system_logs, tunnels)
+~/.oxtermis/
+├── oxtermis.db          # SQLite database (hosts, connection_history, host_properties, system_logs, tunnels)
 ├── settings.json          # AppSettings JSON (theme, terminal, SFTP, MCP, plugin states, multiline quick snippets)
 ├── sftp_bookmarks.json    # SFTP local & remote bookmarks
 ├── workspaces.json        # Saved multi-session split workspace presets

@@ -5,8 +5,8 @@ use crate::text_input::TextInput;
 use crate::toast::ToastLevel;
 use crate::workspace::*;
 use gpui::{AppContext, Context, Window};
-use hypershell_core::SystemLogEntry;
-use hypershell_ssh::{
+use oxtermis_core::SystemLogEntry;
+use oxtermis_ssh::{
     RemoteFileEntry, sftp_chmod, sftp_download_file, sftp_list_dir, sftp_mkdir, sftp_read_file,
     sftp_remove, sftp_rename, sftp_upload_file,
 };
@@ -14,7 +14,7 @@ use std::fs;
 use std::path::PathBuf;
 
 
-impl HyperShellWorkspace {
+impl OxTermisWorkspace {
     pub(crate) fn sftp_state_mut(&mut self, tab_id: usize) -> Option<&mut SftpState> {
         self.tabs.iter_mut().find(|t| t.id == tab_id).and_then(|t| match &mut t.body {
             TabBody::Sftp(state) => Some(state),

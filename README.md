@@ -2,7 +2,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/logo.svg">
     <source media="(prefers-color-scheme: light)" srcset="assets/logo-light.svg">
-    <img alt="HyperShell" src="assets/logo.svg" width="420">
+    <img alt="OxTermis" src="assets/logo.svg" width="420">
   </picture>
 </p>
 
@@ -12,8 +12,8 @@
 
 <p align="center">
   <a href="README_zh.md">简体中文</a> ·
-  <a href="https://watersupis.github.io/HyperShell/">Wiki</a> ·
-  <a href="https://github.com/watersupis/HyperShell/releases">Download</a>
+  <a href="https://watersupis.github.io/OxTermis/">Wiki</a> ·
+  <a href="https://github.com/watersupis/OxTermis/releases">Download</a>
 </p>
 
 <p align="center">
@@ -24,7 +24,7 @@
   <img alt="MIT License" src="https://img.shields.io/badge/License-MIT-green">
 </p>
 
-HyperShell brings SSH hosts, local shells (PowerShell / CMD / WSL), dual-pane SFTP, native MCP server integration, and operational tools into one lightweight GPU-accelerated desktop workbench built with **Rust**, **GPUI**, **russh**, and **alacritty_terminal**.
+OxTermis brings SSH hosts, local shells (PowerShell / CMD / WSL), dual-pane SFTP, native MCP server integration, and operational tools into one lightweight GPU-accelerated desktop workbench built with **Rust**, **GPUI**, **russh**, and **alacritty_terminal**.
 
 > **Note**: The legacy Electron/TypeScript version (v0.3.3) is archived at branch `legacy/electron` and tag `v0.3.3-electron-archive`.
 
@@ -39,7 +39,7 @@ HyperShell brings SSH hosts, local shells (PowerShell / CMD / WSL), dual-pane SF
 ## Workspace Layout
 
 ```text
-apps/hypershell   # Desktop executable entry point
+apps/oxtermis   # Desktop executable entry point
 crates/core            # Config, themes, i18n
 crates/storage         # SQLite persistence (hosts, logs, properties)
 crates/terminal        # PTY & alacritty_terminal integration
@@ -80,4 +80,4 @@ cargo build --workspace
 
 ## License
 
-HyperShell is distributed under the [MIT License](LICENSE).
+OxTermis is distributed under the [MIT License](LICENSE).

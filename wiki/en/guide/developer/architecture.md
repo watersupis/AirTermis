@@ -1,11 +1,11 @@
 # Architecture & Code Map
 
-HyperShell v0.4.0 uses a layered Cargo workspace separating core config, SQLite storage, local terminals, SSH/SFTP transport, native MCP HTTP server, plugin contracts, and the GPUI 0.3 desktop UI.
+OxTermis v0.4.0 uses a layered Cargo workspace separating core config, SQLite storage, local terminals, SSH/SFTP transport, native MCP HTTP server, plugin contracts, and the GPUI 0.3 desktop UI.
 
 ## Workspace Layout
 
 ```text
-HyperShell/
+OxTermis/
 ├── apps/
 │   └── hypershell/               # Desktop binary entry (CLI flags, window bootstrap, Windows icon)
 ├── crates/

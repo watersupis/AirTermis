@@ -1,0 +1,19 @@
+[package]
+name = "oxtermis-mcp-server"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "oxtermis-mcp"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+oxtermis-core = { path = "../../crates/core" }
+oxtermis-mcp = { path = "../../crates/mcp" }
+oxtermis-ssh = { path = "../../crates/ssh" }
+oxtermis-storage = { path = "../../crates/storage" }
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"

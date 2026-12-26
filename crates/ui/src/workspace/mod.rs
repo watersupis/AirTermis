@@ -1,4 +1,4 @@
-//! 主工作区核心结构体 `HyperShellWorkspace`、初始化构造（含 `SftpOnly` 隔离）与单元测试。
+//! 主工作区核心结构体 `OxTermisWorkspace`、初始化构造（含 `SftpOnly` 隔离）与单元测试。
 
 mod actions;
 #[cfg(feature = "full")]
@@ -25,7 +25,7 @@ use crate::icons::{
 };
 #[cfg(feature = "full")]
 use crate::right_sidebar::{
-    QuickCommandsTab, RightMonitorTab, RightSidebarMode, SavedWorkspacePreset, hypershell_data_dir,
+    QuickCommandsTab, RightMonitorTab, RightSidebarMode, SavedWorkspacePreset, oxtermis_data_dir,
     load_workspace_presets,
 };
 #[cfg(not(feature = "full"))]
@@ -33,7 +33,7 @@ use crate::full_stubs::{
     Child, ContainerRuntime, DockerContainer, HostMetrics, LocalShellProfile, McpServerHandle,
     NativeTerminalView, PluginCapability, PluginDescriptor, PluginPermission, PluginSlot,
     QuickCommandsTab, RemotePort, RemoteProcess, RightMonitorTab, RightSidebarMode,
-    SavedWorkspacePreset, TunnelHandle, detect_local_shells, hypershell_data_dir,
+    SavedWorkspacePreset, TunnelHandle, detect_local_shells, oxtermis_data_dir,
     list_active_plugins, load_workspace_presets, spawn_mcp_server_background,
 };
 use crate::sftp_ops::{
@@ -48,13 +48,13 @@ use gpui::{
     MouseButton, MouseDownEvent, ParentElement, PathPromptOptions, Render, SharedString,
     StatefulInteractiveElement, Styled, Window, WindowControlArea, div, px, rgb,
 };
-use hypershell_core::{
+use oxtermis_core::{
     AppSettings, CustomLocalProfile, CustomTerminalTheme, HostExtraConfig, Locale, SavedSessionTab,
     SshHostEntry, SystemLogEntry, ThemeVariant, TunnelProfile, builtin_terminal_themes,
     resolve_terminal_palette, t, theme_by_id,
 };
 #[cfg(feature = "full")]
-use hypershell_plugins::{
+use oxtermis_plugins::{
     PluginCapability, PluginContribution, PluginDescriptor, PluginInvocationContext,
     PluginPermission, PluginSlot,
     docker_manager::{
@@ -72,12 +72,12 @@ use hypershell_plugins::{
     tunnels::{TunnelHandle, start_local_tunnel},
     uninstall_external_plugin,
 };
-use hypershell_ssh::{HostSystemProperties, RemoteFileEntry, fetch_host_properties};
+use oxtermis_ssh::{HostSystemProperties, RemoteFileEntry, fetch_host_properties};
 #[cfg(feature = "full")]
-use hypershell_ssh::spawn_ssh_session;
-use hypershell_storage::Storage;
+use oxtermis_ssh::spawn_ssh_session;
+use oxtermis_storage::Storage;
 #[cfg(feature = "full")]
-use hypershell_terminal::{
+use oxtermis_terminal::{
     LocalShellProfile, NativeTerminalView, TerminalOptions, detect_local_shells, spawn_local_pty,
 };
 #[cfg(feature = "full")]
@@ -89,7 +89,7 @@ use uuid::Uuid;
 
 
 
-pub struct HyperShellWorkspace {
+pub struct OxTermisWorkspace {
     pub(crate) storage: Storage,
     pub(crate) settings: AppSettings,
     pub(crate) mcp_handle: Option<McpServerHandle>,
@@ -197,7 +197,7 @@ pub struct HyperShellWorkspace {
     pub(crate) welcome_qc_pass: Entity<TextInput>,
 }
 
-impl HyperShellWorkspace {
+impl OxTermisWorkspace {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         Self::new_with_mode(LaunchMode::Normal, window, cx)
     }
@@ -238,9 +238,9 @@ impl HyperShellWorkspace {
             "INFO",
             "app",
             if is_sftp_only {
-                "HyperShell SFTP started"
+                "OxTermis SFTP started"
             } else {
-                "HyperShell started"
+                "OxTermis started"
             },
             None,
         );
@@ -294,7 +294,7 @@ impl HyperShellWorkspace {
         let sftp_label_input = cx.new(|cx| TextInput::new("类型名称 (如 日志文件)", cx));
         let initial_backup_dir = settings.sftp.backup_dir.clone();
         let sftp_backup_dir_input = cx.new(|cx| {
-            TextInput::new("默认 ~/.hypershell/backups", cx).with_value(initial_backup_dir)
+            TextInput::new("默认 ~/.oxtermis/backups", cx).with_value(initial_backup_dir)
         });
         let init_sftp_local = settings.sftp.default_local_dir.clone();
         let sftp_default_local_dir_input = cx.new(|cx| {
@@ -511,7 +511,7 @@ impl HyperShellWorkspace {
                 workspace.open_sftp_tab(target_id, cx);
             }
             LaunchMode::Normal => {
-                // Start cleanly on the Welcome Screen (matching Electron HyperShell!)
+                // Start cleanly on the Welcome Screen (matching Electron OxTermis!)
             }
         }
 

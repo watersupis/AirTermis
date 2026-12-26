@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl HyperShellWorkspace {
+impl OxTermisWorkspace {
     pub(super) fn sftp_dispatch_conflict_or_run(
         &mut self,
         tab_id: usize,

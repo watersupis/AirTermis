@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl Render for HyperShellWorkspace {
+impl Render for OxTermisWorkspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.tab_bar_viewport_width = f32::from(window.viewport_size().width).to_bits();
         let theme = theme_by_id(self.settings.theme);
@@ -59,7 +59,7 @@ impl Render for HyperShellWorkspace {
                     .window_control_area(WindowControlArea::Drag)
                     .text_xs()
                     .text_color(rgb(theme.text_secondary))
-                    .child("HyperShell"),
+                    .child("OxTermis"),
             )
             .child(
                 div()
@@ -114,7 +114,7 @@ impl Render for HyperShellWorkspace {
                             .justify_center()
                             .cursor_pointer()
                             .tooltip(text_tooltip(
-                                "GitHub 仓库 (watersupis/HyperShell)",
+                                "GitHub 仓库 (watersupis/OxTermis)",
                                 theme.bg_surface,
                                 theme.border,
                                 theme.text_primary,
@@ -123,7 +123,7 @@ impl Render for HyperShellWorkspace {
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(|this, _ev, _window, _cx| {
-                                    this.open_external_url("https://github.com/watersupis/HyperShell");
+                                    this.open_external_url("https://github.com/watersupis/OxTermis");
                                 }),
                             )
                             .child(icon(ICON_GITHUB, 14.0, theme.text_secondary)),
@@ -420,7 +420,7 @@ impl Render for HyperShellWorkspace {
                                     .clone()
                                     .unwrap_or_else(|| contrib.label.clone());
                                 let icon_path =
-                                    HyperShellWorkspace::plugin_icon_asset(contrib.icon.as_deref());
+                                    OxTermisWorkspace::plugin_icon_asset(contrib.icon.as_deref());
                                 let active_kind = self
                                     .active_tab_id
                                     .and_then(|aid| self.tabs.iter().find(|t| t.id == aid))
@@ -645,7 +645,7 @@ impl Render for HyperShellWorkspace {
                             .items_center()
                             .text_sm()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(div().text_color(rgb(theme.text_primary)).child("HyperShell"))
+                            .child(div().text_color(rgb(theme.text_primary)).child("OxTermis"))
                             .child(div().text_color(rgb(theme.accent)).child(if self.sftp_only {
                                 " SFTP"
                             } else {
@@ -1537,7 +1537,7 @@ impl Render for HyperShellWorkspace {
                     .justify_end()
                     .text_size(px(11.0))
                     .text_color(rgb(theme.text_muted))
-                    .child("HyperShell>_ v0.4.0"),
+                    .child("OxTermis>_ v0.4.0"),
             );
 
             Some(sidebar)
@@ -1599,7 +1599,7 @@ impl Render for HyperShellWorkspace {
                 TabBody::Logs => self.render_logs_panel(theme, locale, cx),
             },
             None => {
-                // 1:1 Electron HyperShell Welcome Screen
+                // 1:1 Electron OxTermis Welcome Screen
                 let mut shell_chips = div()
                     .max_w(px(540.0))
                     .flex()
@@ -1707,7 +1707,7 @@ impl Render for HyperShellWorkspace {
                                 .items_center()
                                 .text_size(px(36.0))
                                 .font_weight(FontWeight::BOLD)
-                                .child(div().text_color(rgb(theme.text_primary)).child("HyperShell"))
+                                .child(div().text_color(rgb(theme.text_primary)).child("OxTermis"))
                                 .child(div().text_color(rgb(theme.accent)).child(">_")),
                         )
                         .child(
@@ -1840,7 +1840,7 @@ impl Render for HyperShellWorkspace {
                                         .child(
                                             div()
                                                 .text_color(rgb(theme.text_primary))
-                                                .child("HyperShell"),
+                                                .child("OxTermis"),
                                         )
                                         .child(div().text_color(rgb(theme.accent)).child(">_|")),
                                 )

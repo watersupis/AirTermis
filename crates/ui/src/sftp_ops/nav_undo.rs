@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl HyperShellWorkspace {
+impl OxTermisWorkspace {
     pub(crate) fn sftp_check_hash_tool_once(&mut self, host_id: &str, cx: &mut Context<Self>) {
         if !self.settings.sftp.verify_upload_sha256 || self.sftp_hash_checked_hosts.contains(host_id) {
             return;
@@ -197,7 +197,7 @@ impl HyperShellWorkspace {
     }
 
     pub(super) fn run_remote_undo_entry(
-        host: &hypershell_core::SshHostEntry,
+        host: &oxtermis_core::SshHostEntry,
         entry: &SftpUndoEntry,
     ) -> Result<String, String> {
         match entry {

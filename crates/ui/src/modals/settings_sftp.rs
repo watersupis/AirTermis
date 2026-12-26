@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl HyperShellWorkspace {
+impl OxTermisWorkspace {
     pub(super) fn render_settings_sftp(&self, theme: &AppTheme, cx: &mut Context<Self>) -> Div {
         let ka = self.settings.sftp_keepalive_secs;
         let fc = self.settings.sftp_file_concurrency;
@@ -439,7 +439,7 @@ impl HyperShellWorkspace {
                                             } else {
                                                 this.settings.sftp.file_type_mappings.insert(
                                                     0,
-                                                    hypershell_core::FileTypeMapping {
+                                                    oxtermis_core::FileTypeMapping {
                                                         extension: ext.clone(),
                                                         label_zh: raw_lbl.clone(),
                                                         label_en: raw_lbl.clone(),
@@ -522,7 +522,7 @@ impl HyperShellWorkspace {
                     .border_color(rgb(theme.border))
                     .text_size(px(11.0))
                     .text_color(rgb(theme.text_muted))
-                    .child("独立 SFTP 启动模式：hypershell.exe --sftp-only [--host <主机名>]"),
+                    .child("独立 SFTP 启动模式：oxtermis.exe --sftp-only [--host <主机名>]"),
             )
     }
 

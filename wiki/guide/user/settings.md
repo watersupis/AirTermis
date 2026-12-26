@@ -2,16 +2,16 @@
 
 ## 数据目录位置
 
-HyperShell（Rust + GPUI）将所有配置与持久化数据保存在用户主目录下的 `.hypershell/` 中：
+OxTermis（Rust + GPUI）将所有配置与持久化数据保存在用户主目录下的 `.oxtermis/` 中：
 
 | 文件 / 目录 | 说明 |
 | --- | --- |
-| `~/.hypershell/hypershell.db` | SQLite 数据库：保存 SSH 主机基础配置、连接历史、主机系统属性缓存与全局系统日志 |
-| `~/.hypershell/settings.json` | 全局应用设置（外观主题、终端字体、SFTP 配置、MCP 配置、主机扩展属性 `host_extras`、自定义本地终端配置 `custom_local_profiles` 等） |
-| `~/.hypershell/sftp_bookmarks.json` | SFTP 本地与远程收藏书签 |
-| `~/.hypershell/workspaces.json` | 已保存的多会话工作区预设 |
-| `~/.hypershell/plugins/` | 用户安装的外置 `.hsplugin` 插件目录 |
-| `~/.hypershell/backups/` | SFTP「删除前备份」默认本地备份目录（可在 SFTP 设置中自定义） |
+| `~/.oxtermis/oxtermis.db` | SQLite 数据库：保存 SSH 主机基础配置、连接历史、主机系统属性缓存与全局系统日志 |
+| `~/.oxtermis/settings.json` | 全局应用设置（外观主题、终端字体、SFTP 配置、MCP 配置、主机扩展属性 `host_extras`、自定义本地终端配置 `custom_local_profiles` 等） |
+| `~/.oxtermis/sftp_bookmarks.json` | SFTP 本地与远程收藏书签 |
+| `~/.oxtermis/workspaces.json` | 已保存的多会话工作区预设 |
+| `~/.oxtermis/plugins/` | 用户安装的外置 `.hsplugin` 插件目录 |
+| `~/.oxtermis/backups/` | SFTP「删除前备份」默认本地备份目录（可在 SFTP 设置中自定义） |
 
 ## 常用设置项说明
 

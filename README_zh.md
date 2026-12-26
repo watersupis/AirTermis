@@ -2,7 +2,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/logo.svg">
     <source media="(prefers-color-scheme: light)" srcset="assets/logo-light.svg">
-    <img alt="HyperShell" src="assets/logo.svg" width="420">
+    <img alt="OxTermis" src="assets/logo.svg" width="420">
   </picture>
 </p>
 
@@ -12,8 +12,8 @@
 
 <p align="center">
   <a href="README.md">English</a> ·
-  <a href="https://watersupis.github.io/HyperShell/">中文 Wiki</a> ·
-  <a href="https://github.com/watersupis/HyperShell/releases">下载</a>
+  <a href="https://watersupis.github.io/OxTermis/">中文 Wiki</a> ·
+  <a href="https://github.com/watersupis/OxTermis/releases">下载</a>
 </p>
 
 <p align="center">
@@ -24,7 +24,7 @@
   <img alt="MIT License" src="https://img.shields.io/badge/License-MIT-green">
 </p>
 
-HyperShell 将 SSH 主机、本地终端（PowerShell / CMD / WSL）、双栏 SFTP 文件管理、原生 MCP 服务与运维工具整合在一个轻量、GPU 加速的原生桌面工作台中，基于 **Rust**、**GPUI**、**russh** 与 **alacritty_terminal** 构建。
+OxTermis 将 SSH 主机、本地终端（PowerShell / CMD / WSL）、双栏 SFTP 文件管理、原生 MCP 服务与运维工具整合在一个轻量、GPU 加速的原生桌面工作台中，基于 **Rust**、**GPUI**、**russh** 与 **alacritty_terminal** 构建。
 
 > **说明**：旧版 Electron / TypeScript 实现（v0.3.3）已归档至 `legacy/electron` 分支与 `v0.3.3-electron-archive` 标签。
 
@@ -39,7 +39,7 @@ HyperShell 将 SSH 主机、本地终端（PowerShell / CMD / WSL）、双栏 SF
 ## 仓库结构
 
 ```text
-apps/hypershell   # 桌面可执行程序入口
+apps/oxtermis   # 桌面可执行程序入口
 crates/core            # 配置、主题与多语言
 crates/storage         # SQLite 持久化（主机、日志、属性缓存）
 crates/terminal        # PTY 与 alacritty_terminal 终端引擎
@@ -80,4 +80,4 @@ cargo build --workspace
 
 ## 许可证
 
-HyperShell 使用 [MIT 许可证](LICENSE)发布。
+OxTermis 使用 [MIT 许可证](LICENSE)发布。

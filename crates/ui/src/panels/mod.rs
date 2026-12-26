@@ -15,7 +15,7 @@ use crate::icons::{
 };
 use crate::scrollbar::{render_loading_overlay, render_v_scrollbar, wrap_v_scroll};
 use crate::workspace::{
-    HyperShellWorkspace, LogFilter, MonitorSample, MonitorTimeRange, OpsSubTab, PortSortField,
+    OxTermisWorkspace, LogFilter, MonitorSample, MonitorTimeRange, OpsSubTab, PortSortField,
     ProcSortField,
 };
 use gpui::{
@@ -23,8 +23,8 @@ use gpui::{
     ParentElement, PathBuilder, Pixels, StatefulInteractiveElement, Styled, canvas, div, fill,
     point, px, relative, rgb, size,
 };
-use hypershell_core::{AppTheme, Locale, ThemeVariant, t};
-use hypershell_plugins::{
+use oxtermis_core::{AppTheme, Locale, ThemeVariant, t};
+use oxtermis_plugins::{
     PluginSlot, docker_manager::ContainerRuntime, external_plugins_dir,
 };
 

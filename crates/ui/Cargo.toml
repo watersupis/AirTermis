@@ -1,11 +1,11 @@
 [package]
-name = "hypershell-ui"
+name = "oxtermis-ui"
 version.workspace = true
 edition.workspace = true
 
 [features]
 default = ["full"]
-full = ["dep:hypershell-plugins", "dep:hypershell-terminal", "dep:portable-pty"]
+full = ["dep:oxtermis-plugins", "dep:oxtermis-terminal", "dep:portable-pty"]
 
 [dependencies]
 anyhow.workspace = true
@@ -14,12 +14,12 @@ chrono.workspace = true
 dirs.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
-hypershell-core = { path = "../core" }
-hypershell-plugins = { path = "../plugins", optional = true }
-hypershell-ssh = { path = "../ssh" }
-hypershell-storage = { path = "../storage" }
-hypershell-terminal = { path = "../terminal", optional = true }
-hypershell-ui-kit = { path = "../ui-kit" }
+oxtermis-core = { path = "../core" }
+oxtermis-plugins = { path = "../plugins", optional = true }
+oxtermis-ssh = { path = "../ssh" }
+oxtermis-storage = { path = "../storage" }
+oxtermis-terminal = { path = "../terminal", optional = true }
+oxtermis-ui-kit = { path = "../ui-kit" }
 portable-pty = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true

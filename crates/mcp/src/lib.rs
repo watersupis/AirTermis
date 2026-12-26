@@ -7,16 +7,16 @@ use axum::{
     http::{HeaderMap, StatusCode},
     routing::{get, post},
 };
-use hypershell_core::{McpSettings, SshHostEntry};
-use hypershell_ssh::{
+use oxtermis_core::{McpSettings, SshHostEntry};
+use oxtermis_ssh::{
     exec_ssh_command_async,
     sftp::{
         sftp_download_file_async, sftp_list_dir_async, sftp_read_file_async,
         sftp_upload_file_async, sftp_write_file_async,
     },
 };
-use hypershell_storage::Storage;
-use hypershell_terminal::detect_local_shells;
+use oxtermis_storage::Storage;
+use oxtermis_terminal::detect_local_shells;
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::Arc;
@@ -63,7 +63,7 @@ pub fn spawn_mcp_server_background(storage: Storage, settings: McpSettings) -> M
     let addr_for_task = bind_addr.clone();
     let (stop_tx, stop_rx) = oneshot::channel::<()>();
 
-    hypershell_ssh::runtime().spawn(async move {
+    oxtermis_ssh::runtime().spawn(async move {
         let _ = storage.append_log(
             "INFO",
             "mcp",
@@ -81,7 +81,7 @@ pub fn spawn_mcp_server_background(storage: Storage, settings: McpSettings) -> M
     }
 }
 
-/// 以阻塞方式运行无界面 MCP HTTP/JSON-RPC 服务（供 `--mcp-only` 与 `hypershell-mcp` 使用）。
+/// 以阻塞方式运行无界面 MCP HTTP/JSON-RPC 服务（供 `--mcp-only` 与 `oxtermis-mcp` 使用）。
 ///
 /// # 参数
 /// - `storage` (`Storage`)
@@ -121,7 +121,7 @@ async fn run_mcp_server_with_shutdown(
 }
 
 async fn health_handler() -> Json<Value> {
-    Json(json!({ "status": "ok", "server": "hypershell-mcp" }))
+    Json(json!({ "status": "ok", "server": "oxtermis-mcp" }))
 }
 
 fn check_auth(headers: &HeaderMap, expected_token: &str) -> bool {
@@ -191,7 +191,7 @@ async fn mcp_handler(
                 "protocolVersion": "2024-11-05",
                 "capabilities": { "tools": {} },
                 "serverInfo": {
-                    "name": "hypershell-mcp",
+                    "name": "oxtermis-mcp",
                     "version": env!("CARGO_PKG_VERSION")
                 }
             }))
@@ -236,7 +236,7 @@ fn tool_definitions() -> Value {
     json!([
         {
             "name": "list_hosts",
-            "description": "List saved SSH host aliases in HyperShell (id, name, and group only; never exposes IPs, ports, usernames, passwords, or private keys).",
+            "description": "List saved SSH host aliases in OxTermis (id, name, and group only; never exposes IPs, ports, usernames, passwords, or private keys).",
             "inputSchema": { "type": "object", "properties": {} }
         },
         {

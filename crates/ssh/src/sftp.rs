@@ -2,7 +2,7 @@
 
 use crate::{SshClientHandler, connect_and_auth, exec_ssh_command_async, runtime};
 use anyhow::{Context, Result};
-use hypershell_core::SshHostEntry;
+use oxtermis_core::SshHostEntry;
 use russh_sftp::client::SftpSession;
 use russh_sftp::protocol::OpenFlags;
 use serde::{Deserialize, Serialize};

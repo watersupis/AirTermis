@@ -1,6 +1,6 @@
 # First Connection and File Transfer
 
-This guide assumes HyperShell is installed and you have authorized access to the SSH host.
+This guide assumes OxTermis is installed and you have authorized access to the SSH host.
 
 ## Add and connect to a host
 

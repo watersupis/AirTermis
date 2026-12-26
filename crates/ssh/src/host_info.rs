@@ -2,7 +2,7 @@
 
 use crate::expand_tilde;
 use anyhow::{Context, Result};
-use hypershell_core::SshHostEntry;
+use oxtermis_core::SshHostEntry;
 use russh::ChannelMsg;
 use russh::client;
 use russh::keys::{PrivateKeyWithHashAlg, PublicKeyOrCertificate, load_secret_key};

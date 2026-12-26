@@ -1,6 +1,6 @@
 # MCP 接口与 CLI 参数参考
 
-自 v0.4.0 全面迁移至原生 Rust + GPUI 后，HyperShell 已移除旧版 Electron 多进程 IPC 通道；应用内部通过 GPUI Entity 与 Tokio 异步任务通信，对外通过**原生 HTTP MCP 协议**与**命令行参数**提供自动化与集成能力。
+自 v0.4.0 全面迁移至原生 Rust + GPUI 后，OxTermis 已移除旧版 Electron 多进程 IPC 通道；应用内部通过 GPUI Entity 与 Tokio 异步任务通信，对外通过**原生 HTTP MCP 协议**与**命令行参数**提供自动化与集成能力。
 
 ## 1. 原生 HTTP MCP 服务（`crates/mcp/src/lib.rs`）
 
@@ -15,12 +15,12 @@
   - `write_remote_file` / `upload_file`：远程 SFTP 写入与上传（需 `allow_file_write`）。
 - **审计明细**：每次 MCP 调用均将时间戳、客户端来源、工具名、参数上下文与返回结果写入 SQLite `system_logs`。
 
-## 2. 桌面与插件 CLI 参数（`apps/hypershell/src/main.rs`）
+## 2. 桌面与插件 CLI 参数（`apps/oxtermis/src/main.rs`）
 
 | 参数 | 说明 |
 | --- | --- |
 | `--sftp-only [--host <名称或ID>]` | 以独立 SFTP 模式启动（仅显示左侧主机列表与 SFTP 页签） |
 | `--mcp-only [--mcp-host <IP>] [--mcp-port <端口>]` | 无头启动原生 HTTP MCP 服务 |
 | `--pack-plugin <目录> [--out <路径>]` | 将包含 `plugin.json` 的目录打包为 `.hsplugin` |
-| `--install-plugin <包路径>` | 安装或更新 `.hsplugin` 外置插件至 `~/.hypershell/plugins/` |
+| `--install-plugin <包路径>` | 安装或更新 `.hsplugin` 外置插件至 `~/.oxtermis/plugins/` |
 | `--uninstall-plugin <插件ID>` | 卸载指定外置插件 |

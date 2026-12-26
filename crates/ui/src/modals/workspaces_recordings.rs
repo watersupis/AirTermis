@@ -8,7 +8,7 @@ use crate::workspace::TabBody;
 use gpui::Entity;
 use std::fs;
 
-impl HyperShellWorkspace {
+impl OxTermisWorkspace {
     pub(crate) fn render_workspaces_modal(
         &self,
         name_input: &Entity<TextInput>,

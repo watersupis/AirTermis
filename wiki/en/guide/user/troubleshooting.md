@@ -2,7 +2,7 @@
 
 ## A Feature Button or Panel Is Missing
 
-Open **Plugins** from the left activity bar and verify that the plugin providing that capability is enabled. After enabling, disabling, installing, updating, or uninstalling any plugin, **restart HyperShell** so all permissions and UI slots take full effect.
+Open **Plugins** from the left activity bar and verify that the plugin providing that capability is enabled. After enabling, disabling, installing, updating, or uninstalling any plugin, **restart OxTermis** so all permissions and UI slots take full effect.
 
 ## Quick Commands Shows a Frosted-Glass Overlay
 
@@ -18,7 +18,7 @@ Quick Commands and Command Broadcast enforce a **Host Terminal Focus Guard**:
 
 ## SFTP Remote Delete Fails or Directory Loads Slowly
 
-- HyperShell uses a persistent `russh-sftp` connection pool and isolates protocol errors (`Permission denied`, `No such file`) from transport drops so healthy connections are never evicted. Non-empty remote directory deletion safely falls back to recursive cleanup while blocking root `/` deletion.
+- OxTermis uses a persistent `russh-sftp` connection pool and isolates protocol errors (`Permission denied`, `No such file`) from transport drops so healthy connections are never evicted. Non-empty remote directory deletion safely falls back to recursive cleanup while blocking root `/` deletion.
 - High-latency hosts display a centered loading spinner while remote directory listings load.
 
 ## Inline Rename or CJK IME Input
@@ -26,7 +26,7 @@ Quick Commands and Command Broadcast enforce a **Host Terminal Focus Guard**:
 - Single-click a selected filename in SFTP to enter inline rename; press `Enter`, click any blank area (including the blank space on the same row), or click Refresh to auto-save and close (`Esc` cancels).
 - Both the terminal and all inputs implement GPUI's native `EntityInputHandler` for CJK IME composition and `CapsLock` + `Shift` uppercase handling.
 
-## MCP Clients Cannot Reach HyperShell
+## MCP Clients Cannot Reach OxTermis
 
 1. Ensure the built-in `mcp` plugin is enabled and **Settings → MCP** has the server turned on.
 2. For WSL2 or LAN clients connecting to a Windows host, enable **Allow WSL / LAN (`0.0.0.0`)** and pass `Authorization: Bearer <token>`.

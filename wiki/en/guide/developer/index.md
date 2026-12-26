@@ -1,13 +1,13 @@
 # Developer Guide
 
-This guide is for HyperShell contributors and plugin authors. The Cargo workspace source, `plugin.json` manifests, and automated checks are the source of truth for current behavior.
+This guide is for OxTermis contributors and plugin authors. The Cargo workspace source, `plugin.json` manifests, and automated checks are the source of truth for current behavior.
 
 ## Developer Paths
 
 - [Getting Started](./getting-started): Install the Rust toolchain and launch the desktop app, `--sftp-only`, or `--mcp-only`.
 - [Architecture & Code Map](./architecture): Cargo workspace crates, GPUI 0.3 rendering, and zero-coupling plugin slots.
 - [MCP & CLI Reference](./ipc-reference) and [Data Model & Storage](./data-model): Native HTTP MCP API, CLI flags, and SQLite schema.
-- [Configuration & Data Directory](./configuration): `~/.hypershell/` layout and `AppSettings` conventions.
+- [Configuration & Data Directory](./configuration): `~/.oxtermis/` layout and `AppSettings` conventions.
 - [External Plugin Development](./plugins/): In-app scaffolding, `PluginSlot` declarations, `.hsplugin` packaging, and batch install/update.
 - [Plugin API & Extension Slots](./plugin-api): `crates/plugin-api` permission model, slots, and security boundaries.
 - [Build, Test & Release](./build-test): `cargo check`, `cargo test`, and release packaging.

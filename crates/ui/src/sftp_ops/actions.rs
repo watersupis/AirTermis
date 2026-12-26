@@ -6,14 +6,14 @@ use crate::text_input::TextInput;
 use crate::toast::ToastLevel;
 use crate::workspace::*;
 use gpui::{AppContext, Context};
-use hypershell_core::t;
-use hypershell_ssh::sftp_write_file;
+use oxtermis_core::t;
+use oxtermis_ssh::sftp_write_file;
 use std::collections::HashSet;
 use std::fs;
 use std::path::PathBuf;
 
 
-impl HyperShellWorkspace {
+impl OxTermisWorkspace {
     pub(crate) fn open_sftp_tab(&mut self, host_id: Option<String>, cx: &mut Context<Self>) {
         self.open_sftp_tab_at(host_id, None, cx);
     }

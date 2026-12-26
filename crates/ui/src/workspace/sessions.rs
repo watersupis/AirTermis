@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl HyperShellWorkspace {
+impl OxTermisWorkspace {
     pub(crate) fn snapshot_open_sessions(&mut self) {
         let mut saved = Vec::new();
         for tab in &self.tabs {
@@ -83,7 +83,7 @@ impl HyperShellWorkspace {
         cx.notify();
     }
 
-    pub(crate) fn active_terminal_palette(&self) -> hypershell_core::theme::TerminalPalette {
+    pub(crate) fn active_terminal_palette(&self) -> oxtermis_core::theme::TerminalPalette {
         resolve_terminal_palette(
             &self.settings.terminal_theme,
             &self.settings.custom_terminal_themes,
@@ -882,7 +882,7 @@ impl HyperShellWorkspace {
                 term.set_transcript_file(None);
                 self.status_message = "已停止文本记录".into();
             } else {
-                let dir = hypershell_data_dir().join("transcripts");
+                let dir = oxtermis_data_dir().join("transcripts");
                 let _ = fs::create_dir_all(&dir);
                 let safe_title: String = tab
                     .title
@@ -916,7 +916,7 @@ impl HyperShellWorkspace {
                 term.set_recording_file(None);
                 self.status_message = "已停止会话录制，可在右上角「浏览录制」中查看".into();
             } else {
-                let dir = hypershell_data_dir().join("recordings");
+                let dir = oxtermis_data_dir().join("recordings");
                 let _ = fs::create_dir_all(&dir);
                 let safe_title: String = tab
                     .title

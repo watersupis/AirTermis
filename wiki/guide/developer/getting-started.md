@@ -1,6 +1,6 @@
 # 环境搭建与启动
 
-HyperShell v0.4.0 为纯 **Rust + GPUI 0.3** 原生项目，无需 Node.js、Electron 或 `pnpm` 即可构建与运行桌面端（仅本地预览 VitePress 文档站时需要 Node.js）。
+OxTermis v0.4.0 为纯 **Rust + GPUI 0.3** 原生项目，无需 Node.js、Electron 或 `pnpm` 即可构建与运行桌面端（仅本地预览 VitePress 文档站时需要 Node.js）。
 
 ## 1. 前置环境
 
@@ -11,8 +11,8 @@ HyperShell v0.4.0 为纯 **Rust + GPUI 0.3** 原生项目，无需 Node.js、Ele
 ## 2. 克隆与验证编译
 
 ```powershell
-git clone https://github.com/watersupis/HyperShell.git
-cd HyperShell
+git clone https://github.com/watersupis/OxTermis.git
+cd OxTermis
 
 # 全工作区类型与编译检查
 cargo check --workspace

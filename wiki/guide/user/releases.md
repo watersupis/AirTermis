@@ -2,7 +2,7 @@
 
 ## v0.4.0 — 原生 Rust + GPUI 0.3 架构重构与零耦合插件体系
 
-HyperShell v0.4.0 将桌面端全面重构为 **Rust + GPUI 0.3** 原生工作台，彻底移除 Electron / Chromium 运行时，并将 Rust Workspace 正式提升为仓库主线：
+OxTermis v0.4.0 将桌面端全面重构为 **Rust + GPUI 0.3** 原生工作台，彻底移除 Electron / Chromium 运行时，并将 Rust Workspace 正式提升为仓库主线：
 
 - **全量核心依赖升级**：升级至 `gpui 0.3.0`、`gpui_platform 0.3`、`russh 0.66`、`russh-sftp 4.0`、`alacritty_terminal 0.26`、`rusqlite 0.44`、`zip 9.10`、`tokio 1.55`。
 - **零耦合插件架构与独立版本**：
@@ -19,4 +19,4 @@ HyperShell v0.4.0 将桌面端全面重构为 **Rust + GPUI 0.3** 原生工作�
 
 ## v0.3.x 及更早版本
 
-完整的历史变更记录请参阅仓库根目录的 `CHANGELOG.md` 或查看 [GitHub Releases](https://github.com/watersupis/HyperShell/releases)。
+完整的历史变更记录请参阅仓库根目录的 `CHANGELOG.md` 或查看 [GitHub Releases](https://github.com/watersupis/OxTermis/releases)。

@@ -1,14 +1,14 @@
 ---
 layout: home
-title: HyperShell Wiki
+title: OxTermis Wiki
 titleTemplate: SSH 运维工作台指南
 hero:
-  name: HyperShell Wiki
+  name: OxTermis Wiki
   text: 用户指南与开发者指南
   tagline: 从 SSH 会话操作到插件开发、构建和发布，一处查找。
   image:
     src: /logo.svg
-    alt: HyperShell
+    alt: OxTermis
   actions:
     - theme: brand
       text: 开始使用

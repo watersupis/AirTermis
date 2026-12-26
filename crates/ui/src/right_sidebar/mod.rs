@@ -12,13 +12,13 @@ use crate::scrollbar::{render_v_scrollbar, wrap_v_scroll};
 use crate::text_input::TextInput;
 use crate::toast::ToastLevel;
 use crate::tooltip::text_tooltip;
-use crate::workspace::{HyperShellWorkspace, TabBody};
+use crate::workspace::{OxTermisWorkspace, TabBody};
 use gpui::{
     AppContext, Context, Div, FontWeight, InteractiveElement, KeyDownEvent, MouseButton,
     ParentElement, StatefulInteractiveElement, Styled, div, px, rgb, rgba,
 };
-use hypershell_core::{AppTheme, Locale, QuickCommandSnippet, ThemeVariant};
-use hypershell_plugins::PluginCapability;
+use oxtermis_core::{AppTheme, Locale, QuickCommandSnippet, ThemeVariant};
+use oxtermis_plugins::PluginCapability;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
@@ -302,12 +302,12 @@ pub(crate) const BUILTIN_QUICK_SNIPPETS: &[(&str, &str)] = &[
     ("Nginx 测试并重载", "nginx -t && systemctl reload nginx"),
 ];
 
-pub(crate) fn hypershell_data_dir() -> PathBuf {
-    hypershell_core::config_dir()
+pub(crate) fn oxtermis_data_dir() -> PathBuf {
+    oxtermis_core::config_dir()
 }
 
 pub(crate) fn load_workspace_presets() -> Vec<SavedWorkspacePreset> {
-    let path = hypershell_data_dir().join("workspaces.json");
+    let path = oxtermis_data_dir().join("workspaces.json");
     fs::read_to_string(path)
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
@@ -315,7 +315,7 @@ pub(crate) fn load_workspace_presets() -> Vec<SavedWorkspacePreset> {
 }
 
 pub(crate) fn save_workspace_presets(presets: &[SavedWorkspacePreset]) {
-    let dir = hypershell_data_dir();
+    let dir = oxtermis_data_dir();
     let _ = fs::create_dir_all(&dir);
     if let Ok(json) = serde_json::to_string_pretty(presets) {
         let _ = fs::write(dir.join("workspaces.json"), json);
@@ -323,7 +323,7 @@ pub(crate) fn save_workspace_presets(presets: &[SavedWorkspacePreset]) {
 }
 
 pub(crate) fn list_saved_recordings() -> Vec<RecordingItem> {
-    let base = hypershell_data_dir();
+    let base = oxtermis_data_dir();
     let mut out = Vec::new();
     for (sub, kind) in [("transcripts", "文本记录"), ("recordings", "会话录制")] {
         let dir = base.join(sub);

@@ -5,7 +5,7 @@ use crate::icons::{
     ICON_EDIT, ICON_FOLDER, ICON_HISTORY, ICON_LINK, ICON_NETWORK, ICON_PLAY, ICON_SCISSORS,
     ICON_SETTINGS, ICON_SYNC, ICON_TERMINAL, ICON_TRASH, icon,
 };
-use crate::workspace::{HyperShellWorkspace, parse_hex_color};
+use crate::workspace::{OxTermisWorkspace, parse_hex_color};
 
 fn menu_icon_for(label: &str) -> Option<&'static str> {
     let l = label.trim();
@@ -37,7 +37,7 @@ use gpui::{
     Context, Div, InteractiveElement, MouseButton, ParentElement, Pixels, Point,
     StatefulInteractiveElement, Styled, Window, div, px, rgb,
 };
-use hypershell_core::AppTheme;
+use oxtermis_core::AppTheme;
 use uuid::Uuid;
 
 const MENU_COLORS: &[&str] = &[
@@ -91,7 +91,7 @@ pub(crate) enum ContextAction {
         old_path: String,
         current_name: String,
     },
-    SftpRemotePropsPrompt(usize, hypershell_ssh::RemoteFileEntry),
+    SftpRemotePropsPrompt(usize, oxtermis_ssh::RemoteFileEntry),
     SftpRevealLocal(std::path::PathBuf),
     #[allow(dead_code)]
     SftpLocalMkdirOpen(usize),
@@ -145,7 +145,7 @@ pub(crate) struct ContextMenuState {
     pub color_picker_tab_id: Option<usize>,
 }
 
-impl HyperShellWorkspace {
+impl OxTermisWorkspace {
     pub(crate) fn show_context_menu(
         &mut self,
         position: Point<Pixels>,

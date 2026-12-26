@@ -57,9 +57,9 @@ CRATE_GROUPS = [
         "可执行程序入口",
         "Executable Binaries",
         [
-            "apps/hypershell",
-            "apps/hypershell-sftp",
-            "apps/hypershell-mcp",
+            "apps/oxtermis",
+            "apps/oxtermis-sftp",
+            "apps/oxtermis-mcp",
         ],
     ),
 ]
@@ -412,9 +412,9 @@ def render_overview(crates: list[CrateInfo], lang: str) -> str:
     out.append("")
     out.append("```mermaid")
     out.append("flowchart LR")
-    out.append('  app_main["apps/hypershell (Full GUI)"] --> ui_full["crates/ui (feature=full)"]')
-    out.append('  app_sftp["apps/hypershell-sftp (Standalone SFTP)"] --> ui_sftp["crates/ui (default-features=false)"]')
-    out.append('  app_mcp["apps/hypershell-mcp (Headless MCP)"] --> mcp["crates/mcp"]')
+    out.append('  app_main["apps/oxtermis (Full GUI)"] --> ui_full["crates/ui (feature=full)"]')
+    out.append('  app_sftp["apps/oxtermis-sftp (Standalone SFTP)"] --> ui_sftp["crates/ui (default-features=false)"]')
+    out.append('  app_mcp["apps/oxtermis-mcp (Headless MCP)"] --> mcp["crates/mcp"]')
     out.append('  ui_full --> ui_kit["crates/ui-kit"]')
     out.append('  ui_full --> terminal["crates/terminal"]')
     out.append('  ui_full --> plugins["crates/plugins"]')

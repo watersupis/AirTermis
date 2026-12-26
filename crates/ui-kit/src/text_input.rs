@@ -7,7 +7,7 @@ use gpui::{
     Render, ShapedLine, SharedString, Styled, TextRun, UTF16Selection, Window, canvas, div, fill,
     point, px, rgb, rgba, size,
 };
-use hypershell_core::{AppTheme, ThemeVariant};
+use oxtermis_core::{AppTheme, ThemeVariant};
 use std::cell::RefCell;
 use std::ops::Range;
 use std::rc::Rc;

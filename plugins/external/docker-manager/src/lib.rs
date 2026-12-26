@@ -1,9 +1,9 @@
 //! 外置容器管理插件：支持 Docker 与 Podman 容器列表、启停重启与日志拉取。
 
 use anyhow::Result;
-use hypershell_core::SshHostEntry;
-use hypershell_plugin_api::{HyperShellPlugin, PluginDescriptor};
-use hypershell_ssh::exec_ssh_command;
+use oxtermis_core::SshHostEntry;
+use oxtermis_plugin_api::{OxTermisPlugin, PluginDescriptor};
+use oxtermis_ssh::exec_ssh_command;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -119,7 +119,7 @@ pub fn docker_action(host: &SshHostEntry, container_id: &str, action: &str) -> R
 
 pub struct DockerManagerPlugin;
 
-impl HyperShellPlugin for DockerManagerPlugin {
+impl OxTermisPlugin for DockerManagerPlugin {
     fn descriptor(&self) -> PluginDescriptor {
         let mut desc: PluginDescriptor = serde_json::from_str(include_str!("../plugin.json"))
             .expect("valid docker-manager plugin.json");

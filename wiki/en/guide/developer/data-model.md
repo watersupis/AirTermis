@@ -1,6 +1,6 @@
 # Data Model & SQLite Storage
 
-HyperShell v0.4.0 uses `rusqlite 0.44` (bundled SQLite) to persist state in `~/.hypershell/hypershell.db`, managed by `crates/storage/src/lib.rs`.
+OxTermis v0.4.0 uses `rusqlite 0.44` (bundled SQLite) to persist state in `~/.oxtermis/oxtermis.db`, managed by `crates/storage/src/lib.rs`.
 
 ## Core Tables
 
@@ -20,5 +20,5 @@ HyperShell v0.4.0 uses `rusqlite 0.44` (bundled SQLite) to persist state in `~/.
 
 ## Backup & Recovery
 
-- Create and restore SQLite backups under `~/.hypershell/backups/` from **Settings → Backup**.
+- Create and restore SQLite backups under `~/.oxtermis/backups/` from **Settings → Backup**.
 - SFTP delete confirmation includes a **Backup to local archive before deleting** option and logs full deleted item details to `system_logs`.
