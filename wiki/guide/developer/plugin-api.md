@@ -1,51 +1,63 @@
-# 插件 API 与插槽参考
+# 插件 API 与扩展槽位参考
 
-外置插件的契约当前由 `packages/plugin-api/` 定义。页面概览帮助理解边界；schema 和 runtime 源码才是最终准据。
+HyperShell 的插件契约由 [`crates/plugin-api/src/lib.rs`](https://github.com/watersupis/HyperShell/blob/main/crates/plugin-api/src/lib.rs) 定义，内置与外置插件共用统一的描述清单（`PluginDescriptor` / `plugin.json`）、权限模型（`PluginPermission`）、能力声明（`PluginCapability`）和通用 UI 扩展槽位（`PluginSlot` / `PluginContribution`）。
 
-## Manifest 核心字段
+## 1. `plugin.json` 清单字段
 
-| 字段 | 约定 |
-| --- | --- |
-| `formatVersion` | 当前为 `1` |
-| `id` | 稳定、全局唯一的反向域名风格标识 |
-| `version` | `major.minor.patch`；每次可安装更新递增 |
-| `apiVersion` | 插件依赖的宿主 API 契约版本，不随插件小版本更新 |
-| `entrypoint` | 插件包内的相对路径，通常为 `dist/index.js` |
-| `permissions` | 仅列出业务需要且 API 已支持的最小权限 |
-| `contributions` | `commands`、`views`、`settings` 等注册贡献类型 |
-| `ui.slots` | 实际使用的宿主入口和视图槽位，需与运行时注册一致 |
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `id` | `string` | 唯一插件标识；外置插件须使用 `org.<vendor>.<name>` 反向域名格式，仅允许字母、数字、`.`、`-`、`_` |
+| `name` | `string` | 插件展示名称 |
+| `version` | `string` | 独立语义化版本号，统一从 `0.1.0` 起步，每更新一次该插件功能自动递增（如 `0.1.1`） |
+| `description` | `string` | 简短功能描述 |
+| `builtin` | `bool` | 是否内置插件（外置安装时宿主会强制覆写为 `false`） |
+| `permissions` | `PluginPermission[]` | 插件声明的最小权限集合；展示在插件卡片上，运行前由宿主强校验 |
+| `capabilities` | `PluginCapability[]` | 插件提供的核心能力标识 |
+| `contributions` | `PluginContribution[]` | 插件向宿主通用 UI 槽位动态注册的按钮、页签或菜单项 |
+| `command` | `string?` | 外置插件默认可执行命令（可选） |
+| `args` | `string[]` | 默认命令参数（可选） |
 
-未知字段、重复权限和不安全入口路径会被 schema 拒绝。声明权限并不代表已获授权；调用时仍由宿主校验。
+## 2. 权限模型（`PluginPermission`）
 
-## 当前权限标识
+| 权限值（JSON） | 中文标签 | 说明 |
+| --- | --- | --- |
+| `ssh_exec` | SSH命令 | 允许在远程 SSH 主机执行命令 |
+| `sftp_access` | SFTP文件 | 允许读写远程 SFTP 文件系统 |
+| `terminal_write` | 终端写入 | 允许向已聚焦或广播目标终端发送命令输入 |
+| `local_exec` | 本地终端 | 允许通过宿主网关执行本地命令 / 外置插件进程 |
+| `network_listen` | 网络监听 | 允许监听本地或局域网端口（如 MCP 服务、隧道转发） |
+| `system_logs` | 系统日志 | 允许读取或展示全局 SQLite 系统审计日志 |
+| `ui_panel` | 界面扩展 | 允许通过 `contributions` 向宿主 UI 槽位注册界面控件 |
 
-权限枚举定义于 `packages/plugin-api/src/manifest.ts`。当前 schema 包含：
+> **最小权限与零信任原则**：未声明 `ui_panel` 的插件不会挂载任何 UI 槽位；未声明 `local_exec` 或缺少某扩展项 `required_permissions` 的调用会被执行网关直接拒绝并记录审计日志。
 
-- 命令片段：`snippets.read`、`snippets.write`、`snippets.execute`
-- 命令历史：`command-history.read`、`command-history.clear`
-- 会话：`sessions.read`、`sessions.broadcast`
-- 主机与监控：`hosts.read`、`monitoring.read`、`monitoring.history.delete`
-- 诊断、进程和 Docker：`diagnostics.local`、`processes.read`、`processes.terminate`、`docker.manage`
-- 插件存储：`storage.read`、`storage.write`
+## 3. 通用 UI 扩展槽位（`PluginSlot`）
 
-权限名在 schema 存在不等于对应 RPC 已完整实现或某插件可用；对照宿主授权实现、插件 manifest 和功能目录核验。
+主框架与任意插件均不得为特定插件 ID 编写条件分支；所有界面入口统一由插件在 `contributions` 中声明，宿主遍历 `slot_contributions(slot)` 动态渲染：
 
-## UI 入口与视图
+| 槽位值（JSON） | 宿主挂载位置 | 透传上下文 |
+| --- | --- | --- |
+| `activity_bar` | 左侧活动栏图标按钮 | 当前选中的 `host_id` / `host_name` |
+| `terminal_toolbar` | SSH 终端右上角浮动工具栏 | 当前终端对应的 `host_id` / `host_name` / `active_tab_title` |
+| `host_context_menu` | 左侧主机列表右键菜单 | 右键目标主机的 `host_id` / `host_name` |
+| `host_properties_action` | 主机属性弹窗底部操作栏 | 当前查看主机的 `host_id` / `host_name` |
+| `settings_tab` | 设置弹窗左侧导航页签 | 全局设置上下文 |
+| `ops_tab` | 运维管理面板顶部子页签 | 运维面板当前选中的 `host_id` |
+| `plugin_action` | 插件管理卡片操作区 | 全局上下文 |
 
-| 标识 | 语义 |
-| --- | --- |
-| `sidebar.navigation` | manifest 触发宿主生成的侧栏/活动栏启动入口，不是可注册视图 |
-| `terminal.toolbar` | manifest 触发的终端工具栏启动入口，通常传递当前 host 上下文；不是权限 |
-| `workspace.tab` | 中央工作区标签视图 |
-| `workspace.secondarySidebar` | 右侧辅助区域视图 |
-| `workspace.panel` | 底部面板视图 |
-| `workspace.header` | 在符合宿主条件时挂载的头部附属视图 |
-| `workspace.toolbar` | 插件命令工具栏贡献；不是 `registerView()` 的 view slot |
+`PluginContribution` 支持字段：`id`、`slot`、`label`、`icon`（可选：`folder` / `server` / `docker` / `network` / `activity` / `logs` / `terminal` / `puzzle`）、`tooltip`、`required_permissions`、`command`、`args`。
 
-`registerView()` 接受宿主支持的视图槽位；命令通过 `registerCommand()` 注册。`ui.hostContextMenu` 也是宿主启动集成点，不是 DOM 插槽。manifest 入口、实际注册和视图槽位需一致。
+## 4. 宿主权限网关与安全上下文（`HostContext`）
 
-## 生命周期与验收
+- 宿主通过 `run_plugin_contribution` 网关执行外置插件扩展项，仅注入**非敏感环境变量**：
+  - `HYPERSHELL_PLUGIN_ID`
+  - `HYPERSHELL_PLUGIN_VERSION`
+  - `HYPERSHELL_HOST_ID`（如有）
+  - `HYPERSHELL_HOST_NAME`（如有）
+  - `HYPERSHELL_ACTIVE_TAB`（如有）
+- 宿主**绝不**向插件进程透传密码、私钥内容或明文凭据；执行输出与错误自动写入 SQLite `system_logs` 并弹出 Toast。
 
-`activate(context)` 注册的视图/命令及其监听器、定时器、未完成任务都应可清理。视图关闭、停用、卸载和权限撤销都要验证资源释放。宿主提供的 `context.host` API 应返回可预期错误；拒绝权限不得自动回退到直接 IPC、文件系统或命令执行。
+## 5. 生命周期与重启语义
 
-参考：`packages/plugin-api/src/manifest.ts`、`runtime.ts`，以及插件开发指南中的快速开始。
+- 所有插件均可在「插件管理」中独立启用/禁用；所有外置插件支持卸载及多选 `.hsplugin` 批量安装/更新（同 ID 覆盖更新，新 ID 新增安装）。
+- 任一装卸/启停操作会立即刷新可见槽位并弹出**可关闭**重启提示框（方便连续操作多个插件）；当关闭「插件管理」页签时若存在未生效变更，将弹出**不可关闭**的强制重启弹窗以确保所有插件状态与后台服务完全同步。

@@ -23,10 +23,7 @@ fn activate_existing_instance() -> Option<InstanceGuard> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Foundation::{GetLastError, HWND, LPARAM, TRUE};
     use windows_sys::Win32::System::Threading::CreateMutexW;
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, GetWindowTextLengthW, GetWindowTextW, IsWindowVisible, SW_RESTORE,
-        SetForegroundWindow, ShowWindow,
-    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::EnumWindows;
 
     const ERROR_ALREADY_EXISTS: u32 = 183;
     let name: Vec<u16> = OsStr::new("Local\\HyperShell.SingleInstance")

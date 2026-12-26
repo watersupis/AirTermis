@@ -1,48 +1,73 @@
-# 外置插件开发
+# 外置插件开发与打包指南
 
-HyperShell 外置插件以 `.hspkg` 安装，通过 `@hypershell/plugin-api` 注册视图/命令并请求受控宿主能力。它不是任意 Node.js 插件，也不在独立 OS 进程中运行。
+HyperShell 外置插件以标准 ZIP 归档格式 **`.hsplugin`** 分发，安装在用户目录 `~/.hypershell/plugins/<plugin-id>/`，通过 `plugin.json` 声明权限与 UI 扩展槽位，无需修改主程序代码即可动态接入工作台。
 
-## 快速开始
+## 1. 快速开始（应用内一键生成模板）
 
-1. 复制 `plugins/templates/external-plugin/` 到 `plugins/external/<plugin-folder>/`。
-2. 设置唯一 workspace 包名和稳定反向域名 manifest ID。
-3. 在 `plugin.json` 声明版本、API 版本、入口、最小权限、贡献类型和 UI 槽位。
-4. 在 `src/index.ts` 实现 `plugin.activate(context)`，使用注册 API 和类型化 `context.host`。
-5. 为每个注册项、事件监听、timer 和异步资源提供 deactivation cleanup。
+1. 打开 HyperShell 左侧活动栏的「插件管理」。
+2. 点击顶部「`+ 新建外置插件模板`」，宿主会在 `~/.hypershell/plugins/org.hypershell.custom-plugin-N/` 生成可立即运行的标准模板。
+3. 编辑该目录下的 `plugin.json`，自定义 `name`、`version`、`permissions`、`contributions` 与 `command` / `args`。
+4. 刷新插件列表并重启软件，即可在左侧活动栏、主机右键菜单或 SSH 终端浮动工具栏看到新注册的入口。
 
-```powershell
-pnpm install
-pnpm plugin:pack -- plugins/external/my-tool
-# 或批量重构并打包所有外置插件（按版本号增量跳过未变更插件）
-pnpm plugin:pack:all
-pnpm --filter @hypershell/desktop dev
+## 2. 完整 `plugin.json` 示例
+
+```json
+{
+  "id": "org.example.health-check",
+  "name": "主机巡检助手",
+  "version": "0.1.0",
+  "description": "一键对选中主机执行自定义本地巡检脚本",
+  "builtin": false,
+  "permissions": ["local_exec", "ui_panel"],
+  "capabilities": [],
+  "contributions": [
+    {
+      "id": "health-check.host-menu",
+      "slot": "host_context_menu",
+      "label": "运行巡检脚本",
+      "icon": "activity",
+      "tooltip": "在后台运行巡检脚本并展示结果",
+      "required_permissions": ["local_exec"]
+    },
+    {
+      "id": "health-check.term-btn",
+      "slot": "terminal_toolbar",
+      "label": "主机巡检",
+      "icon": "activity",
+      "required_permissions": ["local_exec"]
+    }
+  ],
+  "command": "pwsh.exe",
+  "args": [
+    "-NoLogo",
+    "-NoProfile",
+    "-Command",
+    "Write-Output \"Checked host: $env:HYPERSHELL_HOST_NAME ($env:HYPERSHELL_HOST_ID)\""
+  ]
+}
 ```
 
-打包产物统一输出到 `plugins/.packages/<id>-<version>.hspkg`。安装生成的 `.hspkg` 后，在“设置 > 插件”审阅权限并验证实际视图。修改源码不会热更新已安装包，需要递增版本号或使用 `--force` 重新构建、打包并安装/更新。
+## 3. 打包、安装与卸载
 
-## 插件实现与验收
+### 方式 A：应用内图形界面
+- **打包**：在「插件管理」中点击目标外置目录插件的「打包」，产物自动输出至 `~/.hypershell/packages/<id>-<version>.hsplugin`。
+- **多选批量安装 / 更新**：点击顶部「安装 / 更新插件（多选）」，可一次选中多个 `.hsplugin` 或 `.zip` 包；系统中已存在同 ID 插件则自动覆盖更新，不存在则全新安装。
+- **卸载**：所有外置插件均支持点击「卸载」移除，并在重启后生效。
 
-在 `plugin.json` 声明稳定 ID、版本、API 版本、入口、最小权限和贡献项；在 `src/index.ts` 实现 `activate(context)`，使用公开注册 API 与类型化 `context.host`。每个命令、视图、事件监听器、timer 和异步资源都应在停用时清理。`plugin.json` 的 `version` 标识可安装插件更新；`apiVersion` 标识宿主 API 契约，不随每次插件发布递增。
-
-打包后的插件需要在桌面应用中安装验证，至少检查权限拒绝、视图关闭、卸载清理和非法输入：
-
+### 方式 B：命令行 CLI
 ```powershell
-pnpm plugin:pack -- plugins/external/my-tool
-# 或一次打包所有版本号变更的外置插件
-pnpm plugin:pack:all
+# 打包插件目录为 .hsplugin
+cargo run --bin hypershell -- --pack-plugin path/to/my-plugin --out my-plugin-0.1.0.hsplugin
+
+# 安装或更新 .hsplugin
+cargo run --bin hypershell -- --install-plugin my-plugin-0.1.0.hsplugin
+
+# 卸载指定外置插件
+cargo run --bin hypershell -- --uninstall-plugin org.example.health-check
 ```
 
-安装校验通过不代表插件业务已实现；SHA-256 清单用于完整性检查，不等于发布者数字签名。插件契约以 [API 与插槽参考](../plugin-api) 及 `packages/plugin-api/` 为准。
+## 4. 版本递增与工程边界
 
-## 必须遵守的边界
-
-- 不导入 Electron、Node.js、宿主私有源码或其他插件私有源码。
-- 不直接访问数据库、任意 IPC、shell、文件系统或不受控网络。
-- 只申请最小权限；每次 host API 调用都应正确处理拒绝和错误。
-- `sidebar.navigation`、`terminal.toolbar` 是宿主生成的启动入口，不是 `registerView()` 的视图槽位。
-- `workspace.tab`、`workspace.secondarySidebar`、`workspace.panel`、`workspace.header` 是可注册视图区域，具体组合受宿主规则限制。
-- `plugin.json` 的插件版本用于可安装更新；`apiVersion` 代表宿主 API 契约，不随每次插件发布递增。
-
-打包器会校验 manifest、bundle 包内容并生成 `.hspkg` 和 SHA-256 清单。校验和不等于发布者数字签名。
-
-manifest 字段、权限、生命周期和 UI 槽位见[插件 API 参考](../plugin-api)及 `packages/plugin-api/` 源码。[功能目录](../../user/features)记录已交付的用户可见状态，但不能替代插件自身测试。
+- **独立版本递增**：每个插件版本号从 `0.1.0` 开始独立演进，每次功能更新递增补丁/次版本号（如 `0.1.0` → `0.1.1`）；若为仓库内 Rust 插件 crate，需同步更新该插件的 `Cargo.toml` 与 `plugin.json`。
+- **零耦合边界**：插件之间不得相互依赖，也不得依赖主 UI 私有状态；所有宿主交互必须通过 [`crates/plugin-api`](../plugin-api) 声明的权限与槽位完成。
+- **不透传凭据**：外置插件仅接收 `HYPERSHELL_HOST_ID` / `HYPERSHELL_HOST_NAME` 等非敏感标识，严禁读取或外传用户密钥与密码。

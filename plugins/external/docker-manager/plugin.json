@@ -1,9 +1,24 @@
 {
   "id": "org.hypershell.docker-manager",
-  "name": "Docker 容器管理",
-  "version": "0.1.0",
-  "description": "查看远程 Docker 容器状态并执行启动、停止与重启操作",
+  "name": "容器管理",
+  "version": "0.1.4",
+  "description": "查看远程 Docker / Podman 容器状态，支持启动、停止、重启与日志查看",
   "builtin": false,
   "permissions": ["ssh_exec", "ui_panel"],
-  "capabilities": ["docker_manager"]
+  "capabilities": ["docker_manager"],
+  "contributions": [
+    {
+      "id": "host.containers",
+      "slot": "host_context_menu",
+      "label": "容器管理 (Docker / Podman)",
+      "icon": "docker"
+    },
+    {
+      "id": "term.containers",
+      "slot": "terminal_toolbar",
+      "label": "容器管理",
+      "icon": "docker",
+      "tooltip": "容器管理 (Docker / Podman)"
+    }
+  ]
 }

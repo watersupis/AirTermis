@@ -1,9 +1,36 @@
 {
   "id": "org.hypershell.process-manager",
   "name": "远程进程与端口管理",
-  "version": "0.1.0",
+  "version": "0.1.4",
   "description": "查看远程主机进程、监听端口、工作目录并支持终止进程",
   "builtin": false,
   "permissions": ["ssh_exec", "ui_panel"],
-  "capabilities": ["process_manager"]
+  "capabilities": ["process_manager"],
+  "contributions": [
+    {
+      "id": "host.process_manager",
+      "slot": "host_context_menu",
+      "label": "进程与端口管理",
+      "icon": "cpu"
+    },
+    {
+      "id": "term.process_manager",
+      "slot": "terminal_toolbar",
+      "label": "进程与端口管理",
+      "icon": "cpu",
+      "tooltip": "进程与端口管理"
+    },
+    {
+      "id": "ops.processes",
+      "slot": "ops_tab",
+      "label": "进程",
+      "icon": "cpu"
+    },
+    {
+      "id": "ops.ports",
+      "slot": "ops_tab",
+      "label": "端口",
+      "icon": "network"
+    }
+  ]
 }

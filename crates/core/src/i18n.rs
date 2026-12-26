@@ -45,6 +45,7 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str {
         "Backup" => "备份",
         "Updates" => "更新",
         "About" => "关于",
+        "About" => "关于",
         "System Logs" => "系统日志",
         "Host Monitor" => "主机性能监控",
         "SFTP File Manager" => "SFTP 文件管理",

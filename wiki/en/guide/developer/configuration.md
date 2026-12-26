@@ -1,31 +1,30 @@
-# Configuration and Environment
+# Configuration & Data Directory
 
-User preferences are persisted through the app settings repository. Plugin configuration should use the plugin's own settings/API; do not treat legacy keys as contracts for new features. `HYPERSHELL_DATA_DIR` can point the desktop app at an isolated data directory.
+HyperShell v0.4.0 stores all local settings, SQLite databases, bookmarks, workspace presets, and installed external plugins under `~/.hypershell/` (retained for backward compatibility with existing installations).
 
-## Runtime variables
+## Directory Layout
 
-| Variable | Purpose |
-| --- | --- |
-| `HYPERSHELL_DATA_DIR` | Directs app data to a chosen directory for isolated development and Electron E2E. Use a test/development-only directory, never real user data. |
-| `SSHTERM_RENDERER_URL` | Selects a development renderer URL; startup validates it. Do not point production at an arbitrary site. |
-| `SSHTERM_ENABLE_LOCAL_FS` / `HYPERSHELL_ENABLE_LOCAL_FS` | Enables or disables the local filesystem API. |
-| `SSHTERM_ENABLE_SSH_KEY_DISCOVERY` / `HYPERSHELL_ENABLE_SSH_KEY_DISCOVERY` | Controls SSH private-key discovery. |
-| `SSHTERM_FS_ALLOW_SYSTEM_ROOTS` / `HYPERSHELL_FS_ALLOW_SYSTEM_ROOTS` | Controls whether the local filesystem API can browse system roots. |
-| `SSHTERM_FS_ALLOWED_ROOTS` / `HYPERSHELL_FS_ALLOWED_ROOTS` | Restricts filesystem access to allowed roots; check parsing in `fsIpc.ts`. |
-| `SSH_AUTH_SOCK` | Common Unix SSH-agent socket convention; actual support depends on the connection implementation. |
-| `CI` | CI environment marker that can affect Playwright retries and server reuse. |
+```text
+~/.hypershell/
+├── hypershell.db          # SQLite database (hosts, connection_history, host_properties, system_logs, tunnels)
+├── settings.json          # AppSettings JSON (theme, terminal, SFTP, MCP, plugin states, multiline quick snippets)
+├── sftp_bookmarks.json    # SFTP local & remote bookmarks
+├── workspaces.json        # Saved multi-session split workspace presets
+├── plugins/               # Installed or scaffolded external plugins (<plugin-id>/plugin.json)
+├── packages/              # Packaged .hsplugin archives created in-app
+├── backups/               # Database backups & SFTP pre-delete backup archives
+├── transcripts/           # Terminal text transcripts
+└── recordings/            # Terminal session recordings
+```
 
-Boolean defaults and precedence between primary names and aliases are defined by the current `envEnabled` / `readEnv` implementation in `apps/desktop/src/main/platform/ipc/fsIpc.ts`; host credential resolution precedence is defined by `apps/desktop/src/main/platform/security/credentialResolver.ts`. Do not infer either from an older table.
+## Key `AppSettings` Fields (`crates/core/src/config.rs`)
 
-## Test and packaging variables
+- **Appearance & Terminal**: `theme`, `preferred_dark_theme`, `preferred_light_theme`, `locale`, `font_size`, `font_family`, `line_height`, `cursor_blink`, `scrollback_lines`, `copy_on_select`, `sync_terminal_theme`.
+- **SFTP (`sftp`)**: `default_local_dir`, `default_remote_dir`, `max_concurrent_transfers`, `enable_resume`, `chunk_size_kb`, `backup_dir`, `file_type_mappings` (bilingual `label_zh` / `label_en`).
+- **MCP (`mcp`)**: `enabled`, `host` (`127.0.0.1` or `0.0.0.0`), `port` (default `17891`), `token`, `allow_local_exec`, `allow_remote_exec`, `allow_file_read`, `allow_file_write`, `timeout_secs`.
+- **Plugins & Quick Snippets**:
+  - `disabled_plugins: Vec<String>`: Disabled built-in or external plugin IDs.
+  - `uninstalled_plugins: Vec<String>`: Uninstalled external plugin IDs.
+  - `quick_snippets: Option<Vec<QuickCommandSnippet>>`: User-defined multiline quick commands (`\n`-delimited).
 
-| Variable | Purpose |
-| --- | --- |
-| `PLAYWRIGHT_BASE_URL` | Base URL for UI Browser E2E. |
-| `PLAYWRIGHT_START_SERVER` | Controls whether Playwright starts the UI dev server. |
-| `PLAYWRIGHT_CHROMIUM_EXECUTABLE` | Optional Chromium executable path. |
-| `CSC_LINK`, `CSC_KEY_PASSWORD` | Windows desktop signing certificate source and password. Configure only in a controlled release environment; never commit or log secrets. |
-
-## Verification and sources
-
-Configuration is read independently by Electron main, Vite, Playwright, and release scripts. When changing it, search all reads and tests with `rg` rather than assuming scope from the variable name. See [environment setup](./getting-started) and [build, test, and package](./build-test) for workflows.
+> **Compatibility Rule**: All new `AppSettings` fields must carry `#[serde(default)]` so older `settings.json` files load cleanly.

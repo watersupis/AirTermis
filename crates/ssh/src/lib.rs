@@ -250,9 +250,14 @@ async fn run_ssh_session(
     out_tx: mpsc::Sender<Vec<u8>>,
     mut ctrl_rx: tokio_mpsc::UnboundedReceiver<SshControl>,
 ) -> Result<()> {
+    let display_target = if host.name.trim().is_empty() {
+        "SSH host"
+    } else {
+        host.name.trim()
+    };
     let banner = format!(
-        "\x1b[36m[HyperShell russh]\x1b[0m Connecting to {}@{}:{}...\r\n",
-        host.username, host.hostname, host.port
+        "\x1b[36m[HyperShell russh]\x1b[0m Connecting to {}...\r\n",
+        display_target
     );
     let _ = out_tx.send(banner.into_bytes());
 

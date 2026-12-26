@@ -1,35 +1,26 @@
-# IPC and Process Boundaries
+# MCP API & CLI Reference
 
-This page is a guide, not a copied channel inventory that can quickly go stale. Current channel constants, request/response schemas, and preload methods are authoritative.
+Following the v0.4.0 native Rust + GPUI rewrite, legacy Electron IPC channels have been removed. Internal UI and background work run in-process via GPUI entities and Tokio async tasks, while external integrations use the **native HTTP MCP server** and **CLI flags**.
 
-## Sources of truth
+## 1. Native HTTP MCP Server (`crates/mcp/src/lib.rs`)
 
-| Contract | Location |
+- **Endpoint**: `http://<host>:<port>/mcp` (default `127.0.0.1:17891`, or `0.0.0.0:17891` when WSL/LAN access is enabled).
+- **Authentication**: Every request requires `Authorization: Bearer <token>`.
+- **Capability & Permission Gate**: Both in-app and `--mcp-only` startup verify that the `mcp` plugin is enabled and holds `mcp_server` capability + `network_listen` permission.
+- **Exposed Tools (controlled by granular toggles in Settings → MCP)**:
+  - `list_hosts`: Lists saved host aliases and groups (never exposes passwords or private keys).
+  - `exec_command`: Executes remote SSH commands by `hostId` / `hostName` (`allow_remote_exec`).
+  - `list_local_shells` / `exec_local_command`: Discovers and runs local/WSL commands (`allow_local_exec`).
+  - `list_files` / `read_remote_file` / `download_file`: SFTP read/download (`allow_file_read`).
+  - `write_remote_file` / `upload_file`: SFTP write/upload (`allow_file_write`).
+- **Audit Logging**: Every MCP tool invocation records timestamp, client context, tool name, arguments, and result into SQLite `system_logs`.
+
+## 2. CLI Flags (`apps/hypershell/src/main.rs`)
+
+| Flag | Description |
 | --- | --- |
-| Channel names and domain groups | `packages/shared/src/ipc/channels.ts` |
-| Request and response schemas | `packages/shared/src/ipc/schemas.ts`, `packages/shared/src/ipc/sftpSchemas.ts` |
-| Shared types and domain contracts | `packages/shared/src/ipc/contracts.ts` and neighboring modules |
-| Public preload API | `apps/desktop/src/preload/` |
-| Main-process handler registration | `apps/desktop/src/main/ipc/` and owning plugin adapters |
-| IPC tests | Owning workspace tests and Electron E2E |
-
-Channels are grouped by domains such as sessions, hosts, settings, filesystem, and plugins. Check the code before assuming a capability is absent, and verify that preload methods and handlers agree.
-
-## Call path
-
-The renderer calls a narrow preload API. Preload validates boundary data and calls a main-process handler, which validates input again before invoking the owning capability. Events pushed to the renderer must also use shared schemas. UI code must not call `ipcRenderer` directly, construct arbitrary channels, or expose a generic invoke primitive as a plugin capability.
-
-An IPC change typically updates:
-
-1. The channel constant and shared request/response schemas.
-2. The explicit preload method and its types.
-3. The owning handler, authorization checks, and lifecycle cleanup.
-4. Tests for both directions; use Electron E2E for behavior crossing the real Electron boundary.
-
-## Plugin boundary
-
-Plugin RPC is authorized by the host runtime against manifest permissions and validated on every call. Plugin views use sandbox messages and do not receive arbitrary IPC channels. A UI slot, a `hostId` in launch context, or a plugin's own permission claim does not grant access. New APIs need defined denial behavior, error semantics, and cleanup on disable/uninstall.
-
-## Verification
-
-Run tests for the owning workspace. Changes involving the real preload or main-process bridge require Electron E2E; Browser E2E has no real preload and cannot prove the IPC contract. See the [build and test guide](./build-test) for current commands.
+| `--sftp-only [--host <name-or-id>]` | Launch standalone SFTP mode (host sidebar + SFTP tab only) |
+| `--mcp-only [--mcp-host <ip>] [--mcp-port <port>]` | Run headless native HTTP MCP server |
+| `--pack-plugin <dir> [--out <path>]` | Package a plugin directory containing `plugin.json` into `.hsplugin` |
+| `--install-plugin <package>` | Install or update a `.hsplugin` archive under `~/.hypershell/plugins/` |
+| `--uninstall-plugin <plugin-id>` | Uninstall an external plugin |

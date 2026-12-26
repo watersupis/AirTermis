@@ -35,6 +35,10 @@ fn default_host_id() -> String {
     )
 }
 
+fn default_terminal_theme() -> String {
+    "default".to_string()
+}
+
 fn default_port() -> u16 {
     22
 }
@@ -107,7 +111,7 @@ fn default_mcp_token() -> String {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
-    format!("hs_gpui_{nanos:032x}")
+    format!("hs_{nanos:032x}")
 }
 
 fn default_timeout_secs() -> u64 {
@@ -177,6 +181,10 @@ pub struct SftpSettings {
     pub max_concurrent_transfers: u32,
     #[serde(default = "default_true")]
     pub enable_resume: bool,
+    #[serde(default)]
+    pub verify_upload_sha256: bool,
+    #[serde(default)]
+    pub sha256_helper_path: String,
     #[serde(default = "default_chunk_size_kb")]
     pub chunk_size_kb: u32,
     #[serde(default)]
@@ -245,6 +253,8 @@ impl Default for SftpSettings {
             default_remote_dir: String::new(),
             max_concurrent_transfers: default_max_concurrent_transfers(),
             enable_resume: true,
+            verify_upload_sha256: false,
+            sha256_helper_path: String::new(),
             chunk_size_kb: default_chunk_size_kb(),
             backup_dir: String::new(),
             file_type_mappings: default_file_type_mappings(),
@@ -277,6 +287,14 @@ pub struct QuickCommandSnippet {
     pub id: String,
     pub title: String,
     pub command: String,
+    #[serde(default)]
+    pub group: String,
+    #[serde(default)]
+    pub use_count: u32,
+    #[serde(default)]
+    pub last_used_at: u64,
+    #[serde(default)]
+    pub created_at: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -413,12 +431,18 @@ pub struct AppSettings {
     pub line_height: f32,
     #[serde(default = "default_true")]
     pub cursor_blink: bool,
+    #[serde(default = "default_true")]
+    pub terminal_auto_highlight: bool,
     #[serde(default = "default_scrollback")]
     pub scrollback_lines: usize,
     #[serde(default = "default_true")]
     pub copy_on_select: bool,
     #[serde(default)]
     pub sync_terminal_theme: bool,
+    #[serde(default = "default_terminal_theme")]
+    pub terminal_theme: String,
+    #[serde(default)]
+    pub custom_terminal_themes: Vec<crate::theme::CustomTerminalTheme>,
     #[serde(default = "default_true")]
     pub sftp_show_hidden: bool,
     #[serde(default = "default_true")]
@@ -497,9 +521,12 @@ impl Default for AppSettings {
             idle_disconnect_minutes: 0,
             line_height: default_line_height(),
             cursor_blink: true,
+            terminal_auto_highlight: true,
             scrollback_lines: default_scrollback(),
             copy_on_select: true,
             sync_terminal_theme: false,
+            terminal_theme: default_terminal_theme(),
+            custom_terminal_themes: Vec::new(),
             sftp_show_hidden: true,
             sftp_allow_multiple: true,
             sftp_keepalive_secs: default_keepalive(),
@@ -522,7 +549,15 @@ impl Default for AppSettings {
 
 pub fn config_dir() -> PathBuf {
     let base = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
-    base.join(".hypershell-gpui")
+    let new_dir = base.join(".hypershell");
+    static MIGRATED: std::sync::Once = std::sync::Once::new();
+    MIGRATED.call_once(|| {
+        let legacy_dir = base.join(".hypershell-gpui");
+        if !new_dir.exists() && legacy_dir.exists() {
+            let _ = std::fs::rename(&legacy_dir, &new_dir);
+        }
+    });
+    new_dir
 }
 
 pub fn db_path() -> PathBuf {
@@ -563,5 +598,30 @@ pub fn load_ssh_hosts() -> Vec<SshHostEntry> {
     match fs::read_to_string(&path) {
         Ok(raw) => serde_json::from_str::<Vec<SshHostEntry>>(&raw).unwrap_or_default(),
         Err(_) => Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod sftp_sha256_settings_tests {
+    use super::*;
+
+    #[test]
+    fn old_settings_default_to_disabled_verification() {
+        let settings: SftpSettings = serde_json::from_str("{}").unwrap();
+        assert!(!settings.verify_upload_sha256);
+        assert!(settings.sha256_helper_path.is_empty());
+        assert_eq!(settings.verify_upload_sha256, SftpSettings::default().verify_upload_sha256);
+    }
+
+    #[test]
+    fn sha256_preferences_round_trip() {
+        let settings = SftpSettings {
+            verify_upload_sha256: true,
+            sha256_helper_path: "C:\\tools\\sha256sum-aarch64".into(),
+            ..SftpSettings::default()
+        };
+        let loaded: SftpSettings = serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
+        assert!(loaded.verify_upload_sha256);
+        assert_eq!(loaded.sha256_helper_path, settings.sha256_helper_path);
     }
 }

@@ -1,9 +1,24 @@
 {
   "id": "tunnels",
   "name": "SSH 端口转发",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "description": "SSH 本地端口转发隧道配置与启停管理",
   "builtin": true,
   "permissions": ["ssh_exec", "network_listen", "ui_panel"],
-  "capabilities": ["ssh_tunnels"]
+  "capabilities": ["ssh_tunnels"],
+  "contributions": [
+    {
+      "id": "host.tunnels",
+      "slot": "host_context_menu",
+      "label": "SSH 端口转发隧道",
+      "icon": "network"
+    },
+    {
+      "id": "term.tunnels",
+      "slot": "terminal_toolbar",
+      "label": "SSH 隧道",
+      "icon": "network",
+      "tooltip": "SSH 端口转发隧道"
+    }
+  ]
 }

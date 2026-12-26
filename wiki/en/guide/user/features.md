@@ -1,32 +1,51 @@
-# Features and Plugins
+# Features & Plugin Catalog
 
-HyperShell v0.4.0 is built natively with **Rust + GPUI**, combining SSH operations, dual-pane SFTP, local shells, a built-in MCP server, and an extensible plugin system in one GPU-accelerated desktop workbench.
+HyperShell v0.4.0 is built on **native Rust + GPUI 0.3**, unifying SSH terminal sessions, dual-pane SFTP, local shells, a native MCP server, multiline Quick Commands + Broadcast, and a zero-coupling plugin architecture in a fast, GPU-accelerated desktop workbench.
 
-## Core Workbench Features
+## Core Workbench Capabilities
 
-- **SSH Host Management**: Groups, color markers, reusable tags, key file / password / SSH Agent authentication, ProxyJump, keepalive intervals, environment variables, TCP reachability indicator dots, cached system properties (including uptime & negotiated SSH algorithms), and connection history.
-- **Tabs & Recursive Split Panes**: Multi-tab management, arbitrary horizontal/vertical split panes, drag-and-drop reordering, quick search (`Ctrl+K`), saved workspace presets, and session recovery.
-- **Local Terminals**: Auto-detects PowerShell 7, Windows PowerShell, CMD, and WSL distros; supports creating/editing custom local profiles (executable, arguments, starting directory, icon, color, environment variables, and Claude Code session toggle).
+- **SSH Host Management**: Groups, color bars, reusable tags, key/password/agent auth, `ProxyJump`, keepalive intervals, per-host env vars, live TCP reachability dots, cached host system properties (including uptime and negotiated SSH algorithms), and connection history.
+- **Tabs & Recursive Split Panes**:
+  - VS Code–style horizontal tab panning with auto-hiding `<` / `>` chevrons and automatic scroll-to-end when opening new tabs.
+  - Seamless active-tab background matching with the active page (zero bottom divider line), recursive horizontal/vertical splits, `Ctrl+K` Quick Search, saved Workspace presets, and session recovery.
+- **Local Shells & Native IME**:
+  - Auto-detects PowerShell 7, Windows PowerShell, CMD, Git Bash, and all installed WSL distros; supports custom local profiles (executable, args, starting dir, icon, color, env vars, Claude Code session flag).
+  - Native GPUI `EntityInputHandler` support for CJK IME input, `CapsLock` + `Shift` uppercase handling, and smooth single-pass `ShapedLine` drag selection.
 - **Dual-Pane SFTP File Manager**:
-  - Switch between dual-pane (Local + Remote) and remote-only view, with configurable initial local/remote directories and dual-mode breadcrumb/editable address bars.
-  - Multi-select drag-and-drop upload/download/move/copy, unified conflict resolution modal (Replace / Skip / Cancel / Decide per file: Replace, Skip, Rename copy), resume & concurrent chunked transfer.
-  - Remote archive compress/extract, visual R/W/X chmod modal, and backup-before-delete (archives remote items locally before removal).
-  - Dynamic bottom drawer for **Bookmarks** (local/remote split for files and folders), **Operation Logs** (synced with global system logs and undoable), **Sync**, and **Transfers**.
+  - Toggle between dual-pane (Local + Remote) and Remote-only views, with configurable initial directories and automatic Windows drive + `\\wsl.localhost\<distro>\` root discovery.
+  - Dual-mode breadcrumb / editable address bar with `<` / `>` horizontal panning; click-to-rename inline editing sized to the original filename with auto-commit on blank click or refresh.
+  - Multi-select drag upload/download/move/copy, unified conflict resolution modal (Overwrite / Skip / Cancel / Decide per item with Rename Copy), resumable chunked transfers, remote file editing, remote archive compress/extract, visual chmod, and backup-before-delete with detailed deletion audit logs.
+  - Unified bottom drawer with **Bookmarks** (Local/Remote split), **Operation Logs** (synced to global System Logs with local & remote undo), **Sync**, and **Transfers**.
+- **Quick Commands & Command Broadcast**:
+  - Integrated inside the `quick-command-center` built-in plugin with **multiline command** CRUD and categorized public command library.
+  - Enforces a **Host Terminal Focus Guard**: sending commands or enabling Broadcast requires an active SSH host terminal tab; otherwise, a translucent frosted-glass notice overlay is shown neatly inside the right sidebar.
+- **Native MCP Server**:
+  - Built-in Axum HTTP + Bearer Token MCP server with optional `0.0.0.0` binding for WSL2/LAN, dynamic port configuration, token management, granular permissions, and full audit logging in System Logs.
 - **Standalone Launch Modes**:
-  - `hypershell --sftp-only [--host <name-or-id>]`: Opens only the host sidebar and SFTP tabs.
-  - `hypershell --mcp-only`: Runs the native HTTP MCP server headlessly.
-- **Native MCP Server**: Built-in HTTP + Bearer token MCP server supporting `127.0.0.1` or WSL/LAN (`0.0.0.0`), dynamic port changes, token reveal/copy/reset, and granular command/file permissions.
-- **Quick Command Center & Broadcast**: Categorized command library, personal shortcuts, and multi-tab input broadcasting.
+  - `hypershell --sftp-only [--host <name>]`: Launches only the host sidebar and SFTP tab.
+  - `hypershell --mcp-only`: Headless MCP server mode (enforces `mcp_server` capability and `network_listen` permission).
 
-## Plugin Catalog
+## Plugin Catalog & Independent Versioning
 
-### Built-in Plugins (`plugins/builtin/`)
-- **SFTP File Manager** (`sftp`): Native `russh-sftp` pooled connection and dual-pane browser.
-- **SSH Tunnels** (`tunnels`): Local port forwarding profiles and lifecycle control.
-- **Native MCP Server** (`mcp`): Exposes hosts, local shell execution, and SFTP tools to AI agents.
+Every built-in and external plugin maintains an **independent semver starting at `0.1.0`** and increments its own version (`0.1.1`, etc.) whenever that plugin's behavior changes.
+
+### Built-in Plugins
+| Plugin ID | Name | Version | Capabilities / Registered Slots |
+| --- | --- | --- | --- |
+| `local-terminal` | Local Terminal | `0.1.0` | `local_terminal` |
+| `ssh` | SSH Client | `0.1.0` | `ssh_client` |
+| `system-logs` | System Logs | `0.1.0` | `system_logs` |
+| `quick-command-center` | Quick Command Center | `0.1.0` | `quick_commands`, `command_broadcast` |
+| `sftp` | SFTP File Manager | `0.1.1` | `sftp_browser`; slots: `settings_tab`, `host_properties_action` |
+| `tunnels` | SSH Port Forwarding | `0.1.1` | `ssh_tunnels`; slot: `ops_tab` |
+| `mcp` | Native MCP Server | `0.1.1` | `mcp_server`; slot: `settings_tab` |
 
 ### External Plugins (`plugins/external/` & `.hsplugin`)
-- **Host Monitor** (`host-monitor`): Real-time CPU, memory, disk, and network metrics.
-- **Process & Port Manager** (`process-manager`): Remote processes, listening ports, CWD inspection, and process termination.
-- **Docker Manager** (`docker-manager`): Inspect and control remote Docker containers.
-- Supports scaffolding external plugin templates, packaging `.hsplugin` archives, and installing/uninstalling plugins directly from the UI.
+| Plugin ID | Name | Version | Capabilities / Registered Slots |
+| --- | --- | --- | --- |
+| `org.hypershell.host-monitor` | Host Monitor | `0.1.0` | `host_monitor` |
+| `org.hypershell.process-manager` | Process & Port Manager | `0.1.1` | `process_manager`; slot: `ops_tab` (Processes / Ports) |
+| `org.hypershell.docker-manager` | Docker Manager | `0.1.1` | `docker_manager`; slot: `ops_tab` (Docker) |
+
+- Every plugin supports enable/disable; every external plugin supports uninstall and multi-select batch install/update (updates matching IDs, installs new IDs).
+- Plugin changes trigger a dismissible restart prompt so multiple changes can be batched, followed by a mandatory non-dismissible restart modal when closing the Plugins tab.

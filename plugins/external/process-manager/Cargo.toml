@@ -1,6 +1,6 @@
 [package]
 name = "hypershell-plugin-process-manager"
-version = "0.1.0"
+version = "0.1.4"
 edition.workspace = true
 
 [dependencies]

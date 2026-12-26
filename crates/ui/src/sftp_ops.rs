@@ -3,8 +3,9 @@ use crate::workspace::{ActiveModal, HyperShellWorkspace, TabBody, list_local_dir
 use gpui::{Context, Window};
 use hypershell_plugins::sftp::{
     sftp_backup_and_delete, sftp_compress_paths, sftp_download_file_with_progress,
-    sftp_extract_archive, sftp_list_dir, sftp_read_file, sftp_remove, sftp_rename,
-    sftp_upload_file, sftp_upload_file_with_progress, sftp_write_file,
+    TemporarySha256Tool, sftp_extract_archive, sftp_install_remote_sha256_tool, sftp_list_dir, sftp_local_file_sha256,
+    sftp_read_file, sftp_remote_file_sha256, sftp_remote_sha256_tool_available, sftp_remove,
+    sftp_rename, sftp_upload_file, sftp_upload_file_with_progress, sftp_write_file,
 };
 use hypershell_ssh::exec_ssh_command;
 use std::path::PathBuf;
@@ -281,6 +282,101 @@ fn matches_exclude_rules(name: &str, rules: &[String]) -> bool {
 }
 
 impl HyperShellWorkspace {
+    pub(crate) fn sftp_check_hash_tool_once(&mut self, host_id: &str, cx: &mut Context<Self>) {
+        if !self.settings.sftp.verify_upload_sha256 || self.sftp_hash_checked_hosts.contains(host_id) {
+            return;
+        }
+        let Some(host) = self.ssh_hosts.iter().find(|h| h.id == host_id).cloned() else { return };
+        self.sftp_hash_checked_hosts.insert(host_id.to_string());
+        cx.spawn(async move |this, cx| {
+            let check_host = host.clone();
+            let available = cx.background_executor().spawn(async move {
+                sftp_remote_sha256_tool_available(&check_host)
+            }).await;
+            match available {
+                Ok(true) => return,
+                Err(err) => {
+                    let _ = this.update(cx, |this, cx| {
+                        this.push_toast(ToastLevel::Warning, "无法检测 SHA-256 工具", format!("{err:#}"), cx);
+                    });
+                    return;
+                }
+                Ok(false) => {}
+            }
+            let mut install_failed = false;
+            let mut message = format!("{}：远端没有 SHA-256 工具。可尝试安装 coreutils（需要 root 或免密 sudo），或允许上传设置中选择的临时程序。关闭提示后不再询问；开启校验的上传若无法校验会标记失败，已上传文件会保留。", host.name);
+            loop {
+                let decision = Arc::new(std::sync::atomic::AtomicU8::new(0));
+                // Serialize prompts without replacing another modal. Stop if all host tabs close.
+                loop {
+                    let state = this.read_with(cx, |this, _| (
+                        this.tabs.iter().any(|t| matches!(&t.body, TabBody::Sftp(s) if s.host_id.as_deref() == Some(host.id.as_str()))),
+                        matches!(this.modal, ActiveModal::None),
+                    ));
+                    match state {
+                        Ok((true, true)) => break,
+                        Ok((false, _)) | Err(_) => return,
+                        _ => cx.background_executor().timer(std::time::Duration::from_millis(120)).await,
+                    }
+                }
+                if this.update(cx, |this, cx| {
+                    this.modal = ActiveModal::SftpHashToolConfirm {
+                        decision: decision.clone(), message: message.clone(), install_failed,
+                    };
+                    cx.notify();
+                }).is_err() { return; }
+                while decision.load(Ordering::Acquire) == 0 {
+                    cx.background_executor().timer(std::time::Duration::from_millis(120)).await;
+                    let still_open = this.read_with(cx, |this, _| {
+                        matches!(&this.modal, ActiveModal::SftpHashToolConfirm { decision: d, .. } if Arc::ptr_eq(d, &decision))
+                    });
+                    if !matches!(still_open, Ok(true)) && decision.load(Ordering::Acquire) == 0 { return; }
+                }
+                match decision.load(Ordering::Acquire) {
+                    1 => {
+                        let install_host = host.clone();
+                        let result = cx.background_executor().spawn(async move {
+                            sftp_install_remote_sha256_tool(&install_host)?;
+                            if !sftp_remote_sha256_tool_available(&install_host)? {
+                                anyhow::bail!("安装后仍未找到 SHA-256 工具");
+                            }
+                            Ok::<(), anyhow::Error>(())
+                        }).await;
+                        match result {
+                            Ok(()) => {
+                                let _ = this.update(cx, |this, cx| this.push_toast(ToastLevel::Success, "SHA-256 工具已就绪", "后续上传会按设置校验", cx));
+                                return;
+                            }
+                            Err(err) => {
+                                install_failed = true;
+                                message = format!("{}：安装失败：{err:#}。可以允许上传设置中选择的 sha256sum 兼容程序。请确保其来源可信且适配远端系统和 CPU；程序仅用于本次应用运行中的校验，每批完成后删除。", host.name);
+                            }
+                        }
+                    }
+                    3 => {
+                        let helper = this.read_with(cx, |this, _| PathBuf::from(&this.settings.sftp.sha256_helper_path));
+                        let Ok(helper) = helper else { return; };
+                        let test_path = helper.clone();
+                        let test_host = host.clone();
+                        let result = cx.background_executor().spawn(async move {
+                            let mut tool = TemporarySha256Tool::upload(&test_host, &test_path)?;
+                            tool.cleanup()
+                        }).await;
+                        let _ = this.update(cx, |this, cx| match result {
+                            Ok(()) => {
+                                this.sftp_hash_helpers.insert(host.id.clone(), helper);
+                                this.push_toast(ToastLevel::Success, "临时 SHA-256 程序已授权", "试运行完成并已删除，后续每批校验会临时上传并清理", cx);
+                            }
+                            Err(err) => this.push_toast(ToastLevel::Warning, "临时 SHA-256 程序不可用", format!("{err:#}"), cx),
+                        });
+                        return;
+                    }
+                    _ => return,
+                }
+            }
+        }).detach();
+    }
+
     pub(crate) fn sftp_navigate_local_input(&mut self, tab_id: usize, cx: &mut Context<Self>) {
         let Some(raw) = self
             .sftp_state(tab_id)
@@ -1223,6 +1319,9 @@ impl HyperShellWorkspace {
         }
         cx.notify();
 
+        let verify_uploads = direction == SftpTransferDirection::Upload
+            && self.settings.sftp.verify_upload_sha256;
+        let helper_path = self.sftp_hash_helpers.get(&host.id).cloned();
         let resume = self.settings.sftp.enable_resume;
         let chunk_kb = self.settings.sftp.chunk_size_kb.clamp(32, 2048);
         let concurrency = self.settings.sftp.max_concurrent_transfers.clamp(1, 4) as usize;
@@ -1285,6 +1384,18 @@ impl HyperShellWorkspace {
             let mut fail_reasons: Vec<String> = Vec::new();
             let mut succeeded_dsts: Vec<String> = Vec::new();
 
+            let (mut temporary_tool, helper_error) = if verify_uploads {
+                if let Some(path) = helper_path {
+                    let helper_host = host.clone();
+                    match cx.background_executor().spawn(async move {
+                        TemporarySha256Tool::upload(&helper_host, &path)
+                    }).await {
+                        Ok(tool) => (Some(Arc::new(tool)), None),
+                        Err(err) => (None, Some(format!("临时 SHA-256 程序上传失败: {err:#}"))),
+                    }
+                } else { (None, None) }
+            } else { (None, None) };
+
             for chunk_start in (0..total_count).step_by(concurrency) {
                 if cancelled.load(Ordering::Relaxed) {
                     break;
@@ -1316,6 +1427,8 @@ impl HyperShellWorkspace {
                     let host_c = host.clone();
                     let p_counter = progress_counters[idx].clone();
                     let t_counter = total_counters[idx].clone();
+                    let tool = temporary_tool.clone();
+                    let helper_error = helper_error.clone();
                     let handle = cx.background_executor().spawn(async move {
                         let res: Result<u64, String> = match direction {
                             SftpTransferDirection::Upload => sftp_upload_file_with_progress(
@@ -1329,6 +1442,27 @@ impl HyperShellWorkspace {
                                     t_counter.store(tot, Ordering::Relaxed);
                                 },
                             )
+                            .and_then(|bytes| {
+                                if !verify_uploads {
+                                    return Ok(bytes);
+                                }
+                                let local_hash = sftp_local_file_sha256(&PathBuf::from(&it.src_path))?;
+                                if let Some(error) = helper_error {
+                                    anyhow::bail!("文件已上传，但未校验：{error}");
+                                }
+                                let remote_hash = if let Some(tool) = tool {
+                                    tool.file_sha256(&it.dst_path)?
+                                } else {
+                                    sftp_remote_file_sha256(&host_c, &it.dst_path)?
+                                        .ok_or_else(|| anyhow::anyhow!("文件已上传，但未校验：远端缺少 SHA-256 工具"))?
+                                };
+                                if local_hash != remote_hash {
+                                    anyhow::bail!(
+                                        "SHA-256 不匹配（本地 {local_hash}，远端 {remote_hash}）"
+                                    );
+                                }
+                                Ok(bytes)
+                            })
                             .map_err(|e| format!("{e:#}")),
                             SftpTransferDirection::Download => sftp_download_file_with_progress(
                                 &host_c,
@@ -1525,6 +1659,16 @@ impl HyperShellWorkspace {
                 }
             }
 
+            if let Some(tool) = temporary_tool.take() {
+                let result = cx.background_executor().spawn(async move {
+                    let mut tool = Arc::try_unwrap(tool)
+                        .map_err(|_| anyhow::anyhow!("临时 SHA-256 程序仍在使用"))?;
+                    tool.cleanup()
+                }).await;
+                if let Err(err) = result {
+                    fail_reasons.push(format!("临时 SHA-256 程序清理失败: {err:#}"));
+                }
+            }
             done_flag.store(true, Ordering::Relaxed);
             let was_cancelled = cancelled.load(Ordering::Relaxed);
             let _ = this.update(cx, |this, cx| {

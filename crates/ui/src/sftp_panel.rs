@@ -2,10 +2,11 @@ use crate::context_menu::{ContextAction, ContextMenuItem};
 use crate::icons::{
     ICON_ARROW_LEFT, ICON_ARROW_RIGHT, ICON_ARROW_UP, ICON_BOOKMARK, ICON_CHEVRON_DOWN,
     ICON_CLIPBOARD, ICON_CLOSE, ICON_COLUMNS, ICON_COPY, ICON_DISCONNECT, ICON_FILE,
-    ICON_FOLDER_SOLID, ICON_LOGS, ICON_MINIMIZE, ICON_PAUSE, ICON_PLAY, ICON_REFRESH,
-    ICON_SCISSORS, ICON_SEARCH, ICON_SYNC, ICON_TRANSFER, ICON_UNDO, icon,
+    ICON_FOLDER_SOLID, ICON_LOGS, ICON_MINIMIZE, ICON_PANEL_SINGLE, ICON_PAUSE, ICON_PLAY,
+    ICON_REFRESH, ICON_SCISSORS, ICON_SEARCH, ICON_SYNC, ICON_TRANSFER, ICON_TRIANGLE_LEFT,
+    ICON_TRIANGLE_RIGHT, ICON_UNDO, icon,
 };
-use crate::scrollbar::{render_loading_overlay, render_v_scrollbar};
+use crate::scrollbar::{render_loading_overlay, render_v_scrollbar, wrap_v_scroll};
 use crate::sftp_ops::{
     PendingTransferItem, SftpDrawerTab, SftpTransferDirection, SftpTransferRecord,
     TransferItemStatus, is_archive_filename,
@@ -16,6 +17,7 @@ use crate::workspace::{
     save_sftp_bookmarks, truncate_ellipsis,
 };
 use chrono::{Local, TimeZone};
+use gpui::prelude::FluentBuilder;
 use gpui::{
     AppContext, Context, Div, ExternalPaths, FontWeight, InteractiveElement, IntoElement,
     KeyDownEvent, MouseButton, MouseDownEvent, ParentElement, Render, StatefulInteractiveElement,
@@ -29,9 +31,15 @@ use std::sync::{Arc, Mutex, atomic::Ordering};
 fn estimate_inline_rename_width(name: &str) -> f32 {
     let text_px: f32 = name
         .chars()
-        .map(|c| if c.is_ascii() { 7.4 } else { 13.0 })
+        .map(|c| match c {
+            '.' | ',' | ':' | ';' | '!' | '|' | 'i' | 'l' | 'I' | '1' | 't' | 'f' | 'r' | 'j' => 4.2,
+            'm' | 'w' | 'M' | 'W' => 8.8,
+            c if c.is_ascii_uppercase() => 7.0,
+            c if c.is_ascii() => 6.0,
+            _ => 12.0,
+        })
         .sum();
-    (text_px + 22.0).max(48.0)
+    (text_px + 14.0).max(36.0)
 }
 
 fn format_bookmark_path(path: &str, max_chars: usize) -> String {
@@ -372,6 +380,48 @@ impl HyperShellWorkspace {
         };
 
         // ── 1. Top Toolbar (图 7 & 图 8) ──
+        let paste_blocked_cross_cut = sftp_state
+            .clipboard
+            .as_ref()
+            .is_some_and(|c| c.is_cut && c.is_remote != sftp_state.active_pane_is_remote);
+        let can_paste = sftp_state.clipboard.is_some() && !paste_blocked_cross_cut;
+        let paste_tip = if sftp_state.clipboard.is_none() {
+            "粘贴（剪贴板为空）"
+        } else if paste_blocked_cross_cut {
+            "禁止跨窗格剪切粘贴（跨窗格请使用复制）"
+        } else {
+            "粘贴 (Ctrl+V)"
+        };
+
+        let paste_btn = if can_paste {
+            tb_btn(("sftp-tb-paste", tab_id), ICON_CLIPBOARD, paste_tip, true, false)
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _ev, _w, cx| {
+                        cx.stop_propagation();
+                        this.sftp_paste_from_toolbar(tab_id, cx);
+                    }),
+                )
+        } else {
+            div()
+                .id(("sftp-tb-paste", tab_id))
+                .w(px(26.0))
+                .h(px(26.0))
+                .rounded(px(5.0))
+                .opacity(0.38)
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_default()
+                .tooltip(text_tooltip(
+                    paste_tip,
+                    theme_c.bg_surface,
+                    theme_c.border,
+                    theme_c.text_primary,
+                ))
+                .child(icon(ICON_CLIPBOARD, 14.0, theme_c.text_muted))
+        };
+
         let mut right_tools = div()
             .flex()
             .items_center()
@@ -381,6 +431,7 @@ impl HyperShellWorkspace {
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, _ev, _w, cx| {
+                            cx.stop_propagation();
                             this.sftp_copy_selected(tab_id, false, cx);
                         }),
                     ),
@@ -390,40 +441,29 @@ impl HyperShellWorkspace {
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, _ev, _w, cx| {
+                            cx.stop_propagation();
                             this.sftp_copy_selected(tab_id, true, cx);
                         }),
                     ),
             )
-            .child(
-                tb_btn(
-                    ("sftp-tb-paste", tab_id),
-                    ICON_CLIPBOARD,
-                    "粘贴 (Ctrl+V)",
-                    sftp_state.clipboard.is_some(),
-                    false,
-                )
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |this, _ev, _w, cx| {
-                        this.sftp_paste(tab_id, cx);
-                    }),
-                ),
-            );
+            .child(paste_btn);
 
-        // Inline expandable filter bar (图 8)
+        // Inline expandable filter bar (auto-closes on blur / outside click)
         if sftp_state.search_open {
             right_tools = right_tools.child(
                 div()
-                    .h(px(26.0))
+                    .h(px(28.0))
                     .px(px(4.0))
                     .rounded(px(6.0))
                     .bg(rgb(theme_c.bg_surface))
                     .border_1()
-                    .border_color(rgb(theme_c.accent))
+                    .border_color(rgb(theme_c.border))
+                    .overflow_hidden()
                     .flex()
                     .items_center()
                     .gap(px(3.0))
-                    .child(div().w(px(150.0)).child(sftp_state.filter_input.clone()))
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .child(div().w(px(148.0)).h(px(22.0)).child(sftp_state.filter_input.clone()))
                     .child(
                         div()
                             .id(("sftp-flt-close", tab_id))
@@ -532,6 +572,7 @@ impl HyperShellWorkspace {
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, _ev, window, cx| {
+                            cx.stop_propagation();
                             if let Some(s) = this.sftp_state_mut(tab_id) {
                                 s.search_open = true;
                                 s.filter_input.read(cx).focus_handle().clone().focus(window, cx);
@@ -621,6 +662,36 @@ impl HyperShellWorkspace {
                     ),
             );
 
+        let can_undo = !sftp_state.undo_stack.is_empty();
+        let top_undo_btn = if can_undo {
+            tb_btn(("sftp-tb-undo", tab_id), ICON_UNDO, "撤销上一操作", true, false)
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _ev, _w, cx| {
+                        cx.stop_propagation();
+                        this.sftp_undo_last(tab_id, cx);
+                    }),
+                )
+        } else {
+            div()
+                .id(("sftp-tb-undo", tab_id))
+                .w(px(26.0))
+                .h(px(26.0))
+                .rounded(px(5.0))
+                .opacity(0.38)
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_default()
+                .tooltip(text_tooltip(
+                    "撤销（暂无可撤销操作）",
+                    theme_c.bg_surface,
+                    theme_c.border,
+                    theme_c.text_primary,
+                ))
+                .child(icon(ICON_UNDO, 14.0, theme_c.text_muted))
+        };
+
         let top_toolbar = div()
             .h(px(36.0))
             .w_full()
@@ -638,29 +709,19 @@ impl HyperShellWorkspace {
                     .flex()
                     .items_center()
                     .gap(px(6.0))
-                    .child(
-                        tb_btn(
-                            ("sftp-tb-undo", tab_id),
-                            ICON_UNDO,
-                            "撤销上一操作",
-                            !sftp_state.undo_stack.is_empty(),
-                            false,
-                        )
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(move |this, _ev, _w, cx| {
-                                this.sftp_undo_last(tab_id, cx);
-                            }),
-                        ),
-                    )
+                    .child(top_undo_btn)
                     .child(
                         tb_btn(
                             ("sftp-tb-dual", tab_id),
-                            ICON_COLUMNS,
                             if remote_only {
-                                "切换到双栏模式（本地 + 远程）"
+                                ICON_PANEL_SINGLE
                             } else {
-                                "切换到仅显示远程服务器"
+                                ICON_COLUMNS
+                            },
+                            if remote_only {
+                                "当前：仅远程视图（点击切换双栏）"
+                            } else {
+                                "当前：双栏视图（点击切换仅远程）"
                             },
                             !remote_only,
                             false,
@@ -668,6 +729,7 @@ impl HyperShellWorkspace {
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(move |this, _ev, _w, cx| {
+                                cx.stop_propagation();
                                 if let Some(s) = this.sftp_state_mut(tab_id) {
                                     s.remote_only = !s.remote_only;
                                 }
@@ -889,26 +951,38 @@ impl HyperShellWorkspace {
                         MouseButton::Left,
                         cx.listener(move |this, _ev, _w, cx| {
                             cx.stop_propagation();
-                            let _ = this.commit_any_sftp_inline_rename(tab_id, cx);
-                            let refreshed_dir = if let Some(s) = this.sftp_state_mut(tab_id) {
+                            let _ = this.close_sftp_transient_inputs(tab_id, cx);
+                            let target_dir = if let Some(s) = this.sftp_state_mut(tab_id) {
                                 s.local_sort = (SftpSortField::Name, true);
                                 s.selected_local = None;
                                 s.selected_local_set.clear();
-                                s.local_entries = list_local_dir(&s.local_dir);
-                                s.drives = crate::workspace::detect_local_drives();
-                                Some(s.local_dir.display().to_string())
+                                s.local_loading = true;
+                                Some(s.local_dir.clone())
                             } else {
                                 None
                             };
-                            if let Some(d) = refreshed_dir {
-                                this.push_toast(
-                                    crate::toast::ToastLevel::Info,
-                                    "已刷新本地目录",
-                                    d,
-                                    cx,
-                                );
-                            }
                             cx.notify();
+                            if let Some(dir) = target_dir {
+                                cx.spawn(async move |this, cx| {
+                                    let (entries, drives) = cx
+                                        .background_executor()
+                                        .spawn(async move {
+                                            let entries = list_local_dir(&dir);
+                                            let drives = crate::workspace::detect_local_drives();
+                                            (entries, drives)
+                                        })
+                                        .await;
+                                    let _ = this.update(cx, |this, cx| {
+                                        if let Some(s) = this.sftp_state_mut(tab_id) {
+                                            s.local_entries = entries;
+                                            s.drives = drives;
+                                            s.local_loading = false;
+                                        }
+                                        cx.notify();
+                                    });
+                                })
+                                .detach();
+                            }
                         }),
                     )
                     .child(icon(ICON_REFRESH, 12.5, theme_c.text_secondary)),
@@ -1067,15 +1141,32 @@ impl HyperShellWorkspace {
 
                 let mut bc = div()
                     .id(("sftp-l-addr-bc", tab_id))
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
+                    .size_full()
                     .px(px(6.0))
                     .flex()
                     .items_center()
                     .gap(px(2.0))
                     .overflow_x_scroll()
                     .track_scroll(&sftp_state.local_bc_scroll)
+                    .on_scroll(cx.listener(move |this, ev: &gpui::ScrollEvent, _w, cx| {
+                        let d = ev.delta.pixel_delta(px(36.0));
+                        let dx: f32 = d.x.into();
+                        let dy: f32 = d.y.into();
+                        let delta = if dx.abs() > 0.1 { dx } else { dy };
+                        if delta.abs() > 0.1 {
+                            if let Some(s) = this.sftp_state_mut(tab_id) {
+                                let max_x: f32 = s.local_bc_scroll.max_offset().x.into();
+                                if max_x > 0.5 {
+                                    let cur_x: f32 = (-f32::from(s.local_bc_scroll.offset().x))
+                                        .clamp(0.0, max_x);
+                                    let next_x = (cur_x - delta).clamp(0.0, max_x);
+                                    s.local_bc_scroll
+                                        .set_offset(gpui::point(px(-next_x), px(0.0)));
+                                    cx.notify();
+                                }
+                            }
+                        }
+                    }))
                     .cursor_text()
                     .on_mouse_down(
                         MouseButton::Left,
@@ -1155,10 +1246,8 @@ impl HyperShellWorkspace {
                         div()
                             .id(("sftp-l-bc-left", tab_id))
                             .flex_shrink_0()
-                            .w(px(20.0))
+                            .w(px(18.0))
                             .h_full()
-                            .border_r_1()
-                            .border_color(rgb(theme_c.border))
                             .flex()
                             .items_center()
                             .justify_center()
@@ -1179,17 +1268,63 @@ impl HyperShellWorkspace {
                                     cx.notify();
                                 }),
                             )
-                            .child(icon(ICON_ARROW_LEFT, 11.0, theme_c.text_secondary))
+                            .child(icon(ICON_TRIANGLE_LEFT, 8.5, theme_c.text_muted))
                     }))
-                    .child(bc)
+                    .child(
+                        div()
+                            .relative()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .overflow_hidden()
+                            .child(bc)
+                            .children(l_can_left.then(|| {
+                                div()
+                                    .absolute()
+                                    .top_0()
+                                    .bottom_0()
+                                    .left_0()
+                                    .flex()
+                                    .child(
+                                        div()
+                                            .w(px(6.0))
+                                            .h_full()
+                                            .bg(rgba((theme_c.bg_surface << 8) | 0xb8)),
+                                    )
+                                    .child(
+                                        div()
+                                            .w(px(5.0))
+                                            .h_full()
+                                            .bg(rgba((theme_c.bg_surface << 8) | 0x45)),
+                                    )
+                            }))
+                            .children(l_can_right.then(|| {
+                                div()
+                                    .absolute()
+                                    .top_0()
+                                    .bottom_0()
+                                    .right_0()
+                                    .flex()
+                                    .child(
+                                        div()
+                                            .w(px(5.0))
+                                            .h_full()
+                                            .bg(rgba((theme_c.bg_surface << 8) | 0x45)),
+                                    )
+                                    .child(
+                                        div()
+                                            .w(px(6.0))
+                                            .h_full()
+                                            .bg(rgba((theme_c.bg_surface << 8) | 0xb8)),
+                                    )
+                            })),
+                    )
                     .children(l_can_right.then(|| {
                         div()
                             .id(("sftp-l-bc-right", tab_id))
                             .flex_shrink_0()
-                            .w(px(20.0))
+                            .w(px(18.0))
                             .h_full()
-                            .border_l_1()
-                            .border_color(rgb(theme_c.border))
                             .flex()
                             .items_center()
                             .justify_center()
@@ -1210,7 +1345,7 @@ impl HyperShellWorkspace {
                                     cx.notify();
                                 }),
                             )
-                            .child(icon(ICON_ARROW_RIGHT, 11.0, theme_c.text_secondary))
+                            .child(icon(ICON_TRIANGLE_RIGHT, 8.5, theme_c.text_muted))
                     }))
             });
 
@@ -1313,7 +1448,7 @@ impl HyperShellWorkspace {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, _ev, _w, cx| {
-                    let _ = this.commit_any_sftp_inline_rename(tab_id, cx);
+                    let _ = this.close_sftp_transient_inputs(tab_id, cx);
                     if let Some(s) = this.sftp_state_mut(tab_id) {
                         s.active_pane_is_remote = false;
                         s.selected_local = None;
@@ -1365,10 +1500,21 @@ impl HyperShellWorkspace {
             let is_cut_local = sftp_state.clipboard.as_ref().is_some_and(|c| {
                 !c.is_remote && c.is_cut && c.items.iter().any(|(p, _)| p == &path_str_cut)
             });
+            let is_bookmarked_local = self
+                .sftp_bookmarks
+                .iter()
+                .any(|b| b.is_local && b.path == path_str_cut);
+
+            let is_renaming_local = sftp_state
+                .inline_rename_local
+                .as_ref()
+                .is_some_and(|(rp, _)| rp == &entry.path);
 
             let mut row = div()
                 .id(("sftp-lrow", idx))
-                .h(px(26.0))
+                .flex_shrink_0()
+                .when(!is_renaming_local, |d| d.h(px(26.0)))
+                .when(is_renaming_local, |d| d.min_h(px(26.0)).py(px(2.0)))
                 .px(px(10.0))
                 .flex()
                 .items_center()
@@ -1416,7 +1562,7 @@ impl HyperShellWorkspace {
                                 .sftp_state(tab_id)
                                 .and_then(|s| s.inline_rename_local.as_ref())
                                 .is_some_and(|(rp, _)| rp == &path_sel);
-                            let (had_rename, _) = this.commit_any_sftp_inline_rename(tab_id, cx);
+                            let _ = this.close_sftp_transient_inputs(tab_id, cx);
                             if was_editing_this_row {
                                 if let Some(s) = this.sftp_state_mut(tab_id) {
                                     s.last_local_click = None;
@@ -1424,10 +1570,9 @@ impl HyperShellWorkspace {
                                 cx.notify();
                                 return;
                             }
-                            let _ = had_rename;
-                            let mut trigger_inline_rename: Option<(String, String)> = None;
                             if let Some(s) = this.sftp_state_mut(tab_id) {
                                 s.bookmark_outlined_local = None;
+                                s.pending_rename_local = None;
                                 if ev.modifiers.control || ev.modifiers.platform {
                                     if !s.selected_local_set.remove(&path_sel) {
                                         s.selected_local_set.insert(path_sel.clone());
@@ -1470,19 +1615,15 @@ impl HyperShellWorkspace {
                                             .map(|n| n.to_string_lossy().to_string())
                                             .unwrap_or_default();
                                         s.last_local_click = None;
-                                        trigger_inline_rename =
-                                            Some((path_sel.display().to_string(), cur_name));
+                                        s.pending_rename_local =
+                                            Some((path_sel.clone(), cur_name));
                                     } else {
                                         s.last_local_click =
                                             Some((path_sel.clone(), std::time::Instant::now()));
                                     }
                                 }
                             }
-                            if let Some((old_p, cur_n)) = trigger_inline_rename {
-                                this.open_sftp_rename_modal(tab_id, false, old_p, cur_n, _w, cx);
-                            } else {
-                                cx.notify();
-                            }
+                            cx.notify();
                         }
                     }),
                 )
@@ -1491,8 +1632,13 @@ impl HyperShellWorkspace {
                     if mods.control || mods.platform || mods.shift {
                         return;
                     }
+                    let mut trigger_rename: Option<(String, String)> = None;
                     if let Some(s) = this.sftp_state_mut(tab_id) {
-                        if s.selected_local_set.contains(&path_click_l)
+                        if let Some((pending_p, cur_n)) = s.pending_rename_local.take() {
+                            if pending_p == path_click_l {
+                                trigger_rename = Some((pending_p.display().to_string(), cur_n));
+                            }
+                        } else if s.selected_local_set.contains(&path_click_l)
                             && s.selected_local_set.len() > 1
                         {
                             s.selected_local_set.clear();
@@ -1500,6 +1646,9 @@ impl HyperShellWorkspace {
                             s.selected_local = Some(path_click_l.clone());
                             cx.notify();
                         }
+                    }
+                    if let Some((old_p, cur_n)) = trigger_rename {
+                        this.open_sftp_rename_modal(tab_id, false, old_p, cur_n, window, cx);
                     }
                 }))
                 .on_mouse_down(
@@ -1630,8 +1779,11 @@ impl HyperShellWorkspace {
                         });
                         this.show_context_menu(ev.position, items, cx);
                     }),
-                )
-                .on_drag(drag_payload, |d, _, _, cx| cx.new(|_| d.clone()));
+                );
+
+            if !is_renaming_local {
+                row = row.on_drag(drag_payload, |d, _, _, cx| cx.new(|_| d.clone()));
+            }
 
             if is_dir {
                 let target_l_dir = path_drop_l.clone();
@@ -1733,12 +1885,16 @@ impl HyperShellWorkspace {
                                 .as_ref()
                                 .filter(|(rp, _)| rp == &entry.path)
                             {
-                                let rename_w = estimate_inline_rename_width(&entry.name);
+                                let cur_text = ren_inp.read(cx).value().to_string();
+                                let rename_w = estimate_inline_rename_width(if cur_text.len() > entry.name.len() {
+                                    &cur_text
+                                } else {
+                                    &entry.name
+                                });
                                 div()
                                     .w(px(rename_w))
                                     .max_w_full()
                                     .min_w_0()
-                                    .h(px(22.0))
                                     .on_mouse_down(MouseButton::Left, |_, _, cx| {
                                         cx.stop_propagation();
                                     })
@@ -1766,16 +1922,30 @@ impl HyperShellWorkspace {
                                 div()
                                     .min_w_0()
                                     .flex_1()
-                                    .whitespace_nowrap()
-                                    .overflow_hidden()
-                                    .text_ellipsis()
-                                    .text_xs()
-                                    .text_color(rgb(if is_cut_local {
-                                        theme_c.text_muted
-                                    } else {
-                                        theme_c.text_primary
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(5.0))
+                                    .child(
+                                        div()
+                                            .min_w_0()
+                                            .whitespace_nowrap()
+                                            .overflow_hidden()
+                                            .text_ellipsis()
+                                            .text_xs()
+                                            .text_color(rgb(if is_cut_local {
+                                                theme_c.text_muted
+                                            } else {
+                                                theme_c.text_primary
+                                            }))
+                                            .child(entry.name.clone()),
+                                    )
+                                    .children(is_bookmarked_local.then(|| {
+                                        div()
+                                            .flex_shrink_0()
+                                            .flex()
+                                            .items_center()
+                                            .child(icon(ICON_BOOKMARK, 11.5, theme_c.warning))
                                     }))
-                                    .child(entry.name.clone())
                             },
                         ),
                 )
@@ -1892,7 +2062,14 @@ impl HyperShellWorkspace {
                     .flex()
                     .flex_col()
                     .child(local_rows)
-                    .children(render_v_scrollbar(&sftp_state.local_scroll, theme)),
+                    .children(render_v_scrollbar(&sftp_state.local_scroll, theme))
+                    .children(sftp_state.local_loading.then(|| {
+                        render_loading_overlay(
+                            ("sftp-local-spinner", tab_id),
+                            format!("正在加载 {} ...", sftp_state.local_dir.display()),
+                            theme,
+                        )
+                    })),
             )
             .child(
                 div()
@@ -2162,15 +2339,32 @@ impl HyperShellWorkspace {
 
                 let mut bc = div()
                     .id(("sftp-r-addr-bc", tab_id))
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
+                    .size_full()
                     .px(px(6.0))
                     .flex()
                     .items_center()
                     .gap(px(2.0))
                     .overflow_x_scroll()
                     .track_scroll(&sftp_state.remote_bc_scroll)
+                    .on_scroll(cx.listener(move |this, ev: &gpui::ScrollEvent, _w, cx| {
+                        let d = ev.delta.pixel_delta(px(36.0));
+                        let dx: f32 = d.x.into();
+                        let dy: f32 = d.y.into();
+                        let delta = if dx.abs() > 0.1 { dx } else { dy };
+                        if delta.abs() > 0.1 {
+                            if let Some(s) = this.sftp_state_mut(tab_id) {
+                                let max_x: f32 = s.remote_bc_scroll.max_offset().x.into();
+                                if max_x > 0.5 {
+                                    let cur_x: f32 = (-f32::from(s.remote_bc_scroll.offset().x))
+                                        .clamp(0.0, max_x);
+                                    let next_x = (cur_x - delta).clamp(0.0, max_x);
+                                    s.remote_bc_scroll
+                                        .set_offset(gpui::point(px(-next_x), px(0.0)));
+                                    cx.notify();
+                                }
+                            }
+                        }
+                    }))
                     .cursor_text()
                     .on_mouse_down(
                         MouseButton::Left,
@@ -2249,10 +2443,8 @@ impl HyperShellWorkspace {
                         div()
                             .id(("sftp-r-bc-left", tab_id))
                             .flex_shrink_0()
-                            .w(px(20.0))
+                            .w(px(18.0))
                             .h_full()
-                            .border_r_1()
-                            .border_color(rgb(theme_c.border))
                             .flex()
                             .items_center()
                             .justify_center()
@@ -2273,17 +2465,63 @@ impl HyperShellWorkspace {
                                     cx.notify();
                                 }),
                             )
-                            .child(icon(ICON_ARROW_LEFT, 11.0, theme_c.text_secondary))
+                            .child(icon(ICON_TRIANGLE_LEFT, 8.5, theme_c.text_muted))
                     }))
-                    .child(bc)
+                    .child(
+                        div()
+                            .relative()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .overflow_hidden()
+                            .child(bc)
+                            .children(r_can_left.then(|| {
+                                div()
+                                    .absolute()
+                                    .top_0()
+                                    .bottom_0()
+                                    .left_0()
+                                    .flex()
+                                    .child(
+                                        div()
+                                            .w(px(6.0))
+                                            .h_full()
+                                            .bg(rgba((theme_c.bg_surface << 8) | 0xb8)),
+                                    )
+                                    .child(
+                                        div()
+                                            .w(px(5.0))
+                                            .h_full()
+                                            .bg(rgba((theme_c.bg_surface << 8) | 0x45)),
+                                    )
+                            }))
+                            .children(r_can_right.then(|| {
+                                div()
+                                    .absolute()
+                                    .top_0()
+                                    .bottom_0()
+                                    .right_0()
+                                    .flex()
+                                    .child(
+                                        div()
+                                            .w(px(5.0))
+                                            .h_full()
+                                            .bg(rgba((theme_c.bg_surface << 8) | 0x45)),
+                                    )
+                                    .child(
+                                        div()
+                                            .w(px(6.0))
+                                            .h_full()
+                                            .bg(rgba((theme_c.bg_surface << 8) | 0xb8)),
+                                    )
+                            })),
+                    )
                     .children(r_can_right.then(|| {
                         div()
                             .id(("sftp-r-bc-right", tab_id))
                             .flex_shrink_0()
-                            .w(px(20.0))
+                            .w(px(18.0))
                             .h_full()
-                            .border_l_1()
-                            .border_color(rgb(theme_c.border))
                             .flex()
                             .items_center()
                             .justify_center()
@@ -2304,7 +2542,7 @@ impl HyperShellWorkspace {
                                     cx.notify();
                                 }),
                             )
-                            .child(icon(ICON_ARROW_RIGHT, 11.0, theme_c.text_secondary))
+                            .child(icon(ICON_TRIANGLE_RIGHT, 8.5, theme_c.text_muted))
                     }))
             });
 
@@ -2522,7 +2760,7 @@ impl HyperShellWorkspace {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, _ev, _w, cx| {
-                    let _ = this.commit_any_sftp_inline_rename(tab_id, cx);
+                    let _ = this.close_sftp_transient_inputs(tab_id, cx);
                     if let Some(s) = this.sftp_state_mut(tab_id) {
                         s.active_pane_is_remote = true;
                         s.selected_remote = None;
@@ -2575,10 +2813,22 @@ impl HyperShellWorkspace {
             let is_cut_remote = sftp_state.clipboard.as_ref().is_some_and(|c| {
                 c.is_remote && c.is_cut && c.items.iter().any(|(p, _)| p == &rpath)
             });
+            let is_bookmarked_remote = sftp_state.host_id.as_deref().is_some_and(|hid| {
+                self.sftp_bookmarks
+                    .iter()
+                    .any(|b| !b.is_local && b.host_id == hid && b.path == rpath)
+            });
+
+            let is_renaming_remote = sftp_state
+                .inline_rename_remote
+                .as_ref()
+                .is_some_and(|(rp, _)| rp == &entry.path);
 
             let mut row = div()
                 .id(("sftp-rrow", idx))
-                .h(px(26.0))
+                .flex_shrink_0()
+                .when(!is_renaming_remote, |d| d.h(px(26.0)))
+                .when(is_renaming_remote, |d| d.min_h(px(26.0)).py(px(2.0)))
                 .px(px(10.0))
                 .flex()
                 .items_center()
@@ -2626,7 +2876,7 @@ impl HyperShellWorkspace {
                                 .sftp_state(tab_id)
                                 .and_then(|s| s.inline_rename_remote.as_ref())
                                 .is_some_and(|(rp, _)| rp == &rpath_sel);
-                            let (had_rename, _) = this.commit_any_sftp_inline_rename(tab_id, cx);
+                            let _ = this.close_sftp_transient_inputs(tab_id, cx);
                             if was_editing_this_row {
                                 if let Some(s) = this.sftp_state_mut(tab_id) {
                                     s.last_remote_click = None;
@@ -2634,10 +2884,9 @@ impl HyperShellWorkspace {
                                 cx.notify();
                                 return;
                             }
-                            let _ = had_rename;
-                            let mut trigger_inline_rename: Option<(String, String)> = None;
                             if let Some(s) = this.sftp_state_mut(tab_id) {
                                 s.bookmark_outlined_remote = None;
+                                s.pending_rename_remote = None;
                                 if ev.modifiers.control || ev.modifiers.platform {
                                     if !s.selected_remote_set.remove(&rpath_sel) {
                                         s.selected_remote_set.insert(rpath_sel.clone());
@@ -2681,18 +2930,15 @@ impl HyperShellWorkspace {
                                             .unwrap_or(&rpath_sel)
                                             .to_string();
                                         s.last_remote_click = None;
-                                        trigger_inline_rename = Some((rpath_sel.clone(), cur_name));
+                                        s.pending_rename_remote =
+                                            Some((rpath_sel.clone(), cur_name));
                                     } else {
                                         s.last_remote_click =
                                             Some((rpath_sel.clone(), std::time::Instant::now()));
                                     }
                                 }
                             }
-                            if let Some((old_p, cur_n)) = trigger_inline_rename {
-                                this.open_sftp_rename_modal(tab_id, true, old_p, cur_n, _w, cx);
-                            } else {
-                                cx.notify();
-                            }
+                            cx.notify();
                         }
                     }),
                 )
@@ -2701,8 +2947,13 @@ impl HyperShellWorkspace {
                     if mods.control || mods.platform || mods.shift {
                         return;
                     }
+                    let mut trigger_rename: Option<(String, String)> = None;
                     if let Some(s) = this.sftp_state_mut(tab_id) {
-                        if s.selected_remote_set.contains(&rpath_click)
+                        if let Some((pending_p, cur_n)) = s.pending_rename_remote.take() {
+                            if pending_p == rpath_click {
+                                trigger_rename = Some((pending_p, cur_n));
+                            }
+                        } else if s.selected_remote_set.contains(&rpath_click)
                             && s.selected_remote_set.len() > 1
                         {
                             s.selected_remote_set.clear();
@@ -2710,6 +2961,9 @@ impl HyperShellWorkspace {
                             s.selected_remote = Some(rpath_click.clone());
                             cx.notify();
                         }
+                    }
+                    if let Some((old_p, cur_n)) = trigger_rename {
+                        this.open_sftp_rename_modal(tab_id, true, old_p, cur_n, window, cx);
                     }
                 }))
                 .on_mouse_down(
@@ -2761,23 +3015,25 @@ impl HyperShellWorkspace {
                                 separator_before: false,
                                 action: ContextAction::SftpEnterOrPreview(tab_id, rpath_ctx.clone(), is_dir),
                             },
-                            ContextMenuItem {
+                        ];
+                        if !this.sftp_only {
+                            items.push(ContextMenuItem {
                                 label: "在此处打开终端".into(),
                                 danger: false,
                                 separator_before: false,
                                 action: ContextAction::SftpOpenTerminalAt(tab_id, term_dir),
+                            });
+                        }
+                        items.push(ContextMenuItem {
+                            label: "编辑".into(),
+                            danger: false,
+                            separator_before: false,
+                            action: if is_dir {
+                                ContextAction::Noop
+                            } else {
+                                ContextAction::SftpEditRemote(tab_id, rpath_ctx.clone())
                             },
-                            ContextMenuItem {
-                                label: "编辑".into(),
-                                danger: false,
-                                separator_before: false,
-                                action: if is_dir {
-                                    ContextAction::Noop
-                                } else {
-                                    ContextAction::SftpEditRemote(tab_id, rpath_ctx.clone())
-                                },
-                            },
-                        ];
+                        });
                         if !is_dir {
                             items.push(ContextMenuItem {
                                 label: "下载  (F5)".into(),
@@ -2881,7 +3137,9 @@ impl HyperShellWorkspace {
                     }),
                 );
 
-            row = row.on_drag(drag_payload, |d, _, _, cx| cx.new(|_| d.clone()));
+            if !is_renaming_remote {
+                row = row.on_drag(drag_payload, |d, _, _, cx| cx.new(|_| d.clone()));
+            }
 
             // Allow dropping local or remote files directly onto a specific remote folder row (图 11)
             if is_dir {
@@ -2972,12 +3230,16 @@ impl HyperShellWorkspace {
                             .as_ref()
                             .filter(|(rp, _)| rp == &entry.path)
                         {
-                            let rename_w = estimate_inline_rename_width(&entry.name);
+                            let cur_text = ren_inp.read(cx).value().to_string();
+                            let rename_w = estimate_inline_rename_width(if cur_text.len() > entry.name.len() {
+                                &cur_text
+                            } else {
+                                &entry.name
+                            });
                             div()
                                 .w(px(rename_w))
                                 .max_w_full()
                                 .min_w_0()
-                                .h(px(22.0))
                                 .on_mouse_down(MouseButton::Left, |_, _, cx| {
                                     cx.stop_propagation();
                                 })
@@ -3005,21 +3267,35 @@ impl HyperShellWorkspace {
                             div()
                                 .min_w_0()
                                 .flex_1()
-                                .whitespace_nowrap()
-                                .overflow_hidden()
-                                .text_ellipsis()
-                                .text_xs()
-                                .font_weight(if is_dir {
-                                    FontWeight::MEDIUM
-                                } else {
-                                    FontWeight::NORMAL
-                                })
-                                .text_color(rgb(if is_cut_remote {
-                                    theme_c.text_muted
-                                } else {
-                                    theme_c.text_primary
+                                .flex()
+                                .items_center()
+                                .gap(px(5.0))
+                                .child(
+                                    div()
+                                        .min_w_0()
+                                        .whitespace_nowrap()
+                                        .overflow_hidden()
+                                        .text_ellipsis()
+                                        .text_xs()
+                                        .font_weight(if is_dir {
+                                            FontWeight::MEDIUM
+                                        } else {
+                                            FontWeight::NORMAL
+                                        })
+                                        .text_color(rgb(if is_cut_remote {
+                                            theme_c.text_muted
+                                        } else {
+                                            theme_c.text_primary
+                                        }))
+                                        .child(entry.name.clone()),
+                                )
+                                .children(is_bookmarked_remote.then(|| {
+                                    div()
+                                        .flex_shrink_0()
+                                        .flex()
+                                        .items_center()
+                                        .child(icon(ICON_BOOKMARK, 11.5, theme_c.warning))
                                 }))
-                                .child(entry.name.clone())
                         },
                     ),
             );
@@ -3292,26 +3568,10 @@ impl HyperShellWorkspace {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, _ev, _w, cx| {
-                    let (mut changed, _) = this.commit_any_sftp_inline_rename(tab_id, cx);
+                    let mut changed = this.close_sftp_transient_inputs(tab_id, cx);
                     if this.open_dropdown_id.is_some() {
                         this.open_dropdown_id = None;
                         changed = true;
-                    }
-                    if let Some(s) = this.sftp_state_mut(tab_id) {
-                        if s.local_addr_editing {
-                            s.local_addr_editing = false;
-                            let disp = s.local_dir.display().to_string();
-                            let inp = s.local_path_input.clone();
-                            inp.update(cx, |i, cx| i.set_value(disp, cx));
-                            changed = true;
-                        }
-                        if s.remote_addr_editing {
-                            s.remote_addr_editing = false;
-                            let d = s.remote_dir.clone();
-                            let inp = s.remote_path_input.clone();
-                            inp.update(cx, |i, cx| i.set_value(d, cx));
-                            changed = true;
-                        }
                     }
                     if changed {
                         cx.notify();
@@ -3526,6 +3786,12 @@ impl HyperShellWorkspace {
                                             .items_center()
                                             .gap(px(5.0))
                                             .cursor_pointer()
+                                            .tooltip(text_tooltip(
+                                                p.clone(),
+                                                theme_c.bg_surface,
+                                                theme_c.border,
+                                                theme_c.text_primary,
+                                            ))
                                             .on_mouse_down(
                                                 MouseButton::Left,
                                                 cx.listener(move |this, _ev, _w, cx| {
@@ -3572,7 +3838,7 @@ impl HyperShellWorkspace {
                                             .child(icon(
                                                 if is_dir_bm { ICON_FOLDER_SOLID } else { ICON_FILE },
                                                 13.0,
-                                                if is_dir_bm { folder_blue } else { theme_c.text_muted },
+                                                if is_dir_bm { folder_blue } else { theme_c.accent },
                                             ))
                                             .child(
                                                 div()
@@ -3615,7 +3881,12 @@ impl HyperShellWorkspace {
                         .h_full()
                         .flex()
                         .flex_col()
-                        .child(list_box)
+                        .child(wrap_v_scroll(
+                            list_box,
+                            &self.scroll_handle(&format!("sftp:bm:{tab_id}")),
+                            true,
+                            theme,
+                        ))
                         .child(
                             div()
                                 .px(px(10.0))
@@ -3739,7 +4010,7 @@ impl HyperShellWorkspace {
                                         .text_color(rgb(theme_c.text_muted))
                                         .child(format!("可撤销步骤: {}", sftp_state.undo_stack.len())),
                                 )
-                                .child(
+                                .child(if can_undo {
                                     div()
                                         .id(("sftp-oplog-undo", tab_id))
                                         .px(px(8.0))
@@ -3758,12 +4029,31 @@ impl HyperShellWorkspace {
                                         .on_mouse_down(
                                             MouseButton::Left,
                                             cx.listener(move |this, _ev, _w, cx| {
+                                                cx.stop_propagation();
                                                 this.sftp_undo_last(tab_id, cx);
                                             }),
                                         )
                                         .child(icon(ICON_UNDO, 12.0, theme_c.accent))
-                                        .child("撤销上一操作"),
-                                ),
+                                        .child("撤销上一操作")
+                                } else {
+                                    div()
+                                        .id(("sftp-oplog-undo", tab_id))
+                                        .px(px(8.0))
+                                        .py(px(3.0))
+                                        .rounded(px(4.0))
+                                        .bg(rgb(theme_c.bg_canvas))
+                                        .border_1()
+                                        .border_color(rgb(theme_c.border))
+                                        .opacity(0.42)
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(4.0))
+                                        .text_size(px(11.0))
+                                        .text_color(rgb(theme_c.text_muted))
+                                        .cursor_default()
+                                        .child(icon(ICON_UNDO, 12.0, theme_c.text_muted))
+                                        .child("撤销上一操作")
+                                }),
                         )
                         .child(
                             div()
@@ -3784,7 +4074,12 @@ impl HyperShellWorkspace {
                                 .child(div().w(px(52.0)).flex_shrink_0().child("结果"))
                                 .child(div().w(px(56.0)).flex_shrink_0().child("可撤销")),
                         )
-                        .child(rows)
+                        .child(wrap_v_scroll(
+                            rows,
+                            &self.scroll_handle(&format!("sftp:oplog:{tab_id}")),
+                            true,
+                            theme,
+                        ))
                 }
                 SftpDrawerTab::Sync => {
                     let sync_dir_val = sftp_state.sync_direction;
@@ -4231,7 +4526,12 @@ impl HyperShellWorkspace {
                         .flex()
                         .flex_row()
                         .child(left_nav)
-                        .child(right_list)
+                        .child(wrap_v_scroll(
+                            right_list,
+                            &self.scroll_handle(&format!("sftp:tr-list:{tab_id}")),
+                            true,
+                            theme,
+                        ))
                 }
             };
 
@@ -4490,21 +4790,25 @@ impl HyperShellWorkspace {
                     )
                     .child(if is_editing {
                         div()
-                            .id(("sftp-preview-ed", tab_id))
                             .flex_1()
                             .min_h_0()
                             .p(px(8.0))
                             .child(sftp_state.preview_edit_input.clone())
                     } else {
-                        div()
-                            .id(("sftp-preview-body", tab_id))
-                            .flex_1()
-                            .min_h_0()
-                            .p(px(10.0))
-                            .overflow_y_scroll()
-                            .text_size(px(11.0))
-                            .text_color(rgb(theme_c.text_secondary))
-                            .child(content.clone())
+                        wrap_v_scroll(
+                            div()
+                                .id(("sftp-preview-body", tab_id))
+                                .flex_1()
+                                .min_h_0()
+                                .p(px(10.0))
+                                .overflow_y_scroll()
+                                .text_size(px(11.0))
+                                .text_color(rgb(theme_c.text_secondary))
+                                .child(content.clone()),
+                            &self.scroll_handle(&format!("sftp:preview:{tab_id}")),
+                            true,
+                            theme,
+                        )
                     }),
             );
         }
@@ -4624,6 +4928,10 @@ impl HyperShellWorkspace {
                     div()
                         .absolute()
                         .inset_0()
+                        .occlude()
+                        .on_scroll(|_ev: &gpui::ScrollEvent, _w, cx| {
+                            cx.stop_propagation();
+                        })
                         .flex()
                         .items_center()
                         .justify_center()
@@ -4796,7 +5104,14 @@ impl HyperShellWorkspace {
                                             "▸ 详细信息"
                                         }),
                                 )
-                                .children(batch.details_expanded.then_some(detail_list)),
+                                .children(batch.details_expanded.then(|| {
+                                    wrap_v_scroll(
+                                        detail_list,
+                                        &self.scroll_handle(&format!("sftp:tr-details:{tab_id}")),
+                                        false,
+                                        theme,
+                                    )
+                                })),
                         ),
                 );
             }

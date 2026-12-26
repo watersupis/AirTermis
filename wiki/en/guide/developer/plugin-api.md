@@ -1,51 +1,55 @@
-# Plugin API and UI Slots
+# Plugin API & Extension Slots Reference
 
-The external plugin contract is currently defined in `packages/plugin-api/`. This page is an overview; the schema and runtime source remain authoritative.
+HyperShell's plugin contract is defined in [`crates/plugin-api/src/lib.rs`](https://github.com/watersupis/HyperShell/blob/main/crates/plugin-api/src/lib.rs). Built-in and external plugins share a single manifest schema (`PluginDescriptor` / `plugin.json`), permission model (`PluginPermission`), capability flags (`PluginCapability`), and declarative UI extension slots (`PluginSlot` / `PluginContribution`).
 
-## Manifest essentials
+## 1. `plugin.json` Manifest Fields
 
-| Field | Contract |
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | `string` | Globally unique plugin ID; external plugins use reverse-domain `org.<vendor>.<name>` (alphanumeric, `.`, `-`, `_` only) |
+| `name` | `string` | Human-readable display name |
+| `version` | `string` | Independent semver starting at `0.1.0`; incremented on every update to that plugin (e.g., `0.1.1`) |
+| `description` | `string` | Short summary shown in Plugins panel |
+| `builtin` | `bool` | Built-in flag (always forced to `false` for externally installed packages) |
+| `permissions` | `PluginPermission[]` | Least-privilege permissions displayed as badges and enforced by the host gateway |
+| `capabilities` | `PluginCapability[]` | Core capabilities provided by the plugin |
+| `contributions` | `PluginContribution[]` | Declarative UI entries registered into generic host slots |
+| `command` | `string?` | Default executable for external plugins |
+| `args` | `string[]` | Default command arguments |
+
+## 2. Permission Model (`PluginPermission`)
+
+| JSON Value | Meaning |
 | --- | --- |
-| `formatVersion` | Currently `1` |
-| `id` | Stable, globally unique reverse-domain-style identifier |
-| `version` | `major.minor.patch`; increment for every installable update |
-| `apiVersion` | Host API contract version; do not increment for every plugin release |
-| `entrypoint` | Relative package path, normally `dist/index.js` |
-| `permissions` | Minimum supported permissions required by the feature |
-| `contributions` | Contribution types such as `commands`, `views`, or `settings` |
-| `ui.slots` | Host entry points and view slots actually used by the plugin |
+| `ssh_exec` | Execute commands on remote SSH hosts |
+| `sftp_access` | Read/write remote SFTP filesystems |
+| `terminal_write` | Send input to focused or broadcast terminal sessions |
+| `local_exec` | Run local commands / external plugin executables through the host gateway |
+| `network_listen` | Bind local/LAN network sockets (e.g., MCP HTTP server, SSH tunnels) |
+| `system_logs` | Read or display global SQLite audit logs |
+| `ui_panel` | Register UI contributions into host slots |
 
-The schema rejects unknown fields, duplicate permissions, and unsafe entry paths. A manifest declaration is not a user grant; the host checks authorization at call time.
+## 3. Generic UI Extension Slots (`PluginSlot`)
 
-## Current permission identifiers
+Neither the host framework nor any plugin may hardcode conditions for another plugin ID. Every UI entry is declared via `contributions` and rendered dynamically by iterating `slot_contributions(slot)`:
 
-The enum is defined in `packages/plugin-api/src/manifest.ts`:
+| JSON Value | Host Mount Point | Passed Context |
+| --- | --- | --- |
+| `activity_bar` | Left activity bar icon button | Selected `host_id` / `host_name` |
+| `terminal_toolbar` | Floating toolbar in SSH terminal tabs | Active terminal's `host_id` / `host_name` / `active_tab_title` |
+| `host_context_menu` | SSH host right-click menu | Target `host_id` / `host_name` |
+| `host_properties_action` | Host Properties modal footer | Inspected `host_id` / `host_name` |
+| `settings_tab` | Settings modal sidebar navigation | Global settings context |
+| `ops_tab` | Ops panel top sub-tabs | Active Ops `host_id` |
+| `plugin_action` | Plugins panel card actions | Global context |
 
-- Snippets: `snippets.read`, `snippets.write`, `snippets.execute`
-- Command history: `command-history.read`, `command-history.clear`
-- Sessions: `sessions.read`, `sessions.broadcast`
-- Hosts and monitoring: `hosts.read`, `monitoring.read`, `monitoring.history.delete`
-- Diagnostics, processes, and Docker: `diagnostics.local`, `processes.read`, `processes.terminate`, `docker.manage`
-- Plugin storage: `storage.read`, `storage.write`
+## 4. Permission-Gated Execution Gateway (`HostContext`)
 
-Presence in the schema does not prove that an RPC or plugin feature is fully implemented. Verify host authorization, plugin manifests, and the feature catalog.
+- External plugin contributions execute via `run_plugin_contribution`, which verifies `local_exec` plus every `required_permissions` entry declared on the contribution.
+- Only **non-secret** environment variables are injected (`HYPERSHELL_PLUGIN_ID`, `HYPERSHELL_PLUGIN_VERSION`, `HYPERSHELL_HOST_ID`, `HYPERSHELL_HOST_NAME`, `HYPERSHELL_ACTIVE_TAB`). Passwords and private keys are never passed.
+- Outputs and failures are audited in SQLite `system_logs` and surfaced via Toast notifications.
 
-## Launch entries and views
+## 5. Lifecycle & Mandatory Restart
 
-| Identifier | Meaning |
-| --- | --- |
-| `sidebar.navigation` | Manifest-driven host launch entry, not a registered view |
-| `terminal.toolbar` | Host launch entry, often with current-host context; not permission |
-| `workspace.tab` | Central workspace tab view |
-| `workspace.secondarySidebar` | Right auxiliary view |
-| `workspace.panel` | Bottom panel view |
-| `workspace.header` | Header contribution mounted under host-defined conditions |
-| `workspace.toolbar` | Plugin command toolbar contribution, not a `registerView()` slot |
-
-`registerView()` accepts supported view slots; commands use `registerCommand()`. `ui.hostContextMenu` is another host launch integration, not a DOM slot. Manifest declarations and actual registrations must agree.
-
-## Lifecycle and acceptance
-
-Every registration, listener, timer, pending operation, and other resource created by `activate(context)` must be disposable. Verify cleanup when a view closes and when a plugin is disabled, uninstalled, or loses permission. Host API errors should be handled explicitly; denied permissions must not fall back to direct IPC, filesystem, or command execution.
-
-Reference source: `packages/plugin-api/src/manifest.ts` and `runtime.ts`.
+- All plugins support enable/disable; all external plugins support uninstall and multi-select `.hsplugin` batch install/update.
+- Each change opens a dismissible restart prompt (allowing batch plugin management), and closing the Plugins tab with pending changes shows a non-dismissible restart modal so all state and background services reload cleanly.

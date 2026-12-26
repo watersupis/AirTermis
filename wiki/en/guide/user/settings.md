@@ -2,15 +2,15 @@
 
 ## Data Directory Layout
 
-HyperShell (Rust + GPUI) stores configuration and persistent state under `~/.hypershell-gpui/`:
+HyperShell (Rust + GPUI) stores configuration and persistent state under `~/.hypershell/`:
 
 | File / Directory | Purpose |
 | --- | --- |
-| `~/.hypershell-gpui/hypershell.db` | SQLite database: SSH host entries, connection history, cached host system properties, and global system logs |
-| `~/.hypershell-gpui/settings.json` | Global `AppSettings` (theme, terminal font, SFTP settings, MCP settings, `host_extras`, `custom_local_profiles`) |
-| `~/.hypershell-gpui/sftp_bookmarks.json` | Local and remote SFTP bookmarks |
-| `~/.hypershell-gpui/workspaces.json` | Saved multi-session workspace presets |
-| `~/.hypershell-gpui/plugins/` | User-installed external `.hsplugin` packages |
+| `~/.hypershell/hypershell.db` | SQLite database: SSH host entries, connection history, cached host system properties, and global system logs |
+| `~/.hypershell/settings.json` | Global `AppSettings` (theme, terminal font, SFTP settings, MCP settings, `host_extras`, `custom_local_profiles`) |
+| `~/.hypershell/sftp_bookmarks.json` | Local and remote SFTP bookmarks |
+| `~/.hypershell/workspaces.json` | Saved multi-session workspace presets |
+| `~/.hypershell/plugins/` | User-installed external `.hsplugin` packages |
 | `~/.hypershell/backups/` | Default local backup directory for SFTP backup-before-delete (configurable in SFTP settings) |
 
 ## Key Settings

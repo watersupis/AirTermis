@@ -48,6 +48,7 @@ pub struct TerminalPalette {
     pub background: RgbColor,
     pub foreground: RgbColor,
     pub cursor: RgbColor,
+    pub cursor_accent: RgbColor,
     pub selection_bg: RgbColor,
     pub ansi: [RgbColor; 16],
 }
@@ -98,6 +99,7 @@ const DEFAULT_DARK_TERMINAL: TerminalPalette = TerminalPalette {
     background: RgbColor::hex(0x07111f),
     foreground: RgbColor::hex(0xe2e8f0),
     cursor: RgbColor::hex(0x38bdf8),
+    cursor_accent: RgbColor::hex(0x07111f),
     selection_bg: RgbColor::hex(0x1e3a5f),
     ansi: DARK_ANSI,
 };
@@ -138,6 +140,7 @@ const fn dark_theme(
             background: RgbColor::hex(canvas),
             foreground: RgbColor::hex(text_primary),
             cursor: RgbColor::hex(accent),
+            cursor_accent: RgbColor::hex(canvas),
             selection_bg: RgbColor::hex(hover),
             ansi: DARK_ANSI,
         },
@@ -250,4 +253,237 @@ pub fn all_themes() -> &'static [AppTheme] {
 
 pub fn theme_by_id(id: ThemeId) -> &'static AppTheme {
     THEMES.iter().find(|t| t.id == id).unwrap_or(&THEMES[0])
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct BuiltinTerminalTheme {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub palette: TerminalPalette,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CustomTerminalTheme {
+    pub id: String,
+    pub name: String,
+    pub background: String,
+    pub foreground: String,
+    pub cursor: String,
+    #[serde(default)]
+    pub cursor_accent: String,
+    pub selection_bg: String,
+    #[serde(default)]
+    pub black: String,
+    pub red: String,
+    pub green: String,
+    pub yellow: String,
+    pub blue: String,
+    pub magenta: String,
+    pub cyan: String,
+    #[serde(default)]
+    pub white: String,
+    #[serde(default)]
+    pub bright_black: String,
+    #[serde(default)]
+    pub bright_red: String,
+    #[serde(default)]
+    pub bright_green: String,
+    #[serde(default)]
+    pub bright_yellow: String,
+    #[serde(default)]
+    pub bright_blue: String,
+    #[serde(default)]
+    pub bright_magenta: String,
+    #[serde(default)]
+    pub bright_cyan: String,
+    #[serde(default)]
+    pub bright_white: String,
+}
+
+fn parse_rgb_hex(s: &str, fallback: u32) -> RgbColor {
+    let clean = s.trim().trim_start_matches('#');
+    if clean.is_empty() {
+        return RgbColor::hex(fallback);
+    }
+    let val = u32::from_str_radix(clean, 16).unwrap_or(fallback);
+    RgbColor::hex(val)
+}
+
+impl CustomTerminalTheme {
+    pub fn to_palette(&self) -> TerminalPalette {
+        let bg = parse_rgb_hex(&self.background, 0x07111f);
+        let fg = parse_rgb_hex(&self.foreground, 0xe2e8f0);
+        let cursor = parse_rgb_hex(&self.cursor, 0x38bdf8);
+        let cursor_accent = parse_rgb_hex(&self.cursor_accent, bg.to_u32());
+        let sel = parse_rgb_hex(&self.selection_bg, 0x1e3a5f);
+        let black = parse_rgb_hex(&self.black, bg.to_u32());
+        let red = parse_rgb_hex(&self.red, 0xf87171);
+        let green = parse_rgb_hex(&self.green, 0x34d399);
+        let yellow = parse_rgb_hex(&self.yellow, 0xfbbf24);
+        let blue = parse_rgb_hex(&self.blue, 0x60a5fa);
+        let magenta = parse_rgb_hex(&self.magenta, 0xc084fc);
+        let cyan = parse_rgb_hex(&self.cyan, 0x22d3ee);
+        let white = parse_rgb_hex(&self.white, fg.to_u32());
+        let b_black = parse_rgb_hex(&self.bright_black, 0x475569);
+        let b_red = parse_rgb_hex(&self.bright_red, red.to_u32());
+        let b_green = parse_rgb_hex(&self.bright_green, green.to_u32());
+        let b_yellow = parse_rgb_hex(&self.bright_yellow, yellow.to_u32());
+        let b_blue = parse_rgb_hex(&self.bright_blue, blue.to_u32());
+        let b_magenta = parse_rgb_hex(&self.bright_magenta, magenta.to_u32());
+        let b_cyan = parse_rgb_hex(&self.bright_cyan, cyan.to_u32());
+        let b_white = parse_rgb_hex(&self.bright_white, 0xf8fafc);
+        TerminalPalette {
+            background: bg,
+            foreground: fg,
+            cursor,
+            cursor_accent,
+            selection_bg: sel,
+            ansi: [
+                black, red, green, yellow, blue, magenta, cyan, white,
+                b_black, b_red, b_green, b_yellow, b_blue, b_magenta, b_cyan, b_white,
+            ],
+        }
+    }
+}
+
+const DRACULA_PALETTE: TerminalPalette = TerminalPalette {
+    background: RgbColor::hex(0x282a36),
+    foreground: RgbColor::hex(0xf8f8f2),
+    cursor: RgbColor::hex(0xff79c6),
+    cursor_accent: RgbColor::hex(0x282a36),
+    selection_bg: RgbColor::hex(0x44475a),
+    ansi: [
+        RgbColor::hex(0x21222c), RgbColor::hex(0xff5555), RgbColor::hex(0x50fa7b), RgbColor::hex(0xf1fa8c),
+        RgbColor::hex(0xbd93f9), RgbColor::hex(0xff79c6), RgbColor::hex(0x8be9fd), RgbColor::hex(0xf8f8f2),
+        RgbColor::hex(0x6272a4), RgbColor::hex(0xff6e6e), RgbColor::hex(0x69ff94), RgbColor::hex(0xffffa5),
+        RgbColor::hex(0xd6acff), RgbColor::hex(0xff92df), RgbColor::hex(0xa4ffff), RgbColor::hex(0xffffff),
+    ],
+};
+
+const MONOKAI_PALETTE: TerminalPalette = TerminalPalette {
+    background: RgbColor::hex(0x272822),
+    foreground: RgbColor::hex(0xf8f8f2),
+    cursor: RgbColor::hex(0xf8f8f0),
+    cursor_accent: RgbColor::hex(0x272822),
+    selection_bg: RgbColor::hex(0x49483e),
+    ansi: [
+        RgbColor::hex(0x272822), RgbColor::hex(0xf92672), RgbColor::hex(0xa6e22e), RgbColor::hex(0xf4bf75),
+        RgbColor::hex(0x66d9ef), RgbColor::hex(0xae81ff), RgbColor::hex(0xa1efe4), RgbColor::hex(0xf8f8f2),
+        RgbColor::hex(0x75715e), RgbColor::hex(0xf92672), RgbColor::hex(0xa6e22e), RgbColor::hex(0xe6db74),
+        RgbColor::hex(0x66d9ef), RgbColor::hex(0xae81ff), RgbColor::hex(0xa1efe4), RgbColor::hex(0xf9f8f5),
+    ],
+};
+
+const SOLARIZED_DARK_PALETTE: TerminalPalette = TerminalPalette {
+    background: RgbColor::hex(0x002b36),
+    foreground: RgbColor::hex(0x839496),
+    cursor: RgbColor::hex(0x93a1a1),
+    cursor_accent: RgbColor::hex(0x002b36),
+    selection_bg: RgbColor::hex(0x073642),
+    ansi: [
+        RgbColor::hex(0x073642), RgbColor::hex(0xdc322f), RgbColor::hex(0x859900), RgbColor::hex(0xb58900),
+        RgbColor::hex(0x268bd2), RgbColor::hex(0xd33682), RgbColor::hex(0x2aa198), RgbColor::hex(0xeee8d5),
+        RgbColor::hex(0x002b36), RgbColor::hex(0xcb4b16), RgbColor::hex(0x586e75), RgbColor::hex(0x657b83),
+        RgbColor::hex(0x839496), RgbColor::hex(0x6c71c4), RgbColor::hex(0x93a1a1), RgbColor::hex(0xfdf6e3),
+    ],
+};
+
+const NORD_PALETTE: TerminalPalette = TerminalPalette {
+    background: RgbColor::hex(0x2e3440),
+    foreground: RgbColor::hex(0xd8dee9),
+    cursor: RgbColor::hex(0x88c0d0),
+    cursor_accent: RgbColor::hex(0x2e3440),
+    selection_bg: RgbColor::hex(0x434c5e),
+    ansi: [
+        RgbColor::hex(0x3b4252), RgbColor::hex(0xbf616a), RgbColor::hex(0xa3be8c), RgbColor::hex(0xebcb8b),
+        RgbColor::hex(0x81a1c1), RgbColor::hex(0xb48ead), RgbColor::hex(0x88c0d0), RgbColor::hex(0xe5e9f0),
+        RgbColor::hex(0x4c566a), RgbColor::hex(0xbf616a), RgbColor::hex(0xa3be8c), RgbColor::hex(0xebcb8b),
+        RgbColor::hex(0x81a1c1), RgbColor::hex(0xb48ead), RgbColor::hex(0x8fbcbb), RgbColor::hex(0xeceff4),
+    ],
+};
+
+const TOKYO_NIGHT_PALETTE: TerminalPalette = TerminalPalette {
+    background: RgbColor::hex(0x1a1b26),
+    foreground: RgbColor::hex(0xc0caf5),
+    cursor: RgbColor::hex(0x7aa2f7),
+    cursor_accent: RgbColor::hex(0x1a1b26),
+    selection_bg: RgbColor::hex(0x33467c),
+    ansi: [
+        RgbColor::hex(0x15161e), RgbColor::hex(0xf7768e), RgbColor::hex(0x9ece6a), RgbColor::hex(0xe0af68),
+        RgbColor::hex(0x7aa2f7), RgbColor::hex(0xbb9af7), RgbColor::hex(0x7dcfff), RgbColor::hex(0xa9b1d6),
+        RgbColor::hex(0x414868), RgbColor::hex(0xf7768e), RgbColor::hex(0x9ece6a), RgbColor::hex(0xe0af68),
+        RgbColor::hex(0x7aa2f7), RgbColor::hex(0xbb9af7), RgbColor::hex(0x7dcfff), RgbColor::hex(0xc0caf5),
+    ],
+};
+
+const SOLARIZED_LIGHT_PALETTE: TerminalPalette = TerminalPalette {
+    background: RgbColor::hex(0xfdf6e3),
+    foreground: RgbColor::hex(0x657b83),
+    cursor: RgbColor::hex(0x586e75),
+    cursor_accent: RgbColor::hex(0xfdf6e3),
+    selection_bg: RgbColor::hex(0xeee8d5),
+    ansi: [
+        RgbColor::hex(0x073642), RgbColor::hex(0xdc322f), RgbColor::hex(0x859900), RgbColor::hex(0xb58900),
+        RgbColor::hex(0x268bd2), RgbColor::hex(0xd33682), RgbColor::hex(0x2aa198), RgbColor::hex(0xeee8d5),
+        RgbColor::hex(0x002b36), RgbColor::hex(0xcb4b16), RgbColor::hex(0x586e75), RgbColor::hex(0x657b83),
+        RgbColor::hex(0x839496), RgbColor::hex(0x6c71c4), RgbColor::hex(0x93a1a1), RgbColor::hex(0xfdf6e3),
+    ],
+};
+
+const BUILTIN_TERMINAL_THEMES: &[BuiltinTerminalTheme] = &[
+    BuiltinTerminalTheme {
+        id: "default",
+        label: "Default",
+        palette: DEFAULT_DARK_TERMINAL,
+    },
+    BuiltinTerminalTheme {
+        id: "dracula",
+        label: "Dracula",
+        palette: DRACULA_PALETTE,
+    },
+    BuiltinTerminalTheme {
+        id: "monokai",
+        label: "Monokai",
+        palette: MONOKAI_PALETTE,
+    },
+    BuiltinTerminalTheme {
+        id: "solarized-dark",
+        label: "Solarized Dark",
+        palette: SOLARIZED_DARK_PALETTE,
+    },
+    BuiltinTerminalTheme {
+        id: "nord",
+        label: "Nord",
+        palette: NORD_PALETTE,
+    },
+    BuiltinTerminalTheme {
+        id: "tokyo-night",
+        label: "Tokyo Night",
+        palette: TOKYO_NIGHT_PALETTE,
+    },
+    BuiltinTerminalTheme {
+        id: "solarized-light",
+        label: "Solarized Light",
+        palette: SOLARIZED_LIGHT_PALETTE,
+    },
+];
+
+pub fn builtin_terminal_themes() -> &'static [BuiltinTerminalTheme] {
+    BUILTIN_TERMINAL_THEMES
+}
+
+pub fn resolve_terminal_palette(
+    terminal_theme_id: &str,
+    custom_themes: &[CustomTerminalTheme],
+) -> TerminalPalette {
+    if let Some(bt) = BUILTIN_TERMINAL_THEMES
+        .iter()
+        .find(|t| t.id == terminal_theme_id)
+    {
+        return bt.palette;
+    }
+    if let Some(ct) = custom_themes.iter().find(|t| t.id == terminal_theme_id) {
+        return ct.to_palette();
+    }
+    DEFAULT_DARK_TERMINAL
 }

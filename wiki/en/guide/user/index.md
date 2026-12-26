@@ -1,19 +1,19 @@
 # User Guide
 
-HyperShell is a desktop terminal workbench centered on SSH. Manage hosts and sessions, then enable optional features such as SFTP, local terminals, serial connections, recording, tunnels, and external plugins.
+HyperShell v0.4.0 is a native desktop SSH operations workbench built with **Rust + GPUI**. Manage SSH hosts, local shells, and WSL distros alongside dual-pane SFTP, SSH tunnels, a native HTTP MCP server, multiline Quick Commands with Broadcast, and modular `.hsplugin` extensions.
 
-## Start here
+## Getting Started
 
-- [First connection and file transfer](./first-connection): add a host, verify its fingerprint, open a terminal, and use SFTP.
-- [Local terminal and serial](./local-and-serial): configure local shell and serial sessions.
-- [Settings and data](./settings): review terminal options, recording, idle disconnect, and backups.
-- [Features and plugins](./features): review available features, how to open them, and known limitations.
+- [First Connection & File Transfer](./first-connection): Add hosts, configure key/password auth, open terminals and dual-pane SFTP.
+- [Local Shells & Serial](./local-and-serial): Auto-detect PowerShell / CMD / WSL and configure custom local profiles.
+- [Settings & Data](./settings): Configure themes, terminal options, SFTP transfer policies, MCP server, and SQLite backups.
+- [Features & Plugin Catalog](./features): Full feature matrix, built-in/external plugin list, and versioning rules.
+- [Releases](./releases): Highlights of the v0.4.0 Rust + GPUI rewrite and legacy archive info.
+- [Troubleshooting](./troubleshooting): Diagnose SSH/SFTP, IME input, MCP auth, and plugin lifecycle issues.
 
-## Common tasks
+## Common Workflows
 
-1. Use Quick Connect for a one-time SSH target, or save a host for later.
-2. Double-click a host to open a terminal; a single click selects it.
-3. Enable optional built-in plugins in **Settings > Plugins** and restart when requested.
-4. Review the publisher and requested permissions before installing an external `.hspkg` package.
-
-The UI may change between releases. Check plugin status and limitations if an entry is unavailable.
+1. **Single-click** a host in the sidebar to select it, **double-click** to open an SSH terminal, or click the folder icon in the Hosts header to open SFTP for the selected host.
+2. Press `Ctrl+K` for Quick Search to jump across hosts, local shells, and workbench views.
+3. Open **Quick Commands** on the right sidebar to run multiline snippets, or focus a host SSH terminal and toggle **Broadcast** to dispatch commands to multiple hosts simultaneously.
+4. Open **Plugins** from the left activity bar to enable/disable built-in or external plugins, multi-select install/update `.hsplugin` archives, and restart when prompted.

@@ -52,7 +52,7 @@ cargo build --release --bin hypershell
 
 ## 运行时数据目录（务必保持向后兼容）
 
-用户数据默认存放在 `~/.hypershell-gpui/`（为兼容已存量用户配置，暂不随意改名）：
+用户数据默认存放在 `~/.hypershell/`（首次启动若检测到旧目录 `~/.hypershell-gpui/` 会自动迁移）：
 - `hypershell.db`：SQLite 数据库（主机列表、连接历史、主机系统属性缓存、系统日志）
 - `settings.json`：`AppSettings`（含 `sftp`、`mcp`、`host_extras`、`custom_local_profiles` 等，新增字段必须加 `#[serde(default)]`）
 - `sftp_bookmarks.json`：SFTP 本地/远程收藏书签
@@ -67,5 +67,5 @@ cargo build --release --bin hypershell
 4. **Windows 无黑窗**：`apps/hypershell/src/main.rs` 启用 `#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]`（或按需隐藏控制台），调用子进程时注意 `CREATE_NO_WINDOW`。
 5. **插件版本与解耦规范**：
    - 所有内置/外置插件版本均独立维护，从 `0.1.0` 起步（不继承主工程 `workspace.package.version`）；每更新一次某插件的功能，对应插件的 `Cargo.toml` 与 `plugin.json`（或内置描述）版本号自动递增（如 `0.1.0` -> `0.1.1`）。
-   - 插件通过 `crates/plugin-api` 声明 `permissions: Vec<PluginPermission>` 与 `capabilities: Vec<PluginCapability>`；主 UI 框架（`crates/ui`）必须通过 `has_capability` / `plugin_has_permission` 接口判断是否渲染对应入口或允许执行，严禁硬编码具体插件 ID，插件之间也不得直接耦合。
+   - 插件通过 `crates/plugin-api` 声明 `permissions: Vec<PluginPermission>`、`capabilities: Vec<PluginCapability>` 与通用 UI 扩展槽位 `contributions: Vec<PluginContribution>`（`ActivityBar` / `TerminalToolbar` / `HostContextMenu` / `PluginAction`）；主 UI 框架（`crates/ui`）必须通过 `has_capability`、`plugin_has_permission` 与 `slot_contributions` 接口动态渲染与权限门控，严禁硬编码具体插件 ID，插件之间也不得直接耦合。
 6. **编码与 Git 纪律**：新增/修改文件统一使用 UTF-8 无 BOM；未经用户明确要求，不自动执行 `git commit`、`git push` 或修改远程分支；操作本地进程时避免误杀当前正在提供 MCP 服务的 `hypershell` 进程。

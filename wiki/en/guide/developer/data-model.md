@@ -1,34 +1,24 @@
-# Data Model and Migrations
+# Data Model & SQLite Storage
 
-Database fields and upgrade order are defined by `packages/db/src/migrations/`; repository behavior is defined by `packages/db/src/repositories/`. This page is a domain map rather than a copied field inventory that could drift.
+HyperShell v0.4.0 uses `rusqlite 0.44` (bundled SQLite) to persist state in `~/.hypershell/hypershell.db`, managed by `crates/storage/src/lib.rs`.
 
-## Data domains
+## Core Tables
 
-| Domain | Representative data | Starting points |
+| Table | Purpose | Key Fields |
 | --- | --- | --- |
-| Connection profiles | Hosts, groups, tags, auth profiles, host environment variables | `001_init.sql` and later host migrations |
-| Terminal and recovery | Sessions, saved sessions, workspace/layout state, plugin recovery data | `010_saved_sessions.sql`, `016_saved_sessions_transports.sql`, `020_saved_session_plugin_data.sql` |
-| Files and operations | SFTP bookmarks and operation history | `002_sftp_bookmarks.sql`, `019_sftp_operation_logs.sql` |
-| Local and serial | Serial profiles, local profiles, and their environment variables | `001_init.sql`, `015_local_profiles.sql` |
-| App and extensions | App settings and plugin storage | `001_init.sql`, `021_plugin_storage.sql` |
-| Trust and history | Host fingerprints, connection history, and recordings | `007_host_fingerprints.sql`, `008_session_recordings.sql`, `009_connection_history.sql`, `022_session_recording_file_path.sql` |
+| `hosts` | Saved SSH hosts | `id`, `name`, `hostname`, `port`, `username`, `group_name`, `color`, `password`, `identity_file`, `passphrase` |
+| `connection_history` | Connection history | `host_id`, `label`, `target`, `kind` (`ssh` / `local` / `sftp`), `connected_at` |
+| `host_properties` | Cached host system properties | Auto-collected on SSH connect: OS, kernel, CPU, memory, disk, uptime, and negotiated SSH algorithms |
+| `system_logs` | Global audit logs | `timestamp`, `level`, `source` (`app` / `ssh` / `sftp` / `mcp` / `plugin`), `message`, `detail` (MCP contexts & SFTP delete details) |
+| `tunnels` | SSH port-forward profiles | `id`, `host_id`, `name`, `local_host`, `local_port`, `remote_host`, `remote_port` |
 
-Migration numbers describe upgrade history and do not imply one table per migration. Check the current set under `packages/db/src/migrations/` and the `openDatabase()` runner in `packages/db/src/index.ts`. Do not infer the schema version from older documentation.
+## JSON Configuration Files
 
-## Change rules
+- `settings.json`: Global `AppSettings` (theme, terminal, SFTP, MCP, `disabled_plugins`, `uninstalled_plugins`, multiline `quick_snippets`, `host_extras`, `custom_local_profiles`).
+- `sftp_bookmarks.json`: Local and remote SFTP bookmarks.
+- `workspaces.json`: Saved multi-pane workspace presets.
 
-- Add columns, indexes, and tables with a new forward migration. Do not rewrite a released migration to describe a new upgrade path.
-- Preserve existing user databases. Consider repeated startup, empty databases, and old data; verify the migration runner's actual transaction and idempotency guarantees.
-- Shared tables and database infrastructure belong in `packages/db/`. Keep plugin-private state with its owning plugin API/repository rather than teaching generic repositories plugin internals.
-- Keep plugin extensions to saved-session state opaque; document the source and compatibility window when migrating a legacy plugin-specific column.
-- Update repositories, shared types/schemas when exposed across processes, tests, and backup/restore paths together.
+## Backup & Recovery
 
-## Verification
-
-At minimum, test fresh database initialization, an old-database upgrade, repository reads/writes, and failure paths. Schema changes should also cover backup/restore and session recovery behavior. Run the database Vitest project:
-
-```powershell
-pnpm exec vitest run --project @hypershell/db
-```
-
-Migration SQL and repository implementations are authoritative; historical field inventories are not.
+- Create and restore SQLite backups under `~/.hypershell/backups/` from **Settings → Backup**.
+- SFTP delete confirmation includes a **Backup to local archive before deleting** option and logs full deleted item details to `system_logs`.

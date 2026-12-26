@@ -1,43 +1,47 @@
-# Environment and Startup
+# Getting Started
 
-HyperShell v0.4.0 is a pure Rust Cargo workspace and no longer requires Node.js, pnpm, or Electron.
+HyperShell v0.4.0 is a pure **Rust + GPUI 0.3** native desktop application. No Node.js, Electron, or `pnpm` toolchain is required to build or run the app (Node.js is only needed if you preview the VitePress wiki locally).
 
-## Requirements
+## 1. Prerequisites
 
-- **Rust Toolchain**: Stable Rust supporting Edition 2024 (install via [rustup](https://rustup.rs/)).
-- **Windows**: Visual Studio Build Tools 2022 with the "Desktop development with C++" workload.
-- **Linux**: X11 / Wayland / Vulkan and font development libraries:
-  ```bash
-  sudo apt-get update
-  sudo apt-get install -y libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libxkbcommon-x11-dev libfontconfig1-dev libvulkan-dev pkg-config
-  ```
-- **macOS**: Xcode Command Line Tools (`xcode-select --install`).
+- **Rust Toolchain**: Latest Stable Rust via `rustup` (Rust 2024 Edition).
+- **Windows**: Visual Studio Build Tools (MSVC C++ workload for GPUI DirectX/Win32 backend).
+- **Linux / macOS**: Standard platform C/C++ toolchain and GPUI graphics libraries (`libxcb`, `libxkbcommon`, Vulkan on Linux).
 
-## Clone and Run
+## 2. Clone & Verify
 
 ```powershell
 git clone https://github.com/watersupis/HyperShell.git
 cd HyperShell
 
-# Run full desktop workbench
-cargo run --bin hypershell
+# Workspace type & compile check
+cargo check --workspace
+
+# Run unit tests
+cargo test --workspace
 ```
 
-## Standalone Launch Modes
+## 3. Launch Modes
 
 ```powershell
-# Launch standalone SFTP window
+# Full desktop workbench
+cargo run --bin hypershell
+
+# Standalone SFTP window (host sidebar + SFTP tab only)
 cargo run --bin hypershell -- --sftp-only
+cargo run --bin hypershell -- --sftp-only --host my-server
 
-# Launch standalone SFTP window for a specific host
-cargo run --bin hypershell -- --sftp-only --host <name-or-id>
-
-# Run headless native MCP server
+# Headless MCP server (enforces mcp_server capability & network_listen permission)
 cargo run --bin hypershell -- --mcp-only
+
+# Optimized release binary (no console window on Windows)
+cargo build --release --bin hypershell
 ```
 
-## Preview Wiki Locally
+## 4. Preview Wiki Locally (Optional)
 
-```bash
-npx --yes vitepress@1.6.3 dev wiki
+```powershell
+cd wiki
+npm install
+npm run docs:dev
 ```

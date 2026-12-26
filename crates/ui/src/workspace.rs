@@ -1,10 +1,11 @@
 use crate::context_menu::{ContextAction, ContextMenuItem, ContextMenuState};
 use crate::icons::{
-    ICON_ACTIVITY, ICON_ARROW_LEFT, ICON_ARROW_RIGHT, ICON_BROADCAST, ICON_CHEVRON_DOWN,
-    ICON_CHEVRON_RIGHT, ICON_CLOSE, ICON_CMD, ICON_DOCKER, ICON_EYE, ICON_EYE_OFF, ICON_FOLDER,
-    ICON_GRID, ICON_LIST, ICON_LOGS, ICON_MAXIMIZE, ICON_MINIMIZE, ICON_MOON, ICON_MORE_HORIZONTAL,
-    ICON_NETWORK, ICON_PLUS, ICON_POWERSHELL, ICON_PUZZLE, ICON_RECORD, ICON_RESTORE, ICON_SEARCH,
-    ICON_SERVER, ICON_SETTINGS, ICON_SUN, ICON_TERMINAL, ICON_TEXT_LOG, ICON_WSL, icon,
+    ICON_ACTIVITY, ICON_BROADCAST, ICON_CHEVRON_DOWN, ICON_CHEVRON_RIGHT, ICON_CLOCK, ICON_CLOSE,
+    ICON_CMD, ICON_CPU, ICON_DOCKER, ICON_DOWNLOAD, ICON_EYE, ICON_EYE_OFF, ICON_FOLDER,
+    ICON_GITHUB, ICON_GLOBE, ICON_GRID, ICON_LIST, ICON_LOGS, ICON_MAXIMIZE, ICON_MINIMIZE,
+    ICON_MOON, ICON_MORE_HORIZONTAL, ICON_NETWORK, ICON_PLUS, ICON_POWERSHELL, ICON_PUZZLE,
+    ICON_RECORD, ICON_RESTORE, ICON_SEARCH, ICON_SERVER, ICON_SETTINGS, ICON_SUN, ICON_TERMINAL,
+    ICON_TEXT_LOG, ICON_TRIANGLE_LEFT, ICON_TRIANGLE_RIGHT, ICON_WSL, icon,
 };
 use crate::right_sidebar::{
     QuickCommandsTab, RightMonitorTab, RightSidebarMode, SavedWorkspacePreset, hypershell_data_dir,
@@ -24,12 +25,16 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, WindowControlArea, div, px, rgb,
 };
 use hypershell_core::{
-    AppSettings, CustomLocalProfile, HostExtraConfig, Locale, SavedSessionTab, SshHostEntry,
-    SystemLogEntry, ThemeVariant, TunnelProfile, t, theme_by_id,
+    AppSettings, CustomLocalProfile, CustomTerminalTheme, HostExtraConfig, Locale, SavedSessionTab,
+    SshHostEntry, SystemLogEntry, ThemeVariant, TunnelProfile, builtin_terminal_themes,
+    resolve_terminal_palette, t, theme_by_id,
 };
 use hypershell_plugins::{
-    PluginCapability, PluginDescriptor, PluginPermission,
-    docker_manager::{DockerContainer, docker_action, fetch_docker_containers},
+    PluginCapability, PluginContribution, PluginDescriptor, PluginInvocationContext,
+    PluginPermission, PluginSlot,
+    docker_manager::{
+        ContainerRuntime, DockerContainer, container_action, fetch_container_logs, fetch_containers,
+    },
     host_monitor::{HostMetrics, fetch_host_metrics},
     install_or_update_external_plugin, list_active_plugins,
     mcp::{McpServerHandle, spawn_mcp_server_background},
@@ -38,7 +43,7 @@ use hypershell_plugins::{
         RemotePort, RemoteProcess, fetch_ports, fetch_process_cwd, fetch_processes,
         kill_remote_process,
     },
-    run_external_plugin, scaffold_external_plugin,
+    run_external_plugin, run_plugin_contribution, scaffold_external_plugin,
     sftp::{
         RemoteFileEntry, sftp_chmod, sftp_download_file, sftp_list_dir, sftp_mkdir,
         sftp_read_file, sftp_remove, sftp_rename, sftp_upload_file, sftp_write_file,
@@ -70,6 +75,8 @@ pub enum SessionKind {
     Sftp,
     Monitor,
     Ops,
+    Containers,
+    Tunnels,
     Plugins,
     Logs,
 }
@@ -133,6 +140,8 @@ pub(crate) struct SftpState {
     pub inline_rename_local: Option<(PathBuf, Entity<TextInput>)>,
     pub inline_rename_remote: Option<(String, Entity<TextInput>)>,
     pub last_local_click: Option<(PathBuf, std::time::Instant)>,
+    pub pending_rename_local: Option<(PathBuf, String)>,
+    pub pending_rename_remote: Option<(String, String)>,
     pub last_remote_click: Option<(String, std::time::Instant)>,
     pub clipboard: Option<SftpClipboardItem>,
     pub focus_handle: gpui::FocusHandle,
@@ -140,6 +149,7 @@ pub(crate) struct SftpState {
     pub remote_scroll: gpui::ScrollHandle,
     pub local_bc_scroll: gpui::ScrollHandle,
     pub remote_bc_scroll: gpui::ScrollHandle,
+    pub local_loading: bool,
     pub remote_loading: bool,
     pub remote_only: bool,
     pub local_path_input: Entity<TextInput>,
@@ -188,6 +198,13 @@ pub(crate) enum ActiveResize {
     LeftSidebar {
         start_x: f32,
         start_w: f32,
+    },
+    PaneSplit {
+        path: Vec<bool>,
+        vertical: bool,
+        start_position: f32,
+        start_ratio: f32,
+        extent: f32,
     },
     RightSidebar {
         start_x: f32,
@@ -243,6 +260,48 @@ pub(crate) fn truncate_ellipsis(text: &str, max_chars: usize) -> String {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MonitorTimeRange {
+    Live,   // 最近 5 分钟
+    Hour1,  // 最近 1 小时
+    Today,  // 今天
+    Days7,  // 最近 7 天
+}
+
+impl MonitorTimeRange {
+    pub fn label(&self) -> &'static str {
+        match self {
+            MonitorTimeRange::Live => "实时",
+            MonitorTimeRange::Hour1 => "1小时",
+            MonitorTimeRange::Today => "今天",
+            MonitorTimeRange::Days7 => "最近七天",
+        }
+    }
+
+    pub fn window_secs(&self) -> u64 {
+        match self {
+            MonitorTimeRange::Live => 300,
+            MonitorTimeRange::Hour1 => 3600,
+            MonitorTimeRange::Today => 86_400,
+            MonitorTimeRange::Days7 => 7 * 86_400,
+        }
+    }
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub(crate) struct MonitorSample {
+    pub ts: u64,
+    pub load1: f32,
+    pub load5: f32,
+    pub load15: f32,
+    pub cpu_pct: f32,
+    pub mem_pct: f32,
+    pub disk_read_kbs: f32,
+    pub disk_write_kbs: f32,
+    pub net_tx_kbs: f32,
+    pub net_rx_kbs: f32,
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct MonitorHostSnapshot {
     pub host_name: String,
@@ -252,11 +311,18 @@ pub(crate) struct MonitorHostSnapshot {
 
 #[derive(Debug, Clone)]
 pub(crate) struct MonitorState {
+    pub selected_host_id: Option<String>,
+    pub host_dropdown_open: bool,
+    pub time_range: MonitorTimeRange,
     pub watched_host_ids: Vec<String>,
     pub snapshots: Vec<MonitorHostSnapshot>,
+    pub latest_by_host: HashMap<String, MonitorHostSnapshot>,
+    pub history: HashMap<String, Vec<MonitorSample>>,
+    pub last_io_counters: HashMap<String, (u64, u64, u64, u64, u64)>,
     pub interval_secs: u64,
     pub paused: bool,
     pub is_refreshing: bool,
+    pub refresh_pending: bool,
     pub status: String,
 }
 
@@ -264,8 +330,6 @@ pub(crate) struct MonitorState {
 pub(crate) enum OpsSubTab {
     Processes,
     Ports,
-    Docker,
-    Tunnels,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -291,6 +355,7 @@ pub(crate) enum PortSortField {
 #[derive(Debug, Clone)]
 pub(crate) struct OpsState {
     pub host_id: Option<String>,
+    pub host_dropdown_open: bool,
     pub sub_tab: OpsSubTab,
     pub filter_input: Entity<TextInput>,
     pub processes: Vec<RemoteProcess>,
@@ -298,12 +363,24 @@ pub(crate) struct OpsState {
     pub selected_port_key: Option<String>,
     pub selected_pid_detail: Option<String>,
     pub ports: Vec<RemotePort>,
-    pub containers: Vec<DockerContainer>,
     pub auto_refresh_secs: u64,
     pub proc_sort: (ProcSortField, bool),
     pub port_sort: (PortSortField, bool),
     pub list_scroll: gpui::ScrollHandle,
     pub is_loading: bool,
+    pub refresh_generation: u64,
+    pub status: String,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct ContainerState {
+    pub host_id: Option<String>,
+    pub host_dropdown_open: bool,
+    pub runtime: ContainerRuntime,
+    pub filter_input: Entity<TextInput>,
+    pub containers: Vec<DockerContainer>,
+    pub is_loading: bool,
+    pub refresh_generation: u64,
     pub status: String,
 }
 
@@ -316,6 +393,8 @@ pub(crate) enum TabBody {
     Sftp(SftpState),
     Monitor,
     Ops,
+    Containers,
+    Tunnels,
     Plugins,
     Logs,
 }
@@ -341,6 +420,7 @@ pub(crate) enum SettingsSection {
     Mcp,
     Backup,
     Updates,
+    About,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -427,6 +507,59 @@ pub(crate) enum ActiveModal {
     PluginRestartRequired {
         force_mandatory: bool,
     },
+    QuickCmdConfirm {
+        snippet_id: Option<String>,
+        title: String,
+        command: String,
+        execute_enter: bool,
+    },
+    SftpHashToolConfirm {
+        decision: std::sync::Arc<std::sync::atomic::AtomicU8>,
+        message: String,
+        install_failed: bool,
+    },
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct SshKeyCacheItem {
+    pub name: String,
+    pub full_path: String,
+    pub has_public: bool,
+    pub fingerprint: String,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct CustomThemeDraft {
+    pub base_id: String,
+    pub name: Entity<TextInput>,
+    pub background: Entity<TextInput>,
+    pub foreground: Entity<TextInput>,
+    pub cursor: Entity<TextInput>,
+    pub cursor_accent: Entity<TextInput>,
+    pub selection_bg: Entity<TextInput>,
+    pub black: Entity<TextInput>,
+    pub red: Entity<TextInput>,
+    pub green: Entity<TextInput>,
+    pub yellow: Entity<TextInput>,
+    pub blue: Entity<TextInput>,
+    pub magenta: Entity<TextInput>,
+    pub cyan: Entity<TextInput>,
+    pub white: Entity<TextInput>,
+    pub bright_black: Entity<TextInput>,
+    pub bright_red: Entity<TextInput>,
+    pub bright_green: Entity<TextInput>,
+    pub bright_yellow: Entity<TextInput>,
+    pub bright_blue: Entity<TextInput>,
+    pub bright_magenta: Entity<TextInput>,
+    pub bright_cyan: Entity<TextInput>,
+    pub bright_white: Entity<TextInput>,
+}
+
+#[derive(Default)]
+pub(crate) struct BroadcastRouter {
+    pub enabled: bool,
+    pub target_tabs: HashSet<usize>,
+    pub writers: HashMap<usize, std::sync::Arc<dyn Fn(&[u8]) + Send + Sync>>,
 }
 
 fn shell_icon(id: &str) -> &'static str {
@@ -547,22 +680,81 @@ pub(crate) struct PaneGroup {
     pub active_tab_id: Option<usize>,
 }
 
+type PaneTabLayout = (bool, u32, bool, u32, Option<usize>, Vec<usize>, u32, usize);
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum TabCloseScope {
+    Others,
+    Right,
+    OtherPanes,
+}
+
+pub(crate) fn tab_close_targets(panes: &[PaneGroup], pivot: usize, scope: TabCloseScope) -> Vec<usize> {
+    let Some(pane) = panes.iter().find(|pane| pane.tab_ids.contains(&pivot)) else { return Vec::new(); };
+    match scope {
+        TabCloseScope::Others => pane.tab_ids.iter().copied().filter(|id| *id != pivot).collect(),
+        TabCloseScope::Right => pane.tab_ids.iter().copied().skip_while(|id| *id != pivot).skip(1).collect(),
+        TabCloseScope::OtherPanes => panes.iter().filter(|other| other.id != pane.id)
+            .flat_map(|other| other.tab_ids.iter().copied()).collect(),
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(crate) enum SplitNode {
     Leaf(usize),
     Split {
         vertical: bool,
+        ratio: f32,
         first: Box<SplitNode>,
         second: Box<SplitNode>,
     },
 }
 
 impl SplitNode {
+    fn top_right_pane(&self) -> usize {
+        match self {
+            Self::Leaf(id) => *id,
+            Self::Split {
+                vertical,
+                first,
+                second,
+                ..
+            } => {
+                if *vertical {
+                    first.top_right_pane()
+                } else {
+                    second.top_right_pane()
+                }
+            }
+        }
+    }
+
+    fn set_ratio(&mut self, path: &[bool], value: f32) {
+        if let Self::Split {
+            ratio,
+            first,
+            second,
+            ..
+        } = self
+        {
+            if let Some((&right, rest)) = path.split_first() {
+                if right {
+                    second.set_ratio(rest, value);
+                } else {
+                    first.set_ratio(rest, value);
+                }
+            } else {
+                *ratio = value.clamp(0.1, 0.9);
+            }
+        }
+    }
+
     pub(crate) fn split_leaf(&mut self, target_id: usize, new_id: usize, vertical: bool) -> bool {
         match self {
             SplitNode::Leaf(id) if *id == target_id => {
                 *self = SplitNode::Split {
                     vertical,
+                    ratio: 0.5,
                     first: Box::new(SplitNode::Leaf(target_id)),
                     second: Box::new(SplitNode::Leaf(new_id)),
                 };
@@ -587,6 +779,7 @@ impl SplitNode {
             }
             SplitNode::Split {
                 vertical,
+                ratio,
                 first,
                 second,
             } => {
@@ -595,6 +788,7 @@ impl SplitNode {
                 match (f, s) {
                     (Some(a), Some(b)) => Some(SplitNode::Split {
                         vertical,
+                        ratio,
                         first: Box::new(a),
                         second: Box::new(b),
                     }),
@@ -607,6 +801,7 @@ impl SplitNode {
     }
 }
 
+
 pub struct HyperShellWorkspace {
     pub(crate) storage: Storage,
     pub(crate) settings: AppSettings,
@@ -618,8 +813,10 @@ pub struct HyperShellWorkspace {
     pub(crate) ssh_expanded: bool,
     pub(crate) host_search_open: bool,
     pub(crate) host_search_input: Entity<TextInput>,
-    pub(crate) show_host_address: bool,
     pub(crate) host_reachability: HashMap<String, Option<bool>>,
+    pub(crate) host_latency_ms: HashMap<String, u64>,
+    pub(crate) tab_opened_at: HashMap<usize, std::time::Instant>,
+    pub(crate) show_host_addresses: bool,
     pub(crate) recoverable_sessions: Vec<SavedSessionTab>,
     pub(crate) local_shells: Vec<LocalShellProfile>,
     pub(crate) selected_local_shell_id: Option<String>,
@@ -635,10 +832,15 @@ pub struct HyperShellWorkspace {
     pub(crate) active_tunnels: HashMap<String, TunnelHandle>,
     pub(crate) logs: Vec<SystemLogEntry>,
     pub(crate) global_sftp_logs: Vec<GlobalSftpOpRecord>,
+    pub(crate) sftp_hash_checked_hosts: HashSet<String>,
+    pub(crate) sftp_hash_helpers: HashMap<String, PathBuf>,
     pub(crate) next_sftp_log_id: u64,
     pub(crate) log_filter: LogFilter,
     pub(crate) tabs: Vec<WorkspaceTab>,
     pub(crate) tab_bar_scroll: gpui::ScrollHandle,
+    pane_tab_layouts: std::cell::RefCell<HashMap<usize, PaneTabLayout>>,
+    tab_bar_viewport_width: u32,
+    pane_split_bounds: std::rc::Rc<std::cell::RefCell<HashMap<Vec<bool>, gpui::Bounds<gpui::Pixels>>>>,
     pub(crate) active_tab_id: Option<usize>,
     pub(crate) split_tab_id: Option<usize>,
     pub(crate) split_vertical: bool,
@@ -650,11 +852,12 @@ pub struct HyperShellWorkspace {
     pub(crate) status_message: SharedString,
     pub(crate) monitor_state: MonitorState,
     pub(crate) ops_state: OpsState,
+    pub(crate) container_state: ContainerState,
     pub(crate) modal: ActiveModal,
     pub(crate) context_menu: Option<ContextMenuState>,
     pub(crate) broadcast_enabled: bool,
     pub(crate) broadcast_target_tabs: Vec<usize>,
-    pub(crate) broadcast_input: Entity<TextInput>,
+    pub(crate) broadcast_router: std::sync::Arc<std::sync::Mutex<BroadcastRouter>>,
     pub(crate) right_sidebar: RightSidebarMode,
     pub(crate) quick_cmd_tab: QuickCommandsTab,
     pub(crate) quick_cmd_filter: Entity<TextInput>,
@@ -662,7 +865,12 @@ pub struct HyperShellWorkspace {
     pub(crate) quick_cmd_form_open: bool,
     pub(crate) quick_cmd_editing_id: Option<String>,
     pub(crate) quick_cmd_title_input: Entity<TextInput>,
+    pub(crate) quick_cmd_group_input: Entity<TextInput>,
     pub(crate) quick_cmd_lines: Vec<Entity<TextInput>>,
+    pub(crate) quick_cmd_collapsed_groups: HashSet<String>,
+    pub(crate) quick_cmd_help_open: bool,
+    pub(crate) quick_cmd_help_input: Entity<TextInput>,
+    pub(crate) quick_cmd_help_loading: bool,
     pub(crate) right_monitor_tab: RightMonitorTab,
     pub(crate) saved_workspaces: Vec<SavedWorkspacePreset>,
     pub(crate) expanded_workspace_ids: HashSet<String>,
@@ -671,6 +879,13 @@ pub struct HyperShellWorkspace {
     pub(crate) ws_selected_hosts: HashSet<String>,
     pub(crate) host_props_cache: HashMap<String, HostSystemProperties>,
     pub(crate) host_props_scroll: gpui::ScrollHandle,
+    pub(crate) scroll_handles: std::cell::RefCell<HashMap<String, gpui::ScrollHandle>>,
+    pub(crate) update_available_version: Option<String>,
+    pub(crate) update_release_url: Option<String>,
+    pub(crate) update_checking: bool,
+    pub(crate) ssh_keys_cache: Vec<SshKeyCacheItem>,
+    pub(crate) ssh_keys_loading: bool,
+    pub(crate) custom_theme_draft: Option<CustomThemeDraft>,
     pub(crate) host_props_loading: HashSet<String>,
     pub(crate) host_props_error: HashMap<String, String>,
     pub(crate) sftp_ext_input: Entity<TextInput>,
@@ -688,6 +903,11 @@ pub struct HyperShellWorkspace {
     pub(crate) sftp_split_ratio: f32,
     pub(crate) sftp_drawer_height: f32,
     pub(crate) active_resize: Option<ActiveResize>,
+    pub(crate) welcome_quick_connect: bool,
+    pub(crate) welcome_qc_host: Entity<TextInput>,
+    pub(crate) welcome_qc_port: Entity<TextInput>,
+    pub(crate) welcome_qc_user: Entity<TextInput>,
+    pub(crate) welcome_qc_pass: Entity<TextInput>,
 }
 
 impl HyperShellWorkspace {
@@ -756,27 +976,60 @@ impl HyperShellWorkspace {
         for (id, hostname, port) in hosts {
             let bg_c = bg.clone();
             cx.spawn(async move |this, cx| {
-                let reachable = bg_c
+                let rtt_ms = bg_c
                     .spawn(async move {
                         let addr_str = format!("{hostname}:{port}");
                         let Ok(addrs) = addr_str.to_socket_addrs() else {
-                            return false;
+                            return None;
                         };
                         for addr in addrs {
+                            let t0 = std::time::Instant::now();
                             if TcpStream::connect_timeout(&addr, Duration::from_secs(2)).is_ok() {
-                                return true;
+                                return Some(t0.elapsed().as_millis().max(1) as u64);
                             }
                         }
-                        false
+                        None
                     })
                     .await;
                 let _ = this.update(cx, |this, cx| {
-                    this.host_reachability.insert(id, Some(reachable));
+                    match rtt_ms {
+                        Some(ms) => {
+                            this.host_reachability.insert(id.clone(), Some(true));
+                            this.host_latency_ms.insert(id, ms);
+                        }
+                        None => {
+                            this.host_reachability.insert(id.clone(), Some(false));
+                            this.host_latency_ms.remove(&id);
+                        }
+                    }
                     cx.notify();
                 });
             })
             .detach();
         }
+    }
+
+    fn start_clock_timer(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_secs(1))
+                    .await;
+                let alive = this.update(cx, |this, cx| {
+                    if this
+                        .tabs
+                        .iter()
+                        .any(|t| matches!(t.body, TabBody::Terminal { .. }))
+                    {
+                        cx.notify();
+                    }
+                });
+                if alive.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
     }
 
     fn export_dir() -> PathBuf {
@@ -998,34 +1251,55 @@ impl HyperShellWorkspace {
     }
 
     pub fn new_with_mode(mode: LaunchMode, _window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let is_sftp_only = matches!(mode, LaunchMode::SftpOnly { .. });
         let storage = Storage::open_default().expect("Failed to open SQLite database");
         let settings = storage.load_settings();
-        let mut local_shells = detect_local_shells();
-        for cp in &settings.custom_local_profiles {
-            if !local_shells.iter().any(|s| s.id == cp.id) {
-                local_shells.push(LocalShellProfile {
-                    id: cp.id.clone(),
-                    label: cp.name.clone(),
-                    program: cp.executable.clone(),
-                    args: cp
-                        .args
-                        .split_whitespace()
-                        .map(|s| s.to_string())
-                        .collect(),
-                });
+        let mut local_shells = if is_sftp_only {
+            Vec::new()
+        } else {
+            detect_local_shells()
+        };
+        if !is_sftp_only {
+            for cp in &settings.custom_local_profiles {
+                if !local_shells.iter().any(|s| s.id == cp.id) {
+                    local_shells.push(LocalShellProfile {
+                        id: cp.id.clone(),
+                        label: cp.name.clone(),
+                        program: cp.executable.clone(),
+                        args: cp
+                            .args
+                            .split_whitespace()
+                            .map(|s| s.to_string())
+                            .collect(),
+                    });
+                }
             }
         }
         let ssh_hosts = storage.list_hosts().unwrap_or_default();
         let plugins = list_active_plugins(&settings.uninstalled_plugins);
-        let tunnels = storage.list_tunnels().unwrap_or_default();
-        let _ = storage.append_log("INFO", "app", "HyperShell GPUI started", None);
+        let tunnels = if is_sftp_only {
+            Vec::new()
+        } else {
+            storage.list_tunnels().unwrap_or_default()
+        };
+        let _ = storage.append_log(
+            "INFO",
+            "app",
+            if is_sftp_only {
+                "HyperShell SFTP started"
+            } else {
+                "HyperShell started"
+            },
+            None,
+        );
 
-        let mcp_plugin_active = plugins.iter().any(|p| {
-            !settings.disabled_plugins.iter().any(|id| id == &p.id)
-                && p.capabilities.contains(&PluginCapability::McpServer)
-                && p.permissions.contains(&PluginPermission::NetworkListen)
-        });
-        let mcp_handle = if settings.mcp.enabled && mcp_plugin_active {
+        let mcp_plugin_active = !is_sftp_only
+            && plugins.iter().any(|p| {
+                !settings.disabled_plugins.iter().any(|id| id == &p.id)
+                    && p.capabilities.contains(&PluginCapability::McpServer)
+                    && p.permissions.contains(&PluginPermission::NetworkListen)
+            });
+        let mcp_handle = if !is_sftp_only && settings.mcp.enabled && mcp_plugin_active {
             Some(spawn_mcp_server_background(
                 storage.clone(),
                 settings.mcp.clone(),
@@ -1034,16 +1308,29 @@ impl HyperShellWorkspace {
             None
         };
 
-        let logs = storage.list_logs(200).unwrap_or_default();
+        let logs = if is_sftp_only {
+            Vec::new()
+        } else {
+            storage.list_logs(200).unwrap_or_default()
+        };
         let first_host_id = ssh_hosts.first().map(|h| h.id.clone());
         let ops_filter_input = cx.new(|cx| TextInput::new("筛选 PID、用户、端口、程序或命令...", cx));
+        crate::text_input::set_global_input_theme(theme_by_id(settings.theme));
+        let loaded_mon_history = if is_sftp_only {
+            HashMap::new()
+        } else {
+            load_monitor_history()
+        };
         let host_search_input = cx.new(|cx| TextInput::new("搜索主机...", cx));
-        let broadcast_input = cx.new(|cx| TextInput::new("输入要广播的命令...", cx));
         let quick_cmd_filter = cx.new(|cx| TextInput::new("筛选命令", cx));
         let quick_cmd_title_input = cx.new(|cx| TextInput::new("指令名称（如：重启 Nginx）", cx));
+        let quick_cmd_group_input =
+            cx.new(|cx| TextInput::new("分组名称（如：部署 / 运维，留空为默认分组）", cx));
         let quick_cmd_lines = vec![
-            cx.new(|cx| TextInput::new("第 1 行命令（如：sudo systemctl reload nginx）", cx)),
+            cx.new(|cx| TextInput::new("第 1 行命令（支持 Ctrl+V 粘贴多行自动拆分）", cx)),
         ];
+        let quick_cmd_help_input =
+            cx.new(|cx| TextInput::new("输入命令名（如 docker、nginx、ss、git）", cx));
         let sftp_ext_input = cx.new(|cx| TextInput::new(".ext (如 .log)", cx));
         let sftp_label_input = cx.new(|cx| TextInput::new("类型名称 (如 日志文件)", cx));
         let initial_backup_dir = settings.sftp.backup_dir.clone();
@@ -1064,9 +1351,12 @@ impl HyperShellWorkspace {
         });
         let saved_workspaces = load_workspace_presets();
         let sftp_bookmarks = load_sftp_bookmarks();
-        let recoverable_sessions = settings.saved_sessions.clone();
+        let recoverable_sessions = if is_sftp_only {
+            Vec::new()
+        } else {
+            settings.saved_sessions.clone()
+        };
         let ready = t(settings.locale, "Ready");
-        let is_sftp_only = matches!(mode, LaunchMode::SftpOnly { .. });
 
         let mut workspace = Self {
             storage,
@@ -1079,8 +1369,10 @@ impl HyperShellWorkspace {
             ssh_expanded: true,
             host_search_open: false,
             host_search_input,
-            show_host_address: false,
             host_reachability: HashMap::new(),
+            host_latency_ms: HashMap::new(),
+            tab_opened_at: HashMap::new(),
+            show_host_addresses: false,
             recoverable_sessions,
             local_shells,
             selected_local_shell_id: None,
@@ -1096,10 +1388,15 @@ impl HyperShellWorkspace {
             active_tunnels: HashMap::new(),
             logs,
             global_sftp_logs: Vec::new(),
+            sftp_hash_checked_hosts: HashSet::new(),
+            sftp_hash_helpers: HashMap::new(),
             next_sftp_log_id: 1,
             log_filter: LogFilter::All,
             tabs: Vec::new(),
             tab_bar_scroll: gpui::ScrollHandle::new(),
+            pane_tab_layouts: std::cell::RefCell::new(HashMap::new()),
+            tab_bar_viewport_width: 0,
+            pane_split_bounds: std::rc::Rc::new(std::cell::RefCell::new(HashMap::new())),
             active_tab_id: None,
             split_tab_id: None,
             split_vertical: false,
@@ -1114,15 +1411,23 @@ impl HyperShellWorkspace {
             next_pane_id: 2,
             status_message: ready.into(),
             monitor_state: MonitorState {
-                watched_host_ids: Vec::new(),
+                selected_host_id: first_host_id.clone(),
+                host_dropdown_open: false,
+                time_range: MonitorTimeRange::Live,
+                watched_host_ids: first_host_id.clone().into_iter().collect(),
                 snapshots: Vec::new(),
+                latest_by_host: HashMap::new(),
+                history: loaded_mon_history,
+                last_io_counters: HashMap::new(),
                 interval_secs: 5,
                 paused: false,
                 is_refreshing: false,
-                status: "点击上方主机标签添加要实时监控的主机".into(),
+                refresh_pending: false,
+                status: "持续监控中".into(),
             },
             ops_state: OpsState {
-                host_id: first_host_id,
+                host_id: first_host_id.clone(),
+                host_dropdown_open: false,
                 sub_tab: OpsSubTab::Processes,
                 filter_input: ops_filter_input,
                 processes: Vec::new(),
@@ -1130,19 +1435,31 @@ impl HyperShellWorkspace {
                 selected_port_key: None,
                 selected_pid_detail: None,
                 ports: Vec::new(),
-                containers: Vec::new(),
                 auto_refresh_secs: 0,
                 proc_sort: (ProcSortField::Cpu, false),
                 port_sort: (PortSortField::Port, true),
                 list_scroll: gpui::ScrollHandle::new(),
                 is_loading: false,
+                refresh_generation: 0,
                 status: "选择主机后点击刷新".into(),
+            },
+            container_state: ContainerState {
+                host_id: first_host_id,
+                host_dropdown_open: false,
+                runtime: ContainerRuntime::Docker,
+                filter_input: cx.new(|cx| TextInput::new("按容器名称或镜像筛选...", cx)),
+                containers: Vec::new(),
+                is_loading: false,
+                refresh_generation: 0,
+                status: "选择主机与容器引擎后点击刷新".into(),
             },
             modal: ActiveModal::None,
             context_menu: None,
             broadcast_enabled: false,
             broadcast_target_tabs: Vec::new(),
-            broadcast_input,
+            broadcast_router: std::sync::Arc::new(std::sync::Mutex::new(
+                BroadcastRouter::default(),
+            )),
             right_sidebar: RightSidebarMode::None,
             quick_cmd_tab: QuickCommandsTab::Snippets,
             quick_cmd_filter,
@@ -1150,7 +1467,12 @@ impl HyperShellWorkspace {
             quick_cmd_form_open: false,
             quick_cmd_editing_id: None,
             quick_cmd_title_input,
+            quick_cmd_group_input,
             quick_cmd_lines,
+            quick_cmd_collapsed_groups: HashSet::new(),
+            quick_cmd_help_open: false,
+            quick_cmd_help_input,
+            quick_cmd_help_loading: false,
             right_monitor_tab: RightMonitorTab::Overview,
             saved_workspaces,
             expanded_workspace_ids: HashSet::new(),
@@ -1159,6 +1481,13 @@ impl HyperShellWorkspace {
             ws_selected_hosts: HashSet::new(),
             host_props_cache: HashMap::new(),
             host_props_scroll: gpui::ScrollHandle::new(),
+            scroll_handles: std::cell::RefCell::new(HashMap::new()),
+            update_available_version: None,
+            update_release_url: None,
+            update_checking: false,
+            ssh_keys_cache: Vec::new(),
+            ssh_keys_loading: false,
+            custom_theme_draft: None,
             host_props_loading: HashSet::new(),
             host_props_error: HashMap::new(),
             sftp_ext_input,
@@ -1176,11 +1505,40 @@ impl HyperShellWorkspace {
             sftp_split_ratio: 0.5,
             sftp_drawer_height: 150.0,
             active_resize: None,
+            welcome_quick_connect: false,
+            welcome_qc_host: cx.new(|cx| TextInput::new("主机名或 IP 地址", cx)),
+            welcome_qc_port: cx.new(|cx| TextInput::new("22", cx).with_value("22")),
+            welcome_qc_user: cx.new(|cx| TextInput::new("用户名", cx)),
+            welcome_qc_pass: cx.new(|cx| TextInput::new("密码（可选）", cx).password()),
         };
 
-        workspace.start_monitor_timer(cx);
-        workspace.start_ops_timer(cx);
+        if !is_sftp_only {
+            workspace.start_monitor_timer(cx);
+            workspace.start_ops_timer(cx);
+            workspace.start_clock_timer(cx);
+        }
+        workspace.check_for_updates(true, cx);
         workspace.probe_all_hosts_reachability(cx);
+
+        cx.observe_keystrokes(|this, event, window, cx| {
+            let keystroke = &event.keystroke;
+            let control = keystroke.modifiers.control || keystroke.modifiers.platform;
+            if control
+                && !keystroke.modifiers.shift
+                && keystroke.key.eq_ignore_ascii_case("k")
+            {
+                let input = cx.new(|cx| {
+                    TextInput::new("Search terminals, hosts, groups...", cx)
+                });
+                input.read(cx).focus_handle().clone().focus(window, cx);
+                this.modal = ActiveModal::QuickSearch {
+                    input,
+                    selected_idx: 0,
+                };
+                cx.notify();
+            }
+        })
+        .detach();
 
         match mode {
             LaunchMode::SftpOnly { host } => {
@@ -1281,16 +1639,33 @@ impl HyperShellWorkspace {
         cx.notify();
     }
 
+    pub(crate) fn active_terminal_palette(&self) -> hypershell_core::theme::TerminalPalette {
+        resolve_terminal_palette(
+            &self.settings.terminal_theme,
+            &self.settings.custom_terminal_themes,
+        )
+    }
+
     pub(crate) fn current_terminal_options(&self) -> TerminalOptions {
-        let theme = theme_by_id(self.settings.theme);
-        let mut opts = TerminalOptions::with_palette(theme.terminal);
+        let palette = self.active_terminal_palette();
+        let mut opts = TerminalOptions::with_palette(palette);
         opts.font_size = self.settings.font_size;
         opts.font_family = self.settings.font_family.clone();
+        opts.cursor_blink = self.settings.cursor_blink;
+        opts.auto_highlight = self.settings.terminal_auto_highlight;
         opts
     }
 
     pub(crate) fn persist_settings(&self) {
         let _ = self.storage.save_settings(&self.settings);
+    }
+
+    pub(crate) fn local_shell_color(&self, profile_id: &str) -> Option<u32> {
+        self.settings
+            .custom_local_profiles
+            .iter()
+            .find(|p| p.id == profile_id && !p.color.trim().is_empty())
+            .map(|p| parse_hex_color(&p.color, 0x0284c7))
     }
 
     pub(crate) fn open_local_tab(
@@ -1319,18 +1694,44 @@ impl HyperShellWorkspace {
                 let tab_id = self.next_tab_id;
                 self.next_tab_id += 1;
 
+                let bcast_router_cb = self.broadcast_router.clone();
                 let view = cx.new(|cx| {
                     NativeTerminalView::new(streams.writer, streams.reader, options, cx)
                         .with_resize_callback(resize_cb)
+                        .with_input_callback(move |bytes| {
+                            let targets: Vec<std::sync::Arc<dyn Fn(&[u8]) + Send + Sync>> = {
+                                let Ok(guard) = bcast_router_cb.lock() else {
+                                    return;
+                                };
+                                if !guard.enabled || !guard.target_tabs.contains(&tab_id) {
+                                    return;
+                                }
+                                guard
+                                    .target_tabs
+                                    .iter()
+                                    .filter(|&&tid| tid != tab_id)
+                                    .filter_map(|tid| guard.writers.get(tid).cloned())
+                                    .collect()
+                            };
+                            for w in targets {
+                                w(bytes);
+                            }
+                        })
                 });
+                let writer_handle = view.read(cx).clone_writer();
+                if let Ok(mut guard) = self.broadcast_router.lock() {
+                    guard.writers.insert(tab_id, writer_handle);
+                }
                 view.read(cx).focus_handle().clone().focus(window, cx);
 
+                let local_accent = self.local_shell_color(&profile.id);
+                self.tab_opened_at.insert(tab_id, std::time::Instant::now());
                 self.tabs.push(WorkspaceTab {
                     id: tab_id,
                     title: profile.label.clone().into(),
                     kind: SessionKind::Local,
                     icon_path: shell_icon(&profile.id),
-                    accent_override: None,
+                    accent_override: local_accent,
                     body: TabBody::Terminal {
                         view,
                         child: Some(streams.child),
@@ -1339,6 +1740,7 @@ impl HyperShellWorkspace {
                 });
                 if self.broadcast_enabled {
                     self.broadcast_target_tabs.push(tab_id);
+                    self.sync_broadcast_router();
                 }
                 if as_split && !self.tabs.is_empty() && self.panes.len() < 4 {
                     let target_pane = self.active_pane_id;
@@ -1373,6 +1775,59 @@ impl HyperShellWorkspace {
         }
     }
 
+    pub(crate) fn submit_welcome_quick_connect(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let hostname = self.welcome_qc_host.read(cx).value().trim().to_string();
+        if hostname.is_empty() {
+            self.push_toast(
+                ToastLevel::Warning,
+                "信息不完整",
+                "请输入主机名或 IP 地址",
+                cx,
+            );
+            cx.notify();
+            return;
+        }
+        let port = self
+            .welcome_qc_port
+            .read(cx)
+            .value()
+            .trim()
+            .parse::<u16>()
+            .unwrap_or(22);
+        let username = {
+            let u = self.welcome_qc_user.read(cx).value().trim().to_string();
+            if u.is_empty() {
+                "root".to_string()
+            } else {
+                u
+            }
+        };
+        let password = {
+            let p = self.welcome_qc_pass.read(cx).value().to_string();
+            if p.is_empty() { None } else { Some(p) }
+        };
+        let entry = SshHostEntry {
+            id: format!("quick-{}", Uuid::new_v4()),
+            name: hostname.clone(),
+            hostname,
+            port,
+            username,
+            group_name: "QUICK".into(),
+            color: String::new(),
+            password,
+            identity_file: None,
+            passphrase: None,
+        };
+        self.welcome_quick_connect = false;
+        self.welcome_qc_pass
+            .update(cx, |inp, cx| inp.set_value(String::new(), cx));
+        self.open_ssh_tab(entry, window, cx);
+    }
+
     pub(crate) fn open_ssh_tab(
         &mut self,
         host: SshHostEntry,
@@ -1388,13 +1843,38 @@ impl HyperShellWorkspace {
         self.next_tab_id += 1;
 
         let resizer = streams.resizer;
+        let bcast_router_cb = self.broadcast_router.clone();
         let view = cx.new(|cx| {
             NativeTerminalView::new(streams.writer, streams.reader, options, cx)
                 .with_resize_callback(move |c, r| resizer(c, r))
+                .with_input_callback(move |bytes| {
+                    let targets: Vec<std::sync::Arc<dyn Fn(&[u8]) + Send + Sync>> = {
+                        let Ok(guard) = bcast_router_cb.lock() else {
+                            return;
+                        };
+                        if !guard.enabled || !guard.target_tabs.contains(&tab_id) {
+                            return;
+                        }
+                        guard
+                            .target_tabs
+                            .iter()
+                            .filter(|&&tid| tid != tab_id)
+                            .filter_map(|tid| guard.writers.get(tid).cloned())
+                            .collect()
+                    };
+                    for w in targets {
+                        w(bytes);
+                    }
+                })
         });
+        let writer_handle = view.read(cx).clone_writer();
+        if let Ok(mut guard) = self.broadcast_router.lock() {
+            guard.writers.insert(tab_id, writer_handle);
+        }
         view.read(cx).focus_handle().clone().focus(window, cx);
 
         let host_accent = parse_hex_color(&host.color, 0x059669);
+        self.tab_opened_at.insert(tab_id, std::time::Instant::now());
         self.tabs.push(WorkspaceTab {
             id: tab_id,
             title: format!("{}@{}", host.username, host.name).into(),
@@ -1409,25 +1889,102 @@ impl HyperShellWorkspace {
         });
         if self.broadcast_enabled {
             self.broadcast_target_tabs.push(tab_id);
+            self.sync_broadcast_router();
         }
         self.register_tab_in_pane(self.active_pane_id, tab_id);
         self.scroll_tabs_to_end(cx);
-        let target = format!("{}@{}:{}", host.username, host.hostname, host.port);
+        let safe_label = format!("{}@{}", host.username, host.name);
         let _ = self
             .storage
-            .record_connection(Some(&host.id), &host.name, &target, "ssh");
+            .record_connection(Some(&host.id), &host.name, &safe_label, "ssh");
         let _ = self
             .storage
-            .append_log("INFO", "ssh", &format!("Opened SSH session: {target}"), None);
-        self.status_message = target.into();
+            .append_log("INFO", "ssh", &format!("Opened SSH session: {safe_label}"), None);
+        self.status_message = safe_label.into();
         self.snapshot_open_sessions();
         self.refresh_host_properties(host.id.clone(), cx);
         cx.notify();
     }
 
     pub(crate) fn open_sftp_tab(&mut self, host_id: Option<String>, cx: &mut Context<Self>) {
+        self.open_sftp_tab_at(host_id, None, cx);
+    }
+
+    pub(crate) fn open_sftp_tab_at(
+        &mut self,
+        host_id: Option<String>,
+        remote_dir_override: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
         let resolved_host = host_id
             .or_else(|| self.ssh_hosts.first().map(|h| h.id.clone()));
+
+        if let Some(id) = resolved_host.as_deref() {
+            self.sftp_check_hash_tool_once(id, cx);
+        }
+
+        // Normalize optional remote_dir_override (expand ~ using host username)
+        let resolved_override = remote_dir_override.and_then(|raw| {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                return None;
+            }
+            let uname = resolved_host
+                .as_deref()
+                .and_then(|id| self.ssh_hosts.iter().find(|h| h.id == id))
+                .map(|h| h.username.as_str())
+                .unwrap_or("root");
+            let home = if uname == "root" {
+                "/root".to_string()
+            } else {
+                format!("/home/{uname}")
+            };
+            let expanded = if trimmed == "~" {
+                home
+            } else if let Some(rest) = trimmed.strip_prefix("~/") {
+                format!("{home}/{rest}")
+            } else if trimmed.starts_with('/') {
+                trimmed.to_string()
+            } else {
+                return None;
+            };
+            Some(expanded)
+        });
+
+        // Respect "允许同一主机打开多个 SFTP 浏览器" setting:
+        // when disabled, reuse the existing SFTP tab for the same host.
+        if !self.settings.sftp_allow_multiple {
+            if let Some(existing_id) = self.tabs.iter().find_map(|t| match &t.body {
+                TabBody::Sftp(state) if state.host_id == resolved_host => Some(t.id),
+                _ => None,
+            }) {
+                self.active_tab_id = Some(existing_id);
+                if let Some(p) = self.panes.iter_mut().find(|p| p.tab_ids.contains(&existing_id)) {
+                    p.active_tab_id = Some(existing_id);
+                    self.active_pane_id = p.id;
+                }
+                if let Some(target_dir) = resolved_override {
+                    if let Some(state) = self.sftp_state_mut(existing_id) {
+                        if state.remote_dir != target_dir {
+                            state.remote_history.truncate(state.remote_history_idx + 1);
+                            state.remote_history.push(target_dir.clone());
+                            state.remote_history_idx = state.remote_history.len() - 1;
+                            state.remote_dir = target_dir.clone();
+                        }
+                        state
+                            .remote_bc_scroll
+                            .set_offset(gpui::point(gpui::px(-100_000.0), gpui::px(0.0)));
+                        let r_input = state.remote_path_input.clone();
+                        r_input.update(cx, |inp, cx| inp.set_value(target_dir, cx));
+                    }
+                    self.sftp_refresh_remote(existing_id, cx);
+                } else {
+                    cx.notify();
+                }
+                return;
+            }
+        }
+
         let host_label = resolved_host
             .as_deref()
             .and_then(|id| self.ssh_hosts.iter().find(|h| h.id == id))
@@ -1456,7 +2013,9 @@ impl HyperShellWorkspace {
                 dirs::home_dir().unwrap_or_else(|| PathBuf::from("."))
             }
         };
-        let initial_remote_dir = {
+        let initial_remote_dir = if let Some(ov) = resolved_override {
+            ov
+        } else {
             let cfg_remote = self.settings.sftp.default_remote_dir.trim();
             if cfg_remote.is_empty() {
                 "/".to_string()
@@ -1466,11 +2025,10 @@ impl HyperShellWorkspace {
                 format!("/{cfg_remote}")
             }
         };
-        let local_entries = list_local_dir(&home_dir);
         let tab_id = self.next_tab_id;
         self.next_tab_id += 1;
 
-        let filter_input = cx.new(|cx| TextInput::new("筛选 (Ctrl+F)", cx));
+        let filter_input = cx.new(|cx| TextInput::new("筛选 (Ctrl+F)", cx).with_compact_height(22.0));
         let mkdir_input = cx.new(|cx| TextInput::new("新目录名...", cx));
         let new_file_input = cx.new(|cx| TextInput::new("新文件名...", cx));
         let local_mkdir_input = cx.new(|cx| TextInput::new("新本地目录名...", cx));
@@ -1494,15 +2052,21 @@ impl HyperShellWorkspace {
             .and_then(|id| self.ssh_hosts.iter().find(|h| h.id == id))
             .map(|h| parse_hex_color(&h.color, 0x0284c7));
 
+        let initial_drives = if cfg!(windows) {
+            vec!["C:\\".to_string()]
+        } else {
+            vec!["/".to_string()]
+        };
+        let bg_home_dir = home_dir.clone();
         let state = SftpState {
             host_id: resolved_host.clone(),
             local_dir: home_dir.clone(),
-            local_entries,
+            local_entries: Vec::new(),
             local_history: vec![home_dir],
             local_history_idx: 0,
             selected_local: None,
             local_sort: (SftpSortField::Name, true),
-            drives: detect_local_drives(),
+            drives: initial_drives,
             remote_dir: initial_remote_dir.clone(),
             remote_entries: Vec::new(),
             remote_history: vec![initial_remote_dir],
@@ -1528,6 +2092,8 @@ impl HyperShellWorkspace {
             inline_rename_local: None,
             inline_rename_remote: None,
             last_local_click: None,
+            pending_rename_local: None,
+            pending_rename_remote: None,
             last_remote_click: None,
             clipboard: None,
             focus_handle,
@@ -1535,6 +2101,7 @@ impl HyperShellWorkspace {
             remote_scroll: gpui::ScrollHandle::new(),
             local_bc_scroll: gpui::ScrollHandle::new(),
             remote_bc_scroll: gpui::ScrollHandle::new(),
+            local_loading: true,
             remote_loading: false,
             remote_only: false,
             local_path_input,
@@ -1579,10 +2146,31 @@ impl HyperShellWorkspace {
         Self::scroll_sftp_bc_to_end(init_l_bc, cx);
         Self::scroll_sftp_bc_to_end(init_r_bc, cx);
         self.snapshot_open_sessions();
+
+        // Load local directory listing & drives (including WSL roots) off the UI thread so opening SFTP is instant.
+        cx.spawn(async move |this, cx| {
+            let (entries, drives) = cx
+                .background_executor()
+                .spawn(async move {
+                    let entries = list_local_dir(&bg_home_dir);
+                    let drives = detect_local_drives();
+                    (entries, drives)
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if let Some(s) = this.sftp_state_mut(tab_id) {
+                    s.local_entries = entries;
+                    s.drives = drives;
+                    s.local_loading = false;
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+
         if resolved_host.is_some() {
             self.sftp_refresh_remote(tab_id, cx);
         } else {
-            self.snapshot_open_sessions();
             cx.notify();
         }
     }
@@ -1707,6 +2295,21 @@ impl HyperShellWorkspace {
         cx.notify();
     }
 
+    fn is_likely_binary(bytes: &[u8]) -> bool {
+        let sample = &bytes[..bytes.len().min(4096)];
+        if sample.is_empty() {
+            return false;
+        }
+        if sample.contains(&0) {
+            return true;
+        }
+        let ctrl_count = sample
+            .iter()
+            .filter(|&&b| b < 0x09 || (b > 0x0d && b < 0x20))
+            .count();
+        ctrl_count * 5 > sample.len()
+    }
+
     pub(crate) fn sftp_open_local_file_editor(
         &mut self,
         tab_id: usize,
@@ -1716,19 +2319,37 @@ impl HyperShellWorkspace {
         let path_str = local_path.display().to_string();
         match fs::read(&local_path) {
             Ok(bytes) => {
-                let text = if bytes.len() > 131_072 {
-                    String::from_utf8_lossy(&bytes[..131_072]).into_owned()
+                if Self::is_likely_binary(&bytes) {
+                    self.push_toast(
+                        ToastLevel::Warning,
+                        "不支持直接编辑二进制文件",
+                        format!("{path_str} ({} B) 为二进制文件，无法以文本方式打开", bytes.len()),
+                        cx,
+                    );
+                    cx.notify();
+                    return;
+                }
+                let raw = if bytes.len() > 65_536 {
+                    format!(
+                        "{}\n\n... [已截断，共 {} B]",
+                        String::from_utf8_lossy(&bytes[..65_536]),
+                        bytes.len()
+                    )
                 } else {
                     String::from_utf8_lossy(&bytes).into_owned()
                 };
+                let text = raw.replace('\0', "");
+                let can_inline_edit = !text.contains('\n') && text.chars().count() <= 4096;
                 if let Some(s) = self.sftp_state_mut(tab_id) {
-                    let inp = s.preview_edit_input.clone();
-                    let t_c = text.clone();
-                    inp.update(cx, |i, cx| i.set_value(t_c, cx));
+                    if can_inline_edit {
+                        let inp = s.preview_edit_input.clone();
+                        let t_c = text.clone();
+                        inp.update(cx, |i, cx| i.set_value(t_c, cx));
+                    }
                     s.preview_file = Some((path_str.clone(), text));
                     s.preview_is_local = true;
-                    s.preview_editing = true;
-                    s.status = format!("编辑本地文件: {path_str} ({} B)", bytes.len());
+                    s.preview_editing = can_inline_edit;
+                    s.status = format!("预览本地文件: {path_str} ({} B)", bytes.len());
                 }
             }
             Err(e) => {
@@ -1909,6 +2530,77 @@ impl HyperShellWorkspace {
             }
         }
         cx.notify();
+    }
+
+    pub(crate) fn sftp_paste_from_toolbar(&mut self, tab_id: usize, cx: &mut Context<Self>) {
+        let Some(state) = self.sftp_state(tab_id) else {
+            return;
+        };
+        let Some(clip) = state.clipboard.as_ref() else {
+            return;
+        };
+        let target_is_remote = state.active_pane_is_remote;
+        if clip.is_cut && clip.is_remote != target_is_remote {
+            self.push_toast(
+                ToastLevel::Warning,
+                "不支持跨窗格剪切",
+                "跨窗格仅支持复制粘贴（上传或下载），请使用复制后再粘贴",
+                cx,
+            );
+            cx.notify();
+            return;
+        }
+        let has_selection = if target_is_remote {
+            !state.selected_remote_set.is_empty() || state.selected_remote.is_some()
+        } else {
+            !state.selected_local_set.is_empty() || state.selected_local.is_some()
+        };
+        if !has_selection {
+            self.push_toast(
+                ToastLevel::Warning,
+                "请先选择目标位置",
+                "请先选中目标文件夹（粘贴进该文件夹）或目标文件（粘贴到该文件所在目录）",
+                cx,
+            );
+            cx.notify();
+            return;
+        }
+        self.sftp_paste(tab_id, cx);
+    }
+
+    /// Auto-save & close any active transient SFTP inputs (inline rename, address bar edit, filter input)
+    /// when focus moves away.
+    pub(crate) fn close_sftp_transient_inputs(
+        &mut self,
+        tab_id: usize,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let (mut changed, _) = self.commit_any_sftp_inline_rename(tab_id, cx);
+        let (local_ed, remote_ed, search_open) = self
+            .sftp_state(tab_id)
+            .map(|s| (s.local_addr_editing, s.remote_addr_editing, s.search_open))
+            .unwrap_or((false, false, false));
+        if local_ed {
+            self.sftp_navigate_local_input(tab_id, cx);
+            if let Some(s) = self.sftp_state_mut(tab_id) {
+                s.local_addr_editing = false;
+            }
+            changed = true;
+        }
+        if remote_ed {
+            self.sftp_navigate_remote_input(tab_id, cx);
+            if let Some(s) = self.sftp_state_mut(tab_id) {
+                s.remote_addr_editing = false;
+            }
+            changed = true;
+        }
+        if search_open {
+            if let Some(s) = self.sftp_state_mut(tab_id) {
+                s.search_open = false;
+            }
+            changed = true;
+        }
+        changed
     }
 
     pub(crate) fn sftp_paste(&mut self, tab_id: usize, cx: &mut Context<Self>) {
@@ -2129,7 +2821,197 @@ impl HyperShellWorkspace {
             .is_some_and(|p| p.permissions.contains(&perm))
     }
 
-    /// Whether the currently focused tab is a host SSH terminal tab.
+    /// Map a plugin's declarative icon key to a bundled SVG asset.
+    pub(crate) fn plugin_icon_asset(key: Option<&str>) -> &'static str {
+        match key {
+            Some("folder") => ICON_FOLDER,
+            Some("server") => ICON_SERVER,
+            Some("cpu") => ICON_CPU,
+            Some("docker") => ICON_DOCKER,
+            Some("network") => ICON_NETWORK,
+            Some("activity") => ICON_ACTIVITY,
+            Some("logs") => ICON_LOGS,
+            Some("terminal") => ICON_TERMINAL,
+            Some("broadcast") => ICON_BROADCAST,
+            Some("list") => ICON_LIST,
+            _ => ICON_PUZZLE,
+        }
+    }
+
+    /// Unified router for host-scoped plugin slot actions (host context menu & terminal toolbar).
+    pub(crate) fn dispatch_host_plugin_contribution(
+        &mut self,
+        plugin_id: &str,
+        contrib_id: &str,
+        host_id: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        match contrib_id {
+            "host.process_manager" | "term.process_manager" => {
+                if let Some(hid) = host_id {
+                    self.ops_state.host_id = Some(hid);
+                } else if self.ops_state.host_id.is_none() {
+                    self.ops_state.host_id = self
+                        .selected_host_id
+                        .clone()
+                        .or_else(|| self.ssh_hosts.first().map(|h| h.id.clone()));
+                }
+                self.ops_state.sub_tab = OpsSubTab::Processes;
+                self.open_singleton_tab(SessionKind::Ops, "进程与端口", ICON_CPU, cx);
+                self.ops_refresh(cx);
+            }
+            "host.containers" | "term.containers" => {
+                if let Some(hid) = host_id {
+                    self.container_state.host_id = Some(hid);
+                } else if self.container_state.host_id.is_none() {
+                    self.container_state.host_id = self
+                        .selected_host_id
+                        .clone()
+                        .or_else(|| self.ssh_hosts.first().map(|h| h.id.clone()));
+                }
+                self.open_singleton_tab(SessionKind::Containers, "容器管理", ICON_DOCKER, cx);
+                self.containers_refresh(cx);
+            }
+            "host.tunnels" | "term.tunnels" => {
+                self.tunnels = self.storage.list_tunnels().unwrap_or_default();
+                self.open_singleton_tab(SessionKind::Tunnels, "SSH 隧道", ICON_NETWORK, cx);
+            }
+            _ => {
+                self.invoke_plugin_contribution(plugin_id, contrib_id, host_id, cx);
+            }
+        }
+    }
+
+    /// Unified router for host-properties slot actions registered by plugins.
+    pub(crate) fn dispatch_host_properties_contribution(
+        &mut self,
+        plugin_id: &str,
+        contrib_id: &str,
+        host_id: String,
+        cx: &mut Context<Self>,
+    ) {
+        self.modal = ActiveModal::None;
+        match contrib_id {
+            "host.open_sftp" => {
+                self.open_sftp_tab(Some(host_id), cx);
+            }
+            _ => {
+                self.invoke_plugin_contribution(plugin_id, contrib_id, Some(host_id), cx);
+            }
+        }
+    }
+
+    /// Collect all dynamic UI contributions registered by enabled plugins for a given slot.
+    pub(crate) fn slot_contributions(
+        &self,
+        slot: PluginSlot,
+    ) -> Vec<(PluginDescriptor, PluginContribution)> {
+        let mut out = Vec::new();
+        for p in &self.plugins {
+            if !self.is_plugin_enabled(&p.id) || !p.permissions.contains(&PluginPermission::UiPanel)
+            {
+                continue;
+            }
+            for c in &p.contributions {
+                if c.slot == slot {
+                    out.push((p.clone(), c.clone()));
+                }
+            }
+        }
+        out
+    }
+
+    /// Permission-checked invocation gateway for any plugin slot contribution.
+    pub(crate) fn invoke_plugin_contribution(
+        &mut self,
+        plugin_id: &str,
+        contribution_id: &str,
+        host_id: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(plugin) = self
+            .plugins
+            .iter()
+            .find(|p| p.id == plugin_id && self.is_plugin_enabled(&p.id))
+            .cloned()
+        else {
+            self.push_toast(
+                ToastLevel::Warning,
+                "插件不可用",
+                format!("插件 {plugin_id} 当前未启用或已卸载"),
+                cx,
+            );
+            cx.notify();
+            return;
+        };
+        let Some(contrib) = plugin
+            .contributions
+            .iter()
+            .find(|c| c.id == contribution_id)
+            .cloned()
+        else {
+            return;
+        };
+
+        let host_name = host_id.as_deref().and_then(|hid| {
+            self.ssh_hosts
+                .iter()
+                .find(|h| h.id == hid)
+                .map(|h| h.name.clone())
+        });
+        let active_tab_title = self.active_tab_id.and_then(|tid| {
+            self.tabs
+                .iter()
+                .find(|t| t.id == tid)
+                .map(|t| t.title.to_string())
+        });
+        let inv_ctx = PluginInvocationContext {
+            host_id,
+            host_name,
+            active_tab_title,
+        };
+
+        let storage = self.storage.clone();
+        let label = contrib.label.clone();
+        self.status_message = format!("正在执行插件扩展: {label}...").into();
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let res = cx
+                .background_executor()
+                .spawn(async move { run_plugin_contribution(&plugin, Some(&contrib), &inv_ctx) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                match res {
+                    Ok(out) => {
+                        let summary = out.lines().next().unwrap_or("执行完成").to_string();
+                        let _ = storage.append_log(
+                            "INFO",
+                            "plugin",
+                            &format!("[{label}] {summary}"),
+                            Some(&out),
+                        );
+                        this.status_message = summary.clone().into();
+                        this.push_toast(ToastLevel::Success, label, summary, cx);
+                    }
+                    Err(e) => {
+                        let msg = format!("{e:#}");
+                        let _ = storage.append_log(
+                            "ERROR",
+                            "plugin",
+                            &format!("[{label}] {msg}"),
+                            None,
+                        );
+                        this.status_message = msg.clone().into();
+                        this.push_toast(ToastLevel::Error, format!("{label} 失败"), msg, cx);
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Whether the currently focused tab is a terminal tab (SSH or Local).
     pub(crate) fn is_active_tab_host_terminal(&self) -> bool {
         let Some(active_id) = self.active_tab_id else {
             return false;
@@ -2137,12 +3019,52 @@ impl HyperShellWorkspace {
         self.tabs
             .iter()
             .find(|t| t.id == active_id)
-            .is_some_and(|t| t.kind == SessionKind::Ssh)
+            .is_some_and(|t| matches!(t.body, TabBody::Terminal { .. }))
+    }
+
+    pub(crate) fn scroll_handle(&self, key: &str) -> gpui::ScrollHandle {
+        let mut map = self.scroll_handles.borrow_mut();
+        map.entry(key.to_string()).or_default().clone()
+    }
+
+    pub(crate) fn sync_broadcast_router(&self) {
+        if let Ok(mut guard) = self.broadcast_router.lock() {
+            guard.enabled = self.broadcast_enabled;
+            guard.target_tabs = self.broadcast_target_tabs.iter().copied().collect();
+        }
+    }
+
+    pub(crate) fn request_send_quick_command(
+        &mut self,
+        snippet_id: Option<String>,
+        title: String,
+        command: String,
+        execute_enter: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.broadcast_enabled && !self.is_active_tab_host_terminal() {
+            self.push_toast(
+                ToastLevel::Warning,
+                "无法发送指令",
+                "请先聚焦在终端页签下，或开启「命令广播」后再发送",
+                cx,
+            );
+            cx.notify();
+            return;
+        }
+        self.modal = ActiveModal::QuickCmdConfirm {
+            snippet_id,
+            title,
+            command,
+            execute_enter,
+        };
+        cx.notify();
     }
 
     pub(crate) fn toggle_broadcast(&mut self, cx: &mut Context<Self>) {
         if !self.has_capability(PluginCapability::CommandBroadcast) {
             self.broadcast_enabled = false;
+            self.sync_broadcast_router();
             self.push_toast(
                 ToastLevel::Warning,
                 "命令广播不可用",
@@ -2154,6 +3076,7 @@ impl HyperShellWorkspace {
         }
         if self.broadcast_enabled {
             self.broadcast_enabled = false;
+            self.sync_broadcast_router();
             cx.notify();
             return;
         }
@@ -2161,7 +3084,7 @@ impl HyperShellWorkspace {
             self.push_toast(
                 ToastLevel::Warning,
                 "无法开启命令广播",
-                "请先聚焦在主机终端页签下，再开启命令广播",
+                "请先聚焦在终端页签下，再开启命令广播",
                 cx,
             );
             cx.notify();
@@ -2171,9 +3094,30 @@ impl HyperShellWorkspace {
         self.broadcast_target_tabs = self
             .tabs
             .iter()
-            .filter(|t| t.kind == SessionKind::Ssh)
+            .filter(|t| matches!(t.body, TabBody::Terminal { .. }))
             .map(|t| t.id)
             .collect();
+        self.sync_broadcast_router();
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_quick_commands(&mut self, cx: &mut Context<Self>) {
+        if matches!(self.right_sidebar, RightSidebarMode::QuickCommands) {
+            self.right_sidebar = RightSidebarMode::None;
+            cx.notify();
+            return;
+        }
+        if !self.broadcast_enabled && !self.is_active_tab_host_terminal() {
+            self.push_toast(
+                ToastLevel::Warning,
+                "无法打开快捷指令中心",
+                "请先聚焦在终端页签下，再打开快捷指令中心",
+                cx,
+            );
+            cx.notify();
+            return;
+        }
+        self.right_sidebar = RightSidebarMode::QuickCommands;
         cx.notify();
     }
 
@@ -2185,6 +3129,7 @@ impl HyperShellWorkspace {
         }
         if !self.has_capability(PluginCapability::CommandBroadcast) {
             self.broadcast_enabled = false;
+            self.sync_broadcast_router();
         }
         if !self.has_capability(PluginCapability::HostMonitor)
             && matches!(self.right_sidebar, RightSidebarMode::HostMonitor(_))
@@ -2508,6 +3453,8 @@ impl HyperShellWorkspace {
         let body = match kind {
             SessionKind::Monitor => TabBody::Monitor,
             SessionKind::Ops => TabBody::Ops,
+            SessionKind::Containers => TabBody::Containers,
+            SessionKind::Tunnels => TabBody::Tunnels,
             SessionKind::Plugins => TabBody::Plugins,
             SessionKind::Logs => TabBody::Logs,
             _ => return,
@@ -2529,20 +3476,26 @@ impl HyperShellWorkspace {
     }
 
     pub(crate) fn scroll_tabs_to_end(&self, cx: &mut Context<Self>) {
-        let handle = self.tab_bar_scroll.clone();
+        let pane_id = self.active_pane_id;
+        let handle = self.tab_scroll_for_pane(pane_id);
         handle.set_offset(gpui::point(px(-1_000_000.0), px(0.0)));
         cx.spawn(async move |this, cx| {
-            cx.background_executor()
-                .timer(std::time::Duration::from_millis(24))
-                .await;
-            let _ = this.update(cx, |this, cx| {
-                let max_x: f32 = this.tab_bar_scroll.max_offset().x.into();
-                if max_x > 0.0 {
-                    this.tab_bar_scroll
-                        .set_offset(gpui::point(px(-max_x), px(0.0)));
-                }
-                cx.notify();
-            });
+            // Pass 0 always notifies after layout so `<` / `>` chevrons appear/disappear;
+            // subsequent passes snap to the updated final max_offset().x after chevron width settles.
+            for (pass, delay_ms) in [16u64, 48, 96, 180].into_iter().enumerate() {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(delay_ms))
+                    .await;
+                let _ = this.update(cx, |this, cx| {
+                    let max_x: f32 = this.tab_scroll_for_pane(pane_id).max_offset().x.into();
+                    let cur_x: f32 = (-f32::from(this.tab_scroll_for_pane(pane_id).offset().x)).max(0.0);
+                    if max_x > 0.0 && (pass == 0 || (max_x - cur_x).abs() > 0.5) {
+                        this.tab_scroll_for_pane(pane_id)
+                            .set_offset(gpui::point(px(-max_x), px(0.0)));
+                        cx.notify();
+                    }
+                });
+            }
         })
         .detach();
     }
@@ -2550,16 +3503,21 @@ impl HyperShellWorkspace {
     pub(crate) fn scroll_sftp_bc_to_end(handle: gpui::ScrollHandle, cx: &mut Context<Self>) {
         handle.set_offset(gpui::point(px(-1_000_000.0), px(0.0)));
         cx.spawn(async move |this, cx| {
-            cx.background_executor()
-                .timer(std::time::Duration::from_millis(24))
-                .await;
-            let _ = this.update(cx, |_this, cx| {
-                let max_x: f32 = handle.max_offset().x.into();
-                if max_x > 0.0 {
-                    handle.set_offset(gpui::point(px(-max_x), px(0.0)));
-                }
-                cx.notify();
-            });
+            // Pass 0 always notifies after layout so `<` / `>` chevrons update;
+            // subsequent passes snap to the exact final max_offset().x once chevron width settles.
+            for (pass, delay_ms) in [16u64, 48, 96, 180].into_iter().enumerate() {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(delay_ms))
+                    .await;
+                let _ = this.update(cx, |_this, cx| {
+                    let max_x: f32 = handle.max_offset().x.into();
+                    let cur_x: f32 = (-f32::from(handle.offset().x)).max(0.0);
+                    if max_x > 0.0 && (pass == 0 || (max_x - cur_x).abs() > 0.5) {
+                        handle.set_offset(gpui::point(px(-max_x), px(0.0)));
+                        cx.notify();
+                    }
+                });
+            }
         })
         .detach();
     }
@@ -2782,9 +3740,11 @@ impl HyperShellWorkspace {
                     ];
                     self.split_root = SplitNode::Split {
                         vertical: false,
+                        ratio: 1.0 / 3.0,
                         first: Box::new(SplitNode::Leaf(p1)),
                         second: Box::new(SplitNode::Split {
                             vertical: false,
+                            ratio: 0.5,
                             first: Box::new(SplitNode::Leaf(p2)),
                             second: Box::new(SplitNode::Leaf(p3)),
                         }),
@@ -2813,9 +3773,11 @@ impl HyperShellWorkspace {
                     ];
                     self.split_root = SplitNode::Split {
                         vertical: false,
+                        ratio: 0.5,
                         first: Box::new(SplitNode::Leaf(p1)),
                         second: Box::new(SplitNode::Split {
                             vertical: true,
+                            ratio: 0.5,
                             first: Box::new(SplitNode::Leaf(p2)),
                             second: Box::new(SplitNode::Leaf(p3)),
                         }),
@@ -2846,9 +3808,11 @@ impl HyperShellWorkspace {
                         ];
                         self.split_root = SplitNode::Split {
                             vertical: vertical_top_bottom,
+                            ratio: 0.5,
                             first: Box::new(SplitNode::Leaf(p1)),
                             second: Box::new(SplitNode::Split {
                                 vertical: false,
+                                ratio: 0.5,
                                 first: Box::new(SplitNode::Leaf(p2)),
                                 second: Box::new(SplitNode::Leaf(p3)),
                             }),
@@ -2868,6 +3832,7 @@ impl HyperShellWorkspace {
                         ];
                         self.split_root = SplitNode::Split {
                             vertical: vertical_top_bottom,
+                            ratio: 0.5,
                             first: Box::new(SplitNode::Leaf(p1)),
                             second: Box::new(SplitNode::Leaf(p2)),
                         };
@@ -2890,6 +3855,7 @@ impl HyperShellWorkspace {
                     ];
                     self.split_root = SplitNode::Split {
                         vertical: false,
+                        ratio: 0.5,
                         first: Box::new(SplitNode::Leaf(p1)),
                         second: Box::new(SplitNode::Leaf(p2)),
                     };
@@ -2934,6 +3900,11 @@ impl HyperShellWorkspace {
                 return;
             }
             let mut removed = self.tabs.remove(idx);
+            self.broadcast_target_tabs.retain(|&id| id != tab_id);
+            if let Ok(mut guard) = self.broadcast_router.lock() {
+                guard.writers.remove(&tab_id);
+            }
+            self.sync_broadcast_router();
             if let TabBody::Terminal { ref mut child, .. } = removed.body {
                 if let Some(mut proc_handle) = child.take() {
                     std::thread::spawn(move || {
@@ -3008,6 +3979,12 @@ impl HyperShellWorkspace {
             },
         ];
         if self.panes.len() > 1 {
+            items.insert(3, ContextMenuItem {
+                label: "关闭其他窗格标签页".into(),
+                danger: false,
+                separator_before: false,
+                action: ContextAction::CloseOtherPaneTabs(tab_id),
+            });
             let cur_pane = self.pane_for_tab(tab_id);
             let mut first_move = true;
             for (idx, p) in self.panes.iter().enumerate() {
@@ -3025,6 +4002,807 @@ impl HyperShellWorkspace {
         items
     }
 
+    fn tab_scroll_for_pane(&self, pane_id: usize) -> gpui::ScrollHandle {
+        if self.panes.len() == 1 {
+            self.tab_bar_scroll.clone()
+        } else {
+            self.scroll_handle(&format!("pane-tabs:{pane_id}"))
+        }
+    }
+
+    fn render_tab_bar(
+        &self,
+        pane_id: usize,
+        theme: &hypershell_core::AppTheme,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let Some(pane) = self.panes.iter().find(|pane| pane.id == pane_id) else {
+            return div();
+        };
+        let tab_ids = &pane.tab_ids;
+        let active_tab_id = pane.active_tab_id;
+        let scroll = self.tab_scroll_for_pane(pane_id);
+        let layout = (
+            self.sidebar_open,
+            self.sidebar_width.to_bits(),
+            !matches!(self.right_sidebar, RightSidebarMode::None),
+            self.right_sidebar_width.to_bits(),
+            active_tab_id,
+            tab_ids.clone(),
+            self.tab_bar_viewport_width,
+            self.panes.len(),
+        );
+        let changed = self.pane_tab_layouts.borrow().get(&pane_id) != Some(&layout);
+        if changed {
+            self.pane_tab_layouts.borrow_mut().insert(pane_id, layout);
+            if let Some(index) = tab_ids.iter().position(|id| Some(*id) == active_tab_id) {
+                scroll.scroll_to_item(index);
+                cx.spawn(async move |this, cx| {
+                    for delay in [16, 48, 96] {
+                        cx.background_executor()
+                            .timer(std::time::Duration::from_millis(delay))
+                            .await;
+                        let _ = this.update(cx, |this, cx| {
+                            if let Some(pane) = this.panes.iter().find(|pane| pane.id == pane_id) {
+                                if pane.active_tab_id == active_tab_id {
+                                    if let Some(index) = pane
+                                        .tab_ids
+                                        .iter()
+                                        .position(|id| Some(*id) == active_tab_id)
+                                    {
+                                        this.tab_scroll_for_pane(pane_id).scroll_to_item(index);
+                                    }
+                                }
+                            }
+                            cx.notify();
+                        });
+                    }
+                })
+                .detach();
+            }
+        }
+        // ── 3. Sleek Tab Bar (38px, VS Code-style horizontal pan with < >) ──
+        let tab_max_x: f32 = scroll.max_offset().x.into();
+        let tab_cur_x: f32 = (-f32::from(scroll.offset().x)).clamp(0.0, tab_max_x.max(0.0));
+        let can_scroll_tabs_left = tab_max_x > 8.0 && tab_cur_x > 2.0;
+        let can_scroll_tabs_right = tab_max_x > 8.0 && (tab_max_x - tab_cur_x) > 2.0;
+        let is_light_theme = theme.variant == ThemeVariant::Light;
+        let tabbar_track_bg = if is_light_theme {
+            theme.bg_hover
+        } else {
+            theme.bg_sidebar
+        };
+
+        let mut tabs_strip = div()
+            .id(("main-tabs-strip", pane_id))
+            .size_full()
+            .flex()
+            .items_end()
+            .gap(px(5.0))
+            .pl(px(6.0))
+            .pr(px(6.0))
+            .overflow_x_scroll()
+            .track_scroll(&scroll)
+            .on_scroll(cx.listener(move |this, ev: &gpui::ScrollEvent, _w, cx| {
+                let d = ev.delta.pixel_delta(px(40.0));
+                let dx: f32 = d.x.into();
+                let dy: f32 = d.y.into();
+                let delta = if dx.abs() > 0.1 { dx } else { dy };
+                if delta.abs() > 0.1 {
+                    let max_x: f32 = this.tab_scroll_for_pane(pane_id).max_offset().x.into();
+                    if max_x > 0.5 {
+                        let cur_x: f32 = (-f32::from(this.tab_scroll_for_pane(pane_id).offset().x))
+                            .clamp(0.0, max_x);
+                        let next_x = (cur_x - delta).clamp(0.0, max_x);
+                        this.tab_scroll_for_pane(pane_id)
+                            .set_offset(gpui::point(px(-next_x), px(0.0)));
+                        cx.notify();
+                    }
+                }
+            }));
+
+        for tab in tab_ids
+            .iter()
+            .filter_map(|id| self.tabs.iter().find(|tab| tab.id == *id))
+        {
+            let tab_id = tab.id;
+            let is_active = active_tab_id == Some(tab_id);
+            let is_split = self.split_tab_id == Some(tab_id);
+            let tab_accent = tab.accent_override.unwrap_or(theme.accent);
+            let is_terminal_tab = matches!(tab.body, TabBody::Terminal { .. });
+            let active_term_palette = self.active_terminal_palette();
+            let active_page_bg = if is_terminal_tab {
+                active_term_palette.background.to_u32()
+            } else {
+                theme.bg_canvas
+            };
+            let active_text_color = if is_terminal_tab {
+                tab.accent_override
+                    .unwrap_or_else(|| active_term_palette.foreground.to_u32())
+            } else {
+                tab.accent_override.unwrap_or(theme.text_primary)
+            };
+            let active_close_color = if is_terminal_tab {
+                active_term_palette.foreground.to_u32()
+            } else {
+                theme.text_muted
+            };
+            let icon_color = if is_active {
+                tab_accent
+            } else {
+                theme.text_muted
+            };
+            let inactive_tab_bg = if is_split {
+                theme.bg_active
+            } else if is_light_theme {
+                theme.bg_sidebar
+            } else {
+                theme.bg_surface
+            };
+            let tab_el = div()
+                .id(("tab", tab_id))
+                .relative()
+                .overflow_hidden()
+                .flex_shrink_0()
+                .h(if is_active { px(34.0) } else { px(33.0) })
+                .mb(if is_active { px(0.0) } else { px(1.0) })
+                .px(px(12.0))
+                .rounded_t(px(6.0))
+                .flex()
+                .items_center()
+                .gap(px(7.0))
+                .cursor_pointer()
+                .bg(if is_active {
+                    rgb(active_page_bg)
+                } else {
+                    rgb(inactive_tab_bg)
+                })
+                .border_t_1()
+                .border_l_1()
+                .border_r_1()
+                .border_color(if is_active {
+                    rgb(theme.border)
+                } else {
+                    rgb(theme.border)
+                })
+                .hover(move |s| {
+                    if is_active {
+                        s
+                    } else {
+                        s.bg(rgb(theme.bg_active))
+                    }
+                })
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _ev, window, cx| {
+                        this.select_tab(tab_id, window, cx);
+                    }),
+                )
+                .on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |this, ev: &MouseDownEvent, _window, cx| {
+                        cx.stop_propagation();
+                        let items = this.build_tab_context_items(tab_id);
+                        this.show_tab_context_menu(ev.position, tab_id, items, cx);
+                    }),
+                )
+                .children(is_active.then(|| {
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .right_0()
+                        .h(px(2.0))
+                        .bg(rgb(tab_accent))
+                }))
+                .child(icon(tab.icon_path, 13.0, icon_color))
+                .child(
+                    div()
+                        .whitespace_nowrap()
+                        .text_xs()
+                        .font_weight(if is_active {
+                            FontWeight::MEDIUM
+                        } else {
+                            FontWeight::NORMAL
+                        })
+                        .text_color(if is_active {
+                            rgb(active_text_color)
+                        } else {
+                            rgb(theme.text_secondary)
+                        })
+                        .child(tab.title.clone()),
+                )
+                .child(
+                    div()
+                        .id(("close-tab", tab_id))
+                        .flex_shrink_0()
+                        .w(px(18.0))
+                        .h(px(18.0))
+                        .rounded(px(4.0))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _ev, window, cx| {
+                                cx.stop_propagation();
+                                this.close_tab(tab_id, window, cx);
+                            }),
+                        )
+                        .child(icon(
+                            ICON_CLOSE,
+                            11.0,
+                            if is_active {
+                                active_close_color
+                            } else {
+                                theme.text_muted
+                            },
+                        )),
+                );
+            tabs_strip = tabs_strip.child(tab_el);
+        }
+
+        tabs_strip = tabs_strip.child(
+            div()
+                .flex_shrink_0()
+                .h(px(34.0))
+                .flex()
+                .items_center()
+                .child(
+                    div()
+                        .id(("new-tab-btn", pane_id))
+                        .w(px(24.0))
+                        .h(px(24.0))
+                        .rounded(px(5.0))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .cursor_pointer()
+                        .tooltip(text_tooltip(
+                            if self.sftp_only {
+                                "新建 SFTP 标签页 (选择主机)"
+                            } else {
+                                "新建标签页 (本地终端 / SSH 主机)"
+                            },
+                            theme.bg_surface,
+                            theme.border,
+                            theme.text_primary,
+                        ))
+                        .hover(move |s| s.bg(rgb(theme.bg_active)))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, ev: &MouseDownEvent, _window, cx| {
+                                cx.stop_propagation();
+                                this.active_pane_id = pane_id;
+                                this.active_tab_id = this
+                                    .panes
+                                    .iter()
+                                    .find(|pane| pane.id == pane_id)
+                                    .and_then(|pane| pane.active_tab_id);
+                                let mut items = Vec::new();
+                                if !this.sftp_only {
+                                    for sh in &this.local_shells {
+                                        if !this.settings.hidden_local_shells.contains(&sh.id) {
+                                            items.push(ContextMenuItem {
+                                                label: format!(">_  {}", sh.label),
+                                                danger: false,
+                                                separator_before: false,
+                                                action: ContextAction::OpenLocalShell(
+                                                    sh.id.clone(),
+                                                    false,
+                                                ),
+                                            });
+                                        }
+                                    }
+                                }
+                                for (i, host) in this.ssh_hosts.iter().enumerate() {
+                                    items.push(ContextMenuItem {
+                                        label: format!("●  {}", host.name),
+                                        danger: false,
+                                        separator_before: i == 0 && !items.is_empty(),
+                                        action: if this.sftp_only {
+                                            ContextAction::OpenSftpHost(host.id.clone())
+                                        } else {
+                                            ContextAction::OpenSshHost(host.id.clone())
+                                        },
+                                    });
+                                }
+                                this.show_context_menu(ev.position, items, cx);
+                            }),
+                        )
+                        .child(icon(ICON_PLUS, 13.0, theme.text_secondary)),
+                ),
+        );
+
+        let is_qcmd_open = matches!(self.right_sidebar, RightSidebarMode::QuickCommands);
+        let mut tab_bar = div()
+            .relative()
+            .h(px(38.0))
+            .w_full()
+            .flex_shrink_0()
+            .overflow_hidden()
+            .flex()
+            .items_end()
+            .bg(rgb(tabbar_track_bg))
+            .child(
+                // Continuous 1px bottom line behind tabs; the active tab sits at bottom=0 and seamlessly covers it.
+                div()
+                    .absolute()
+                    .bottom_0()
+                    .left_0()
+                    .right_0()
+                    .h(px(1.0))
+                    .bg(rgb(theme.border)),
+            )
+            .children(can_scroll_tabs_left.then(|| {
+                div()
+                    .id(("tabbar-scroll-left", pane_id))
+                    .flex_shrink_0()
+                    .w(px(20.0))
+                    .h(px(34.0))
+                    .mb(px(1.0))
+                    .rounded(px(4.0))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .tooltip(text_tooltip(
+                        "向左平移页签",
+                        theme.bg_surface,
+                        theme.border,
+                        theme.text_primary,
+                    ))
+                    .hover(move |s| s.bg(rgb(theme.bg_active)))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _ev, _w, cx| {
+                            let max_x: f32 =
+                                this.tab_scroll_for_pane(pane_id).max_offset().x.into();
+                            let cur_x: f32 =
+                                (-f32::from(this.tab_scroll_for_pane(pane_id).offset().x))
+                                    .clamp(0.0, max_x.max(0.0));
+                            let next_x = (cur_x - 200.0).max(0.0);
+                            this.tab_scroll_for_pane(pane_id)
+                                .set_offset(gpui::point(px(-next_x), px(0.0)));
+                            cx.notify();
+                        }),
+                    )
+                    .child(icon(ICON_TRIANGLE_LEFT, 9.5, theme.text_muted))
+            }))
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_w_0()
+                    .h(px(34.0))
+                    .overflow_hidden()
+                    .child(tabs_strip),
+            )
+            .children(can_scroll_tabs_right.then(|| {
+                div()
+                    .id(("tabbar-scroll-right", pane_id))
+                    .flex_shrink_0()
+                    .w(px(20.0))
+                    .h(px(34.0))
+                    .mb(px(1.0))
+                    .rounded(px(4.0))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .tooltip(text_tooltip(
+                        "向右平移页签",
+                        theme.bg_surface,
+                        theme.border,
+                        theme.text_primary,
+                    ))
+                    .hover(move |s| s.bg(rgb(theme.bg_active)))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _ev, _w, cx| {
+                            let max_x: f32 =
+                                this.tab_scroll_for_pane(pane_id).max_offset().x.into();
+                            let cur_x: f32 =
+                                (-f32::from(this.tab_scroll_for_pane(pane_id).offset().x))
+                                    .clamp(0.0, max_x.max(0.0));
+                            let next_x = (cur_x + 200.0).min(max_x.max(0.0));
+                            this.tab_scroll_for_pane(pane_id)
+                                .set_offset(gpui::point(px(-next_x), px(0.0)));
+                            cx.notify();
+                        }),
+                    )
+                    .child(icon(ICON_TRIANGLE_RIGHT, 9.5, theme.text_muted))
+            }));
+
+        if !self.sftp_only && self.split_root.top_right_pane() == pane_id {
+            tab_bar = tab_bar.child(
+                div()
+                    .flex_shrink_0()
+                    .h(px(34.0))
+                    .mb(px(1.0))
+                    .bg(rgb(tabbar_track_bg))
+                    .border_l_1()
+                    .border_color(rgb(theme.border))
+                    .flex()
+                    .items_center()
+                    .gap(px(4.0))
+                    .pl(px(8.0))
+                    .pr(px(10.0))
+                    .child(
+                        div()
+                            .id(("tabbar-recordings", pane_id))
+                            .w(px(26.0))
+                            .h(px(26.0))
+                            .rounded(px(5.0))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .tooltip(text_tooltip(
+                                "浏览录制",
+                                theme.bg_surface,
+                                theme.border,
+                                theme.text_primary,
+                            ))
+                            .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, _ev, _window, cx| {
+                                    this.modal = ActiveModal::Recordings(None);
+                                    cx.notify();
+                                }),
+                            )
+                            .child(icon(ICON_FOLDER, 14.0, theme.text_muted)),
+                    )
+                    .children(
+                        self.slot_contributions(PluginSlot::TabBarAction)
+                            .into_iter()
+                            .enumerate()
+                            .map(|(idx, (plg, contrib))| {
+                                let icon_path = Self::plugin_icon_asset(contrib.icon.as_deref());
+                                let tip = contrib
+                                    .tooltip
+                                    .clone()
+                                    .unwrap_or_else(|| contrib.label.clone());
+                                let is_active_btn = match contrib.id.as_str() {
+                                    "tabbar.broadcast" => self.broadcast_enabled,
+                                    "tabbar.quick_commands" => is_qcmd_open,
+                                    _ => false,
+                                };
+                                let pid = plg.id.clone();
+                                let cid = contrib.id.clone();
+                                div()
+                                    .id((
+                                        gpui::ElementId::from(("tabbar-plg-act", pane_id)),
+                                        idx.to_string(),
+                                    ))
+                                    .w(px(26.0))
+                                    .h(px(26.0))
+                                    .rounded(px(5.0))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .cursor_pointer()
+                                    .tooltip(text_tooltip(
+                                        tip,
+                                        theme.bg_surface,
+                                        theme.border,
+                                        theme.text_primary,
+                                    ))
+                                    .bg(if is_active_btn {
+                                        rgb(theme.bg_active)
+                                    } else {
+                                        rgb(tabbar_track_bg)
+                                    })
+                                    .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(move |this, _ev, _window, cx| {
+                                            match cid.as_str() {
+                                                "tabbar.broadcast" => this.toggle_broadcast(cx),
+                                                "tabbar.quick_commands" => {
+                                                    this.toggle_quick_commands(cx);
+                                                }
+                                                _ => {
+                                                    this.invoke_plugin_contribution(
+                                                        &pid,
+                                                        &cid,
+                                                        this.selected_host_id.clone(),
+                                                        cx,
+                                                    );
+                                                }
+                                            }
+                                        }),
+                                    )
+                                    .child(icon(
+                                        icon_path,
+                                        14.0,
+                                        if is_active_btn {
+                                            theme.accent
+                                        } else {
+                                            theme.text_muted
+                                        },
+                                    ))
+                            }),
+                    ),
+            );
+        }
+
+        tab_bar
+    }
+
+    fn render_terminal_toolbar(
+        &self,
+        tab_id: usize,
+        theme: &hypershell_core::AppTheme,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let Some(tab) = self.tabs.iter().find(|tab| tab.id == tab_id) else {
+            return div();
+        };
+        let TabBody::Terminal { view, host_id, .. } = &tab.body else {
+            return div();
+        };
+        let is_logging = view.read(cx).is_logging_transcript();
+        let is_recording = view.read(cx).is_recording();
+        let ssh_host_id = host_id.clone();
+        // Electron-style floating 6-button toolbar in top-right of terminal
+        let mut float_bar = div()
+            .absolute()
+            .top(px(8.0))
+            .right(px(12.0))
+            .px(px(6.0))
+            .py(px(4.0))
+            .rounded(px(7.0))
+            .bg(rgb(theme.bg_surface))
+            .border_1()
+            .border_color(rgb(theme.border))
+            .shadow_sm()
+            .flex()
+            .items_center()
+            .gap(px(4.0))
+            .child(
+                div()
+                    .id(("term-float-transcript", tab_id))
+                    .w(px(26.0))
+                    .h(px(24.0))
+                    .rounded(px(4.0))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .tooltip(text_tooltip(
+                        if is_logging {
+                            "停止文本记录"
+                        } else {
+                            "开始文本记录"
+                        },
+                        theme.bg_surface,
+                        theme.border,
+                        theme.text_primary,
+                    ))
+                    .bg(if is_logging {
+                        rgb(theme.bg_active)
+                    } else {
+                        rgb(theme.bg_surface)
+                    })
+                    .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _ev, window, cx| {
+                            cx.stop_propagation();
+                            this.select_tab(tab_id, window, cx);
+                            this.toggle_active_transcript(cx);
+                        }),
+                    )
+                    .child(icon(
+                        ICON_TEXT_LOG,
+                        13.0,
+                        if is_logging {
+                            theme.accent
+                        } else {
+                            theme.text_secondary
+                        },
+                    )),
+            );
+
+        if let Some(ref hid) = ssh_host_id {
+            if self.has_capability(PluginCapability::SftpBrowser) {
+                let hid_sftp = hid.clone();
+                let view_for_sftp = view.clone();
+                float_bar = float_bar.child(
+                    div()
+                        .id(("term-float-sftp", tab_id))
+                        .w(px(26.0))
+                        .h(px(24.0))
+                        .rounded(px(4.0))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .cursor_pointer()
+                        .tooltip(text_tooltip(
+                            "在当前目录打开 SFTP",
+                            theme.bg_surface,
+                            theme.border,
+                            theme.text_primary,
+                        ))
+                        .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _ev, window, cx| {
+                                cx.stop_propagation();
+                                this.select_tab(tab_id, window, cx);
+                                let detected_cwd = view_for_sftp.read(cx).detect_remote_cwd();
+                                this.open_sftp_tab_at(Some(hid_sftp.clone()), detected_cwd, cx);
+                            }),
+                        )
+                        .child(icon(ICON_FOLDER, 13.0, theme.text_secondary)),
+                );
+            }
+        }
+
+        float_bar = float_bar.child(
+            div()
+                .id(("term-float-record", tab_id))
+                .w(px(26.0))
+                .h(px(24.0))
+                .rounded(px(4.0))
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .tooltip(text_tooltip(
+                    if is_recording {
+                        "停止录制"
+                    } else {
+                        "录制"
+                    },
+                    theme.bg_surface,
+                    theme.border,
+                    theme.text_primary,
+                ))
+                .bg(if is_recording {
+                    rgb(theme.bg_active)
+                } else {
+                    rgb(theme.bg_surface)
+                })
+                .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _ev, window, cx| {
+                        cx.stop_propagation();
+                        this.select_tab(tab_id, window, cx);
+                        this.toggle_active_recording(cx);
+                    }),
+                )
+                .child(icon(
+                    ICON_RECORD,
+                    12.0,
+                    if is_recording {
+                        theme.danger
+                    } else {
+                        theme.text_secondary
+                    },
+                )),
+        );
+
+        if let Some(hid) = ssh_host_id {
+            let hid_mon = hid.clone();
+            let hid_proc = hid;
+            let is_mon_open = matches!(
+                &self.right_sidebar,
+                RightSidebarMode::HostMonitor(id) if id == &hid_mon
+            );
+            if self.has_capability(PluginCapability::HostMonitor) {
+                float_bar = float_bar.child(
+                    div()
+                        .id(("term-float-mon", tab_id))
+                        .w(px(26.0))
+                        .h(px(24.0))
+                        .rounded(px(4.0))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .cursor_pointer()
+                        .tooltip(text_tooltip(
+                            "主机性能监控 (打开右侧边栏)",
+                            theme.bg_surface,
+                            theme.border,
+                            theme.text_primary,
+                        ))
+                        .bg(if is_mon_open {
+                            rgb(theme.bg_active)
+                        } else {
+                            rgb(theme.bg_surface)
+                        })
+                        .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _ev, window, cx| {
+                                cx.stop_propagation();
+                                this.select_tab(tab_id, window, cx);
+                                if matches!(
+                                    &this.right_sidebar,
+                                    RightSidebarMode::HostMonitor(id) if id == &hid_mon
+                                ) {
+                                    this.right_sidebar = RightSidebarMode::None;
+                                } else {
+                                    if !this.monitor_state.watched_host_ids.contains(&hid_mon) {
+                                        this.monitor_state.watched_host_ids.push(hid_mon.clone());
+                                    }
+                                    this.right_sidebar =
+                                        RightSidebarMode::HostMonitor(hid_mon.clone());
+                                    this.monitor_refresh_all(cx);
+                                }
+                                cx.notify();
+                            }),
+                        )
+                        .child(icon(
+                            ICON_ACTIVITY,
+                            13.0,
+                            if is_mon_open {
+                                theme.accent
+                            } else {
+                                theme.text_secondary
+                            },
+                        )),
+                );
+            }
+            for (c_idx, (plg, contrib)) in self
+                .slot_contributions(PluginSlot::TerminalToolbar)
+                .into_iter()
+                .enumerate()
+            {
+                let pid = plg.id.clone();
+                let cid = contrib.id.clone();
+                let hid_slot = hid_proc.clone();
+                let icon_path = HyperShellWorkspace::plugin_icon_asset(contrib.icon.as_deref());
+                let tip = contrib
+                    .tooltip
+                    .clone()
+                    .unwrap_or_else(|| contrib.label.clone());
+                float_bar = float_bar.child(
+                    div()
+                        .id((
+                            gpui::ElementId::from(("term-float-plg", tab_id)),
+                            c_idx.to_string(),
+                        ))
+                        .w(px(26.0))
+                        .h(px(24.0))
+                        .rounded(px(4.0))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .cursor_pointer()
+                        .tooltip(text_tooltip(
+                            tip,
+                            theme.bg_surface,
+                            theme.border,
+                            theme.text_primary,
+                        ))
+                        .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _ev, window, cx| {
+                                cx.stop_propagation();
+                                this.select_tab(tab_id, window, cx);
+                                this.dispatch_host_plugin_contribution(
+                                    &pid,
+                                    &cid,
+                                    Some(hid_slot.clone()),
+                                    cx,
+                                );
+                            }),
+                        )
+                        .child(icon(icon_path, 13.0, theme.text_secondary)),
+                );
+            }
+        }
+
+        float_bar
+    }
+
     fn render_single_tab_body(
         &self,
         tab_idx: usize,
@@ -3034,7 +4812,9 @@ impl HyperShellWorkspace {
     ) -> Div {
         match &self.tabs[tab_idx].body {
             TabBody::Terminal { view, .. } => {
-                div().relative().flex_1().min_h_0().w_full().child(view.clone())
+                div().relative().flex_1().min_h_0().w_full()
+                    .child(view.clone())
+                    .child(self.render_terminal_toolbar(self.tabs[tab_idx].id, theme, cx))
             }
             TabBody::Sftp(state) => {
                 let tab_id = self.tabs[tab_idx].id;
@@ -3042,6 +4822,8 @@ impl HyperShellWorkspace {
             }
             TabBody::Monitor => self.render_monitor_panel(theme, locale, cx),
             TabBody::Ops => self.render_ops_panel(theme, locale, cx),
+            TabBody::Containers => self.render_containers_panel(theme, locale, cx),
+            TabBody::Tunnels => self.render_tunnels_panel(theme, locale, cx),
             TabBody::Plugins => self.render_plugins_panel(theme, locale, cx),
             TabBody::Logs => self.render_logs_panel(theme, locale, cx),
         }
@@ -3057,173 +4839,7 @@ impl HyperShellWorkspace {
         let Some(pane) = self.panes.iter().find(|p| p.id == pane_id) else {
             return div().flex_1().min_w_0().min_h_0();
         };
-        let is_active_pane = self.active_pane_id == pane_id;
-        let pane_index = self
-            .panes
-            .iter()
-            .position(|p| p.id == pane_id)
-            .unwrap_or(0)
-            + 1;
-
-        let mut strip = div()
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .flex()
-            .items_end()
-            .gap(px(2.0))
-            .pl(px(4.0))
-            .overflow_hidden();
-
-        for &tid in &pane.tab_ids {
-            let Some(tab) = self.tabs.iter().find(|t| t.id == tid) else {
-                continue;
-            };
-            let is_tab_active = pane.active_tab_id == Some(tid);
-            let tab_accent = tab.accent_override.unwrap_or(theme.accent);
-            strip = strip.child(
-                div()
-                    .id(("pane-tab", pane_id * 10000 + tid))
-                    .h(px(30.0))
-                    .px(px(10.0))
-                    .rounded_t(px(5.0))
-                    .flex()
-                    .items_center()
-                    .gap(px(6.0))
-                    .cursor_pointer()
-                    .bg(rgb(if is_tab_active {
-                        theme.bg_tab_active
-                    } else {
-                        theme.bg_sidebar
-                    }))
-                    .border_t_2()
-                    .border_color(rgb(if is_tab_active && is_active_pane {
-                        tab_accent
-                    } else if is_tab_active {
-                        theme.border
-                    } else {
-                        theme.bg_sidebar
-                    }))
-                    .hover(move |s| {
-                        if is_tab_active {
-                            s
-                        } else {
-                            s.bg(rgb(theme.bg_hover))
-                        }
-                    })
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, _ev, window, cx| {
-                            cx.stop_propagation();
-                            this.select_tab(tid, window, cx);
-                        }),
-                    )
-                    .on_mouse_down(
-                        MouseButton::Right,
-                        cx.listener(move |this, ev: &MouseDownEvent, _window, cx| {
-                            cx.stop_propagation();
-                            let items = this.build_tab_context_items(tid);
-                            this.show_tab_context_menu(ev.position, tid, items, cx);
-                        }),
-                    )
-                    .child(icon(
-                        tab.icon_path,
-                        12.0,
-                        if is_tab_active {
-                            tab_accent
-                        } else {
-                            theme.text_muted
-                        },
-                    ))
-                    .child(
-                        div()
-                            .text_xs()
-                            .font_weight(if is_tab_active {
-                                FontWeight::MEDIUM
-                            } else {
-                                FontWeight::NORMAL
-                            })
-                            .text_color(rgb(if is_tab_active {
-                                tab.accent_override.unwrap_or(theme.text_primary)
-                            } else {
-                                theme.text_secondary
-                            }))
-                            .child(tab.title.clone()),
-                    )
-                    .child(
-                        div()
-                            .id(("pane-close-tab", pane_id * 10000 + tid))
-                            .w(px(16.0))
-                            .h(px(16.0))
-                            .rounded(px(3.0))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .hover(move |s| s.bg(rgb(theme.bg_hover)))
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(move |this, _ev, window, cx| {
-                                    cx.stop_propagation();
-                                    this.close_tab(tid, window, cx);
-                                }),
-                            )
-                            .child(icon(ICON_CLOSE, 10.0, theme.text_muted)),
-                    ),
-            );
-        }
-
-        strip = strip.child(
-            div()
-                .id(("pane-new-tab", pane_id))
-                .mb(px(4.0))
-                .ml(px(3.0))
-                .w(px(22.0))
-                .h(px(22.0))
-                .rounded(px(4.0))
-                .flex()
-                .items_center()
-                .justify_center()
-                .cursor_pointer()
-                .hover(move |s| s.bg(rgb(theme.bg_hover)))
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |this, _ev, window, cx| {
-                        cx.stop_propagation();
-                        this.active_pane_id = pane_id;
-                        if let Some(sh) = this.local_shells.first().cloned() {
-                            this.open_local_tab(sh, false, window, cx);
-                        }
-                    }),
-                )
-                .child(icon(ICON_PLUS, 12.0, theme.text_muted)),
-        );
-
-        let pane_header = div()
-            .h(px(34.0))
-            .w_full()
-            .flex_shrink_0()
-            .bg(rgb(theme.bg_sidebar))
-            .border_b_1()
-            .border_color(rgb(if is_active_pane {
-                theme.accent
-            } else {
-                theme.border
-            }))
-            .flex()
-            .items_center()
-            .justify_between()
-            .pr(px(6.0))
-            .child(strip)
-            .child(
-                div()
-                    .text_size(px(10.0))
-                    .text_color(rgb(if is_active_pane {
-                        theme.accent
-                    } else {
-                        theme.text_muted
-                    }))
-                    .child(format!("窗格 {pane_index}")),
-            );
+        let pane_header = self.render_tab_bar(pane_id, theme, cx);
 
         let body = pane
             .active_tab_id
@@ -3268,36 +4884,94 @@ impl HyperShellWorkspace {
         locale: Locale,
         cx: &mut Context<Self>,
     ) -> Div {
+        self.render_split_node(node, Vec::new(), theme, locale, cx)
+    }
+
+    fn render_split_node(
+        &self,
+        node: &SplitNode,
+        path: Vec<bool>,
+        theme: &hypershell_core::AppTheme,
+        locale: Locale,
+        cx: &mut Context<Self>,
+    ) -> Div {
         match node {
-            SplitNode::Leaf(pane_id) => self.render_pane_group(*pane_id, theme, locale, cx),
+            SplitNode::Leaf(id) => self.render_pane_group(*id, theme, locale, cx),
             SplitNode::Split {
                 vertical,
+                ratio,
                 first,
                 second,
             } => {
-                let first_el = self.render_split_tree(first, theme, locale, cx);
-                let second_el = self.render_split_tree(second, theme, locale, cx);
-                if *vertical {
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .min_h_0()
-                        .flex()
-                        .flex_col()
-                        .child(first_el)
-                        .child(div().h(px(1.0)).w_full().flex_shrink_0().bg(rgb(theme.border)))
-                        .child(second_el)
+                let mut first_path = path.clone();
+                first_path.push(false);
+                let mut second_path = path.clone();
+                second_path.push(true);
+                let first_el = self
+                    .render_split_node(first, first_path, theme, locale, cx)
+                    .flex_grow(*ratio);
+                let second_el = self
+                    .render_split_node(second, second_path, theme, locale, cx)
+                    .flex_grow(1.0 - *ratio);
+                let vertical = *vertical;
+                let start_ratio = *ratio;
+                let bounds_store = self.pane_split_bounds.clone();
+                let bounds_path = path.clone();
+                let mut divider = div()
+                    .id(gpui::SharedString::from(format!("pane-divider:{path:?}")))
+                    .flex_shrink_0()
+                    .bg(rgb(theme.border))
+                    .hover(move |style| style.bg(rgb(theme.accent)))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, ev: &MouseDownEvent, _w, cx| {
+                            cx.stop_propagation();
+                            let Some(bounds) = this.pane_split_bounds.borrow().get(&path).copied()
+                            else {
+                                return;
+                            };
+                            this.active_resize = Some(ActiveResize::PaneSplit {
+                                path: path.clone(),
+                                vertical,
+                                start_ratio,
+                                start_position: if vertical {
+                                    ev.position.y.into()
+                                } else {
+                                    ev.position.x.into()
+                                },
+                                extent: if vertical {
+                                    bounds.size.height.into()
+                                } else {
+                                    bounds.size.width.into()
+                                },
+                            });
+                            cx.notify();
+                        }),
+                    );
+                let mut container = div().relative().flex_1().min_w_0().min_h_0().flex();
+                if vertical {
+                    divider = divider.h(px(4.0)).w_full().cursor_row_resize();
+                    container = container.flex_col();
                 } else {
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .min_h_0()
-                        .flex()
-                        .flex_row()
-                        .child(first_el)
-                        .child(div().w(px(1.0)).h_full().flex_shrink_0().bg(rgb(theme.border)))
-                        .child(second_el)
+                    divider = divider.w(px(4.0)).h_full().cursor_col_resize();
+                    container = container.flex_row();
                 }
+                container
+                    .child(
+                        gpui::canvas(
+                            move |bounds, _w, _cx| {
+                                bounds_store
+                                    .borrow_mut()
+                                    .insert(bounds_path.clone(), bounds);
+                            },
+                            |_bounds, _, _w, _cx| {},
+                        )
+                        .absolute()
+                        .size_full(),
+                    )
+                    .child(first_el)
+                    .child(divider)
+                    .child(second_el)
             }
         }
     }
@@ -3329,12 +5003,149 @@ impl HyperShellWorkspace {
     }
 
     pub(crate) fn apply_theme_to_terminals(&mut self, cx: &mut Context<Self>) {
-        let palette = theme_by_id(self.settings.theme).terminal;
+        let active_theme = theme_by_id(self.settings.theme);
+        crate::text_input::set_global_input_theme(active_theme);
+        let palette = self.active_terminal_palette();
         for tab in &self.tabs {
             if let TabBody::Terminal { ref view, .. } = tab.body {
                 view.update(cx, |v, cx| v.set_palette(palette, cx));
             }
         }
+    }
+
+    pub(crate) fn set_terminal_theme(&mut self, id: String, cx: &mut Context<Self>) {
+        self.settings.terminal_theme = id.clone();
+        self.persist_settings();
+        self.apply_theme_to_terminals(cx);
+        let label = builtin_terminal_themes()
+            .iter()
+            .find(|t| t.id == id)
+            .map(|t| t.label.to_string())
+            .or_else(|| {
+                self.settings
+                    .custom_terminal_themes
+                    .iter()
+                    .find(|t| t.id == id)
+                    .map(|t| t.name.clone())
+            })
+            .unwrap_or(id);
+        self.status_message = format!("终端主题: {label}").into();
+        cx.notify();
+    }
+
+    pub(crate) fn open_custom_theme_draft(&mut self, base_id: &str, cx: &mut Context<Self>) {
+        let p = resolve_terminal_palette(base_id, &self.settings.custom_terminal_themes);
+        let hex = |c: hypershell_core::theme::RgbColor| format!("#{:06x}", c.to_u32());
+        let mk = |val: String, cx: &mut Context<Self>| {
+            cx.new(|cx| TextInput::new("#000000", cx).with_value(val).with_compact_height(26.0))
+        };
+        let existing_name = self
+            .custom_theme_draft
+            .as_ref()
+            .map(|d| d.name.read(cx).value().to_string())
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| "My Theme".to_string());
+        self.custom_theme_draft = Some(CustomThemeDraft {
+            base_id: base_id.to_string(),
+            name: cx.new(|cx| {
+                TextInput::new("My Theme", cx)
+                    .with_value(existing_name)
+                    .with_compact_height(28.0)
+            }),
+            background: mk(hex(p.background), cx),
+            foreground: mk(hex(p.foreground), cx),
+            cursor: mk(hex(p.cursor), cx),
+            cursor_accent: mk(hex(p.cursor_accent), cx),
+            selection_bg: mk(hex(p.selection_bg), cx),
+            black: mk(hex(p.ansi[0]), cx),
+            red: mk(hex(p.ansi[1]), cx),
+            green: mk(hex(p.ansi[2]), cx),
+            yellow: mk(hex(p.ansi[3]), cx),
+            blue: mk(hex(p.ansi[4]), cx),
+            magenta: mk(hex(p.ansi[5]), cx),
+            cyan: mk(hex(p.ansi[6]), cx),
+            white: mk(hex(p.ansi[7]), cx),
+            bright_black: mk(hex(p.ansi[8]), cx),
+            bright_red: mk(hex(p.ansi[9]), cx),
+            bright_green: mk(hex(p.ansi[10]), cx),
+            bright_yellow: mk(hex(p.ansi[11]), cx),
+            bright_blue: mk(hex(p.ansi[12]), cx),
+            bright_magenta: mk(hex(p.ansi[13]), cx),
+            bright_cyan: mk(hex(p.ansi[14]), cx),
+            bright_white: mk(hex(p.ansi[15]), cx),
+        });
+        cx.notify();
+    }
+
+    pub(crate) fn save_custom_theme_draft(&mut self, cx: &mut Context<Self>) {
+        let Some(draft) = self.custom_theme_draft.take() else {
+            return;
+        };
+        let name = draft.name.read(cx).value().trim().to_string();
+        let name = if name.is_empty() {
+            "Custom Theme".to_string()
+        } else {
+            name
+        };
+        let id = format!("custom-{}", Uuid::new_v4().simple());
+        let ct = CustomTerminalTheme {
+            id: id.clone(),
+            name: name.clone(),
+            background: draft.background.read(cx).value().trim().to_string(),
+            foreground: draft.foreground.read(cx).value().trim().to_string(),
+            cursor: draft.cursor.read(cx).value().trim().to_string(),
+            cursor_accent: draft.cursor_accent.read(cx).value().trim().to_string(),
+            selection_bg: draft.selection_bg.read(cx).value().trim().to_string(),
+            black: draft.black.read(cx).value().trim().to_string(),
+            red: draft.red.read(cx).value().trim().to_string(),
+            green: draft.green.read(cx).value().trim().to_string(),
+            yellow: draft.yellow.read(cx).value().trim().to_string(),
+            blue: draft.blue.read(cx).value().trim().to_string(),
+            magenta: draft.magenta.read(cx).value().trim().to_string(),
+            cyan: draft.cyan.read(cx).value().trim().to_string(),
+            white: draft.white.read(cx).value().trim().to_string(),
+            bright_black: draft.bright_black.read(cx).value().trim().to_string(),
+            bright_red: draft.bright_red.read(cx).value().trim().to_string(),
+            bright_green: draft.bright_green.read(cx).value().trim().to_string(),
+            bright_yellow: draft.bright_yellow.read(cx).value().trim().to_string(),
+            bright_blue: draft.bright_blue.read(cx).value().trim().to_string(),
+            bright_magenta: draft.bright_magenta.read(cx).value().trim().to_string(),
+            bright_cyan: draft.bright_cyan.read(cx).value().trim().to_string(),
+            bright_white: draft.bright_white.read(cx).value().trim().to_string(),
+        };
+        self.settings.custom_terminal_themes.push(ct);
+        self.set_terminal_theme(id, cx);
+        self.push_toast(ToastLevel::Success, "自定义主题已保存", format!("已应用终端主题: {name}"), cx);
+    }
+
+    pub(crate) fn delete_custom_terminal_theme(&mut self, id: &str, cx: &mut Context<Self>) {
+        self.settings.custom_terminal_themes.retain(|t| t.id != id);
+        if self.settings.terminal_theme == id {
+            self.settings.terminal_theme = "default".to_string();
+        }
+        self.persist_settings();
+        self.apply_theme_to_terminals(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn refresh_ssh_keys_cache(&mut self, cx: &mut Context<Self>) {
+        if self.ssh_keys_loading {
+            return;
+        }
+        self.ssh_keys_loading = true;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let items = cx
+                .background_executor()
+                .spawn(async move { scan_ssh_keys_with_fingerprints() })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.ssh_keys_loading = false;
+                this.ssh_keys_cache = items;
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     pub(crate) fn toggle_dark_light(&mut self, cx: &mut Context<Self>) {
@@ -3362,14 +5173,94 @@ impl HyperShellWorkspace {
         cx.notify();
     }
 
-    #[allow(dead_code)]
     pub(crate) fn toggle_locale(&mut self, cx: &mut Context<Self>) {
         self.settings.locale = match self.settings.locale {
             Locale::ZhCn => Locale::En,
             Locale::En => Locale::ZhCn,
         };
         self.persist_settings();
+        let label = match self.settings.locale {
+            Locale::ZhCn => "已切换语言：简体中文",
+            Locale::En => "Language switched: English",
+        };
+        self.push_toast(ToastLevel::Info, "语言设置", label, cx);
         cx.notify();
+    }
+
+    pub(crate) fn open_external_url(&self, url: &str) {
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            let _ = std::process::Command::new("cmd")
+                .args(["/C", "start", "", url])
+                .creation_flags(0x0800_0000)
+                .spawn();
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = std::process::Command::new("xdg-open").arg(url).spawn();
+        }
+    }
+
+    pub(crate) fn check_for_updates(&mut self, silent: bool, cx: &mut Context<Self>) {
+        if self.update_checking {
+            return;
+        }
+        self.update_checking = true;
+        if !silent {
+            self.status_message = "正在检查 GitHub 最新版本...".into();
+        }
+        cx.notify();
+
+        let current_ver = env!("CARGO_PKG_VERSION").to_string();
+        cx.spawn(async move |this, cx| {
+            let res = cx
+                .background_executor()
+                .spawn(async move { fetch_latest_github_release() })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.update_checking = false;
+                match res {
+                    Ok((tag, html_url)) => {
+                        if is_newer_semver(&tag, &current_ver) {
+                            this.update_available_version = Some(tag.clone());
+                            this.update_release_url = Some(html_url);
+                            this.status_message = format!("发现新版本 {tag}").into();
+                            if !silent {
+                                this.push_toast(
+                                    ToastLevel::Info,
+                                    "发现新版本",
+                                    format!("最新版本 {tag} 已发布（当前 v{current_ver}）"),
+                                    cx,
+                                );
+                            }
+                        } else {
+                            this.update_available_version = None;
+                            this.update_release_url = None;
+                            if !silent {
+                                this.status_message =
+                                    format!("当前已是最新版本 v{current_ver}").into();
+                                this.push_toast(
+                                    ToastLevel::Success,
+                                    "已是最新版本",
+                                    format!("当前版本 v{current_ver} 无需更新"),
+                                    cx,
+                                );
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        if !silent {
+                            let msg = format!("检查更新失败: {e}");
+                            this.status_message = msg.clone().into();
+                            this.push_toast(ToastLevel::Warning, "检查更新失败", msg, cx);
+                        }
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     #[allow(dead_code)]
@@ -3535,17 +5426,21 @@ impl HyperShellWorkspace {
                 let g = form.group.read(cx).value().trim().to_string();
                 if g.is_empty() { "UNGROUPED".into() } else { g }
             };
-            let password = {
-                let p = form.password.read(cx).value().to_string();
-                if p.is_empty() { None } else { Some(p) }
-            };
-            let identity_file = {
-                let f = form.identity_file.read(cx).value().trim().to_string();
-                if f.is_empty() { None } else { Some(f) }
-            };
-            let passphrase = {
-                let pp = form.passphrase.read(cx).value().to_string();
-                if pp.is_empty() { None } else { Some(pp) }
+            let (password, identity_file, passphrase) = match form.auth_method.as_str() {
+                "password" => {
+                    let p = form.password.read(cx).value().to_string();
+                    (if p.is_empty() { None } else { Some(p) }, None, None)
+                }
+                "key" => {
+                    let f = form.identity_file.read(cx).value().trim().to_string();
+                    let pp = form.passphrase.read(cx).value().to_string();
+                    (
+                        None,
+                        if f.is_empty() { None } else { Some(f) },
+                        if pp.is_empty() { None } else { Some(pp) },
+                    )
+                }
+                _ => (None, None, None),
             };
             let host_id = form
                 .editing_id
@@ -3797,7 +5692,7 @@ impl HyperShellWorkspace {
     }
 
     pub(crate) fn reset_mcp_token(&mut self, cx: &mut Context<Self>) {
-        let new_tok = format!("hs_gpui_{}", Uuid::new_v4().simple());
+        let new_tok = format!("hs_{}", Uuid::new_v4().simple());
         self.settings.mcp.token = new_tok;
         self.restart_mcp_server(cx);
         self.push_toast(
@@ -4001,6 +5896,7 @@ impl HyperShellWorkspace {
                 .with_value(current_name)
                 .with_select_all_on_focus()
                 .with_compact_height(22.0)
+                .with_soft_wrap()
         });
         input.read(cx).focus_handle().clone().focus(window, cx);
         if let Some(s) = self.sftp_state_mut(tab_id) {
@@ -4687,6 +6583,19 @@ impl HyperShellWorkspace {
             let _ = this.update(cx, |this, cx| {
                 match res {
                     Ok(bytes) => {
+                        if Self::is_likely_binary(&bytes) {
+                            this.push_toast(
+                                ToastLevel::Warning,
+                                "不支持直接编辑二进制文件",
+                                format!(
+                                    "{path_label} ({} B) 为二进制文件，无法以文本方式打开",
+                                    bytes.len()
+                                ),
+                                cx,
+                            );
+                            cx.notify();
+                            return;
+                        }
                         let truncated = if bytes.len() > 65536 {
                             format!(
                                 "{}\n\n... [truncated, {} bytes total]",
@@ -4695,15 +6604,20 @@ impl HyperShellWorkspace {
                             )
                         } else {
                             String::from_utf8_lossy(&bytes).into_owned()
-                        };
+                        }
+                        .replace('\0', "");
+                        let can_inline_edit =
+                            !truncated.contains('\n') && truncated.chars().count() <= 4096;
                         if let Some(s) = this.sftp_state_mut(tab_id) {
-                            let inp = s.preview_edit_input.clone();
-                            let t_c = truncated.clone();
-                            inp.update(cx, |i, cx| i.set_value(t_c, cx));
-                            s.status = format!("编辑远程文件: {path_label} ({} B)", bytes.len());
+                            if can_inline_edit {
+                                let inp = s.preview_edit_input.clone();
+                                let t_c = truncated.clone();
+                                inp.update(cx, |i, cx| i.set_value(t_c, cx));
+                            }
+                            s.status = format!("预览远程文件: {path_label} ({} B)", bytes.len());
                             s.preview_file = Some((path_label, truncated));
                             s.preview_is_local = false;
-                            s.preview_editing = true;
+                            s.preview_editing = can_inline_edit;
                         }
                     }
                     Err(e) => {
@@ -4725,16 +6639,11 @@ impl HyperShellWorkspace {
             loop {
                 let (interval, should_poll) = this
                     .read_with(cx, |this, _cx| {
-                        let has_monitor_view = this
-                            .tabs
-                            .iter()
-                            .any(|t| t.kind == SessionKind::Monitor)
-                            || matches!(this.right_sidebar, RightSidebarMode::HostMonitor(_));
+                        let has_target = this.monitor_state.selected_host_id.is_some()
+                            || !this.monitor_state.watched_host_ids.is_empty();
                         (
                             this.monitor_state.interval_secs.max(2),
-                            has_monitor_view
-                                && !this.monitor_state.paused
-                                && !this.monitor_state.watched_host_ids.is_empty(),
+                            has_target && !this.monitor_state.paused,
                         )
                     })
                     .unwrap_or((5, false));
@@ -4745,9 +6654,9 @@ impl HyperShellWorkspace {
 
                 if should_poll {
                     let ok = this.update(cx, |this, cx| {
-                        if !this.monitor_state.paused
-                            && !this.monitor_state.watched_host_ids.is_empty()
-                        {
+                        let has_target = this.monitor_state.selected_host_id.is_some()
+                            || !this.monitor_state.watched_host_ids.is_empty();
+                        if !this.monitor_state.paused && has_target {
                             this.monitor_refresh_all(cx);
                         }
                     });
@@ -4769,7 +6678,7 @@ impl HyperShellWorkspace {
                         let has_ops = this.tabs.iter().any(|t| t.kind == SessionKind::Ops);
                         (
                             if secs == 0 { 2 } else { secs },
-                            secs > 0 && has_ops && this.ops_state.host_id.is_some(),
+                            secs > 0 && has_ops && this.ops_state.host_id.is_some() && !this.ops_state.is_loading,
                         )
                     })
                     .unwrap_or((2, false));
@@ -4812,9 +6721,17 @@ impl HyperShellWorkspace {
                 return;
             }
         }
-        let mut modal_open = true;
         if let ActiveModal::QuickSearch { ref input, ref mut selected_idx } = self.modal {
             let query = input.read(cx).value().trim().to_ascii_lowercase();
+            let matching_tabs: Vec<usize> = self
+                .tabs
+                .iter()
+                .filter(|tab| {
+                    matches!(tab.kind, SessionKind::Local | SessionKind::Ssh)
+                        && (query.is_empty() || tab.title.to_ascii_lowercase().contains(&query))
+                })
+                .map(|tab| tab.id)
+                .collect();
             let matching_hosts: Vec<SshHostEntry> = self
                 .ssh_hosts
                 .iter()
@@ -4827,19 +6744,13 @@ impl HyperShellWorkspace {
                 })
                 .cloned()
                 .collect();
-            let matching_shells: Vec<LocalShellProfile> =
-                if !query.is_empty() || self.ssh_hosts.is_empty() {
-                    self.local_shells
-                        .iter()
-                        .filter(|s| {
-                            query.is_empty() || s.label.to_ascii_lowercase().contains(&query)
-                        })
-                        .cloned()
-                        .collect()
-                } else {
-                    Vec::new()
-                };
-            let total = matching_hosts.len() + matching_shells.len();
+            let matching_shells: Vec<LocalShellProfile> = self
+                .local_shells
+                .iter()
+                .filter(|s| query.is_empty() || s.label.to_ascii_lowercase().contains(&query))
+                .cloned()
+                .collect();
+            let total = matching_tabs.len() + matching_hosts.len() + matching_shells.len();
             if ks.key == "down" {
                 if total > 0 {
                     *selected_idx = (*selected_idx + 1) % total;
@@ -4854,26 +6765,27 @@ impl HyperShellWorkspace {
                 return;
             } else if ks.key == "enter" {
                 let idx = (*selected_idx).min(total.saturating_sub(1));
-                if idx < matching_hosts.len() {
-                    let host = matching_hosts[idx].clone();
+                if idx < matching_tabs.len() {
+                    let tab_id = matching_tabs[idx];
+                    self.select_tab(tab_id, window, cx);
+                    self.modal = ActiveModal::None;
+                    cx.notify();
+                } else if idx < matching_tabs.len() + matching_hosts.len() {
+                    let host = matching_hosts[idx - matching_tabs.len()].clone();
                     self.modal = ActiveModal::None;
                     self.open_ssh_tab(host, window, cx);
                 } else if idx < total {
-                    let shell = matching_shells[idx - matching_hosts.len()].clone();
+                    let shell = matching_shells[idx - matching_tabs.len() - matching_hosts.len()].clone();
                     self.modal = ActiveModal::None;
                     self.open_local_tab(shell, false, window, cx);
                 }
                 return;
             }
-        } else {
-            modal_open = false;
         }
-        let _ = modal_open;
 
-        if (ks.modifiers.control && ks.modifiers.shift && ks.key.eq_ignore_ascii_case("p"))
-            || (ks.modifiers.control && !ks.modifiers.shift && ks.key.eq_ignore_ascii_case("k"))
-        {
-            let input = cx.new(|cx| TextInput::new("Search hosts, tags, groups...", cx));
+        let control = ks.modifiers.control || ks.modifiers.platform;
+        if control && ks.modifiers.shift && ks.key.eq_ignore_ascii_case("p") {
+            let input = cx.new(|cx| TextInput::new("Search terminals, hosts, groups...", cx));
             input.read(cx).focus_handle().clone().focus(window, cx);
             self.modal = ActiveModal::QuickSearch {
                 input,
@@ -4882,13 +6794,13 @@ impl HyperShellWorkspace {
             cx.notify();
             return;
         }
-        if ks.modifiers.control && !ks.modifiers.shift && ks.key.eq_ignore_ascii_case("t") {
+        if control && !ks.modifiers.shift && ks.key.eq_ignore_ascii_case("t") {
             if let Some(shell) = self.local_shells.first().cloned() {
                 self.open_local_tab(shell, false, window, cx);
             }
             return;
         }
-        if ks.modifiers.control && !ks.modifiers.shift && ks.key.eq_ignore_ascii_case("w") {
+        if control && !ks.modifiers.shift && ks.key.eq_ignore_ascii_case("w") {
             if let Some(tab_id) = self.active_tab_id {
                 self.close_tab(tab_id, window, cx);
             }
@@ -4897,44 +6809,123 @@ impl HyperShellWorkspace {
 
     pub(crate) fn monitor_refresh_all(&mut self, cx: &mut Context<Self>) {
         if self.monitor_state.is_refreshing {
+            self.monitor_state.refresh_pending = true;
+            self.monitor_state.status = "正在采集，请稍候...".into();
+            cx.notify();
             return;
         }
-        let targets: Vec<SshHostEntry> = self
-            .monitor_state
-            .watched_host_ids
+        if self.monitor_state.selected_host_id.is_none() {
+            self.monitor_state.selected_host_id = self.ssh_hosts.first().map(|host| host.id.clone());
+        }
+        let mut target_ids: Vec<String> = Vec::new();
+        if let Some(ref sel) = self.monitor_state.selected_host_id {
+            target_ids.push(sel.clone());
+        }
+        for id in &self.monitor_state.watched_host_ids {
+            if !target_ids.contains(id) {
+                target_ids.push(id.clone());
+            }
+        }
+        let targets: Vec<SshHostEntry> = target_ids
             .iter()
             .filter_map(|id| self.ssh_hosts.iter().find(|h| &h.id == id).cloned())
             .collect();
+        if targets.is_empty() {
+            self.monitor_state.status = "请先添加或选择 SSH 主机".into();
+            self.push_toast(ToastLevel::Info, "无法刷新", "请先添加或选择 SSH 主机", cx);
+            return;
+        }
         self.monitor_state.is_refreshing = true;
-        self.monitor_state.status = format!("Refreshing {} host(s)...", targets.len());
+        self.monitor_state.status = format!("正在采集 {} 台主机...", targets.len());
         cx.notify();
 
         cx.spawn(async move |this, cx| {
-            let snaps = cx
+            let results = cx
                 .background_executor()
                 .spawn(async move {
                     let mut out = Vec::new();
                     for host in targets {
-                        match fetch_host_metrics(&host) {
-                            Ok(m) => out.push(MonitorHostSnapshot {
+                        let snap = match fetch_host_metrics(&host) {
+                            Ok(m) => MonitorHostSnapshot {
                                 host_name: host.name.clone(),
                                 metrics: Some(m),
                                 error: None,
-                            }),
-                            Err(e) => out.push(MonitorHostSnapshot {
+                            },
+                            Err(e) => MonitorHostSnapshot {
                                 host_name: host.name.clone(),
                                 metrics: None,
                                 error: Some(format!("{e:#}")),
-                            }),
-                        }
+                            },
+                        };
+                        out.push((host.id.clone(), snap));
                     }
                     out
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
+                let now_ts = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_secs())
+                    .unwrap_or(0);
                 this.monitor_state.is_refreshing = false;
-                this.monitor_state.status = format!("Refreshed {} host(s)", snaps.len());
+                let mut snaps = Vec::new();
+                for (hid, snap) in results {
+                    if let Some(ref m) = snap.metrics {
+                        let mem_pct = if m.mem_total_mb > 0 {
+                            (m.mem_used_mb as f32 / m.mem_total_mb as f32 * 100.0).clamp(0.0, 100.0)
+                        } else {
+                            0.0
+                        };
+                        let (dr, dw, ntx, nrx) = if let Some(&(prev_ts, pr, pw, pnrx, pntx)) =
+                            this.monitor_state.last_io_counters.get(&hid)
+                        {
+                            let dt = now_ts.saturating_sub(prev_ts).max(1) as f32;
+                            (
+                                m.disk_read_kb.saturating_sub(pr) as f32 / dt,
+                                m.disk_write_kb.saturating_sub(pw) as f32 / dt,
+                                m.net_tx_kb.saturating_sub(pntx) as f32 / dt,
+                                m.net_rx_kb.saturating_sub(pnrx) as f32 / dt,
+                            )
+                        } else {
+                            (0.0, 0.0, 0.0, 0.0)
+                        };
+                        this.monitor_state.last_io_counters.insert(
+                            hid.clone(),
+                            (now_ts, m.disk_read_kb, m.disk_write_kb, m.net_rx_kb, m.net_tx_kb),
+                        );
+                        let series = this.monitor_state.history.entry(hid.clone()).or_default();
+                        series.push(MonitorSample {
+                            ts: now_ts,
+                            load1: m.load1,
+                            load5: m.load5,
+                            load15: m.load15,
+                            cpu_pct: m.cpu_percent.clamp(0.0, 100.0),
+                            mem_pct,
+                            disk_read_kbs: dr,
+                            disk_write_kbs: dw,
+                            net_tx_kbs: ntx,
+                            net_rx_kbs: nrx,
+                        });
+                        let cutoff = now_ts.saturating_sub(7 * 86_400);
+                        series.retain(|s| s.ts >= cutoff);
+                        if series.len() > 2400 {
+                            let excess = series.len() - 2400;
+                            series.drain(0..excess);
+                        }
+                    }
+                    this.monitor_state.latest_by_host.insert(hid, snap.clone());
+                    snaps.push(snap);
+                }
+                save_monitor_history(&this.monitor_state.history);
+                this.monitor_state.status = format!(
+                    "已更新 {} 台主机 · {}",
+                    snaps.len(),
+                    chrono::Local::now().format("%H:%M:%S")
+                );
                 this.monitor_state.snapshots = snaps;
+                if std::mem::take(&mut this.monitor_state.refresh_pending) {
+                    this.monitor_refresh_all(cx);
+                }
                 cx.notify();
             });
         })
@@ -4942,8 +6933,11 @@ impl HyperShellWorkspace {
     }
 
     pub(crate) fn ops_refresh(&mut self, cx: &mut Context<Self>) {
+        if self.ops_state.host_id.is_none() {
+            self.ops_state.host_id = self.ssh_hosts.first().map(|host| host.id.clone());
+        }
         let Some(host_id) = self.ops_state.host_id.clone() else {
-            self.ops_state.status = "Select an SSH host first".into();
+            self.ops_state.status = "请先添加或选择 SSH 主机".into();
             cx.notify();
             return;
         };
@@ -4951,16 +6945,12 @@ impl HyperShellWorkspace {
             return;
         };
         let sub_tab = self.ops_state.sub_tab;
-        if sub_tab == OpsSubTab::Tunnels {
-            self.tunnels = self.storage.list_tunnels().unwrap_or_default();
-            self.ops_state.status = format!("{} saved tunnels", self.tunnels.len());
-            cx.notify();
-            return;
-        }
         self.ops_state.is_loading = true;
         self.ops_state.status = "正在加载...".into();
         cx.notify();
 
+        self.ops_state.refresh_generation += 1;
+        let generation = self.ops_state.refresh_generation;
         cx.spawn(async move |this, cx| match sub_tab {
             OpsSubTab::Processes => {
                 let res = cx
@@ -4968,10 +6958,11 @@ impl HyperShellWorkspace {
                     .spawn(async move { fetch_processes(&host) })
                     .await;
                 let _ = this.update(cx, |this, cx| {
+                    if this.ops_state.refresh_generation != generation { return; }
                     this.ops_state.is_loading = false;
                     match res {
                         Ok(list) => {
-                            this.ops_state.status = format!("{} processes", list.len());
+                            this.ops_state.status = format!("{} 个进程 · {}", list.len(), chrono::Local::now().format("%H:%M:%S"));
                             this.ops_state.processes = list;
                         }
                         Err(e) => {
@@ -4989,10 +6980,11 @@ impl HyperShellWorkspace {
                     .spawn(async move { fetch_ports(&host) })
                     .await;
                 let _ = this.update(cx, |this, cx| {
+                    if this.ops_state.refresh_generation != generation { return; }
                     this.ops_state.is_loading = false;
                     match res {
                         Ok(list) => {
-                            this.ops_state.status = format!("{} listening ports", list.len());
+                            this.ops_state.status = format!("{} 个监听端口 · {}", list.len(), chrono::Local::now().format("%H:%M:%S"));
                             this.ops_state.ports = list;
                         }
                         Err(e) => {
@@ -5004,28 +6996,109 @@ impl HyperShellWorkspace {
                     cx.notify();
                 });
             }
-            OpsSubTab::Docker => {
-                let res = cx
-                    .background_executor()
-                    .spawn(async move { fetch_docker_containers(&host) })
-                    .await;
-                let _ = this.update(cx, |this, cx| {
-                    this.ops_state.is_loading = false;
-                    match res {
-                        Ok(list) => {
-                            this.ops_state.status = format!("{} containers", list.len());
-                            this.ops_state.containers = list;
-                        }
-                        Err(e) => {
-                            let emsg = format!("{e:#}");
-                            this.ops_state.status = format!("Docker error: {emsg}");
-                            this.push_toast(ToastLevel::Error, "获取容器列表失败", emsg, cx);
+        })
+        .detach();
+    }
+
+    pub(crate) fn containers_refresh(&mut self, cx: &mut Context<Self>) {
+        if self.container_state.host_id.is_none() {
+            self.container_state.host_id = self.ssh_hosts.first().map(|host| host.id.clone());
+        }
+        let Some(host_id) = self.container_state.host_id.clone() else {
+            self.container_state.status = "请先选择 SSH 主机".into();
+            cx.notify();
+            return;
+        };
+        let Some(host) = self.ssh_hosts.iter().find(|h| h.id == host_id).cloned() else {
+            return;
+        };
+        let runtime = self.container_state.runtime;
+        self.container_state.is_loading = true;
+        self.container_state.status = format!("正在通过 {} 获取容器列表...", runtime.label());
+        cx.notify();
+
+        self.container_state.refresh_generation += 1;
+        let generation = self.container_state.refresh_generation;
+        cx.spawn(async move |this, cx| {
+            let res = cx
+                .background_executor()
+                .spawn(async move { fetch_containers(&host, runtime) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if this.container_state.refresh_generation != generation { return; }
+                this.container_state.is_loading = false;
+                match res {
+                    Ok(list) => {
+                        this.container_state.status =
+                            format!("{} 个 {} 容器 · {}", list.len(), runtime.label(), chrono::Local::now().format("%H:%M:%S"));
+                        this.container_state.containers = list;
+                    }
+                    Err(e) => {
+                        let emsg = format!("{e:#}");
+                        this.container_state.status =
+                            format!("{} 错误: {emsg}", runtime.label());
+                        this.push_toast(
+                            ToastLevel::Error,
+                            format!("获取 {} 容器失败", runtime.label()),
+                            emsg,
+                            cx,
+                        );
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn container_open_logs(
+        &mut self,
+        container_id: String,
+        container_name: String,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(host_id) = self.container_state.host_id.clone() else {
+            return;
+        };
+        let Some(host) = self.ssh_hosts.iter().find(|h| h.id == host_id).cloned() else {
+            return;
+        };
+        let runtime = self.container_state.runtime;
+        self.modal = ActiveModal::OpsDetail {
+            title: format!("容器日志 · {} ({})", container_name, runtime.label()),
+            rows: vec![("状态".into(), "正在拉取最近 100 行日志...".into())],
+        };
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let res = cx
+                .background_executor()
+                .spawn(async move { fetch_container_logs(&host, runtime, &container_id, 100) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                let rows = match res {
+                    Ok(logs) => {
+                        let lines: Vec<(String, String)> = logs
+                            .lines()
+                            .enumerate()
+                            .map(|(i, l)| (format!("{:>3}", i + 1), l.to_string()))
+                            .collect();
+                        if lines.is_empty() {
+                            vec![("提示".into(), "该容器暂无日志输出".into())]
+                        } else {
+                            lines
                         }
                     }
+                    Err(e) => vec![("错误".into(), format!("{e:#}"))],
+                };
+                if let ActiveModal::OpsDetail {
+                    rows: ref mut modal_rows,
+                    ..
+                } = this.modal
+                {
+                    *modal_rows = rows;
                     cx.notify();
-                });
-            }
-            OpsSubTab::Tunnels => {}
+                }
+            });
         })
         .detach();
     }
@@ -5211,27 +7284,28 @@ impl HyperShellWorkspace {
         action: &'static str,
         cx: &mut Context<Self>,
     ) {
-        let Some(host_id) = self.ops_state.host_id.clone() else {
+        let Some(host_id) = self.container_state.host_id.clone() else {
             return;
         };
         let Some(host) = self.ssh_hosts.iter().find(|h| h.id == host_id).cloned() else {
             return;
         };
-        self.ops_state.status = format!("Running docker {action}...");
+        let runtime = self.container_state.runtime;
+        self.container_state.status = format!("正在执行 {} {action}...", runtime.cli());
         cx.notify();
         cx.spawn(async move |this, cx| {
             let res = cx
                 .background_executor()
-                .spawn(async move { docker_action(&host, &container_id, action) })
+                .spawn(async move { container_action(&host, runtime, &container_id, action) })
                 .await;
             let _ = this.update(cx, |this, cx| match res {
                 Ok(msg) => {
-                    this.ops_state.status = msg;
-                    this.ops_refresh(cx);
+                    this.container_state.status = msg;
+                    this.containers_refresh(cx);
                 }
                 Err(e) => {
                     let emsg = format!("{e:#}");
-                    this.ops_state.status = format!("Docker {action} failed: {emsg}");
+                    this.container_state.status = format!("{} {action} 失败: {emsg}", runtime.label());
                     this.push_toast(ToastLevel::Error, "容器操作失败", format!("{action}: {emsg}"), cx);
                     cx.notify();
                 }
@@ -5368,6 +7442,7 @@ impl HyperShellWorkspace {
 
 impl Render for HyperShellWorkspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.tab_bar_viewport_width = f32::from(window.viewport_size().width).to_bits();
         let theme = theme_by_id(self.settings.theme);
         let locale = self.settings.locale;
         let is_maximized = window.is_maximized();
@@ -5384,7 +7459,9 @@ impl Render for HyperShellWorkspace {
             Some(SessionKind::Ssh) => "SSH",
             Some(SessionKind::Sftp) => "SFTP",
             Some(SessionKind::Monitor) => "MONITOR",
-            Some(SessionKind::Ops) => "OPS",
+            Some(SessionKind::Ops) => "PROC",
+            Some(SessionKind::Containers) => "CTR",
+            Some(SessionKind::Tunnels) => "TUN",
             Some(SessionKind::Plugins) => "PLUGINS",
             Some(SessionKind::Logs) => "LOGS",
             None => "IDLE",
@@ -5392,18 +7469,6 @@ impl Render for HyperShellWorkspace {
         let active_title_label = active_tab_idx
             .map(|i| self.tabs[i].title.clone())
             .unwrap_or_else(|| self.status_message.clone());
-        let resolved_font = active_tab_idx
-            .and_then(|i| match &self.tabs[i].body {
-                TabBody::Terminal { view, .. } => Some(view.read(cx).resolved_font_name()),
-                _ => None,
-            })
-            .unwrap_or_else(|| {
-                if self.mcp_handle.is_some() {
-                    SharedString::from(format!("MCP :{}", self.settings.mcp.port))
-                } else {
-                    SharedString::from("—")
-                }
-            });
 
         // ── 0. Custom Seamless Frameless Title Bar (34px) ──
         let title_bar = div()
@@ -5439,6 +7504,105 @@ impl Render for HyperShellWorkspace {
                     .h_full()
                     .flex()
                     .items_center()
+                    .children(self.update_available_version.clone().map(|ver| {
+                        let tip = format!("发现新版本 {ver}，点击查看更新");
+                        div()
+                            .id("tb-update-btn")
+                            .h(px(22.0))
+                            .px(px(7.0))
+                            .mr(px(2.0))
+                            .rounded(px(99.0))
+                            .bg(rgb(theme.bg_active))
+                            .border_1()
+                            .border_color(rgb(theme.accent))
+                            .flex()
+                            .items_center()
+                            .gap(px(4.0))
+                            .cursor_pointer()
+                            .tooltip(text_tooltip(
+                                tip,
+                                theme.bg_surface,
+                                theme.border,
+                                theme.text_primary,
+                            ))
+                            .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _ev, _window, cx| {
+                                    this.modal = ActiveModal::Settings(SettingsSection::Updates);
+                                    cx.notify();
+                                }),
+                            )
+                            .child(icon(ICON_DOWNLOAD, 11.5, theme.accent))
+                            .child(
+                                div()
+                                    .text_size(px(10.5))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(rgb(theme.accent))
+                                    .child(ver),
+                            )
+                    }))
+                    .child(
+                        div()
+                            .id("tb-github")
+                            .w(px(32.0))
+                            .h_full()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .tooltip(text_tooltip(
+                                "GitHub 仓库 (watersupis/HyperShell)",
+                                theme.bg_surface,
+                                theme.border,
+                                theme.text_primary,
+                            ))
+                            .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _ev, _window, _cx| {
+                                    this.open_external_url("https://github.com/watersupis/HyperShell");
+                                }),
+                            )
+                            .child(icon(ICON_GITHUB, 14.0, theme.text_secondary)),
+                    )
+                    .child(
+                        div()
+                            .id("tb-locale")
+                            .px(px(7.0))
+                            .h_full()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .gap(px(3.0))
+                            .cursor_pointer()
+                            .tooltip(text_tooltip(
+                                match locale {
+                                    Locale::ZhCn => "切换语言 (当前: 简体中文)",
+                                    Locale::En => "Switch Language (Current: English)",
+                                },
+                                theme.bg_surface,
+                                theme.border,
+                                theme.text_primary,
+                            ))
+                            .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _ev, _window, cx| {
+                                    this.toggle_locale(cx);
+                                }),
+                            )
+                            .child(icon(ICON_GLOBE, 13.5, theme.text_secondary))
+                            .child(
+                                div()
+                                    .text_size(px(10.5))
+                                    .text_color(rgb(theme.text_secondary))
+                                    .child(match locale {
+                                        Locale::ZhCn => "中",
+                                        Locale::En => "EN",
+                                    }),
+                            ),
+                    )
                     .child(
                         div()
                             .id("tb-dark-light")
@@ -5611,7 +7775,7 @@ impl Render for HyperShellWorkspace {
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(|this, _ev, window, cx| {
-                                    let input = cx.new(|cx| TextInput::new("Search hosts, tags, groups...", cx));
+                                    let input = cx.new(|cx| TextInput::new("Search terminals, hosts, groups...", cx));
                                     input.read(cx).focus_handle().clone().focus(window, cx);
                                     this.modal = ActiveModal::QuickSearch {
                                         input,
@@ -5681,7 +7845,123 @@ impl Render for HyperShellWorkspace {
                             .child(icon(ICON_ACTIVITY, 15.0, theme.text_secondary))
                     } else {
                         div().id("act-monitor-hidden")
-                    }),
+                    })
+                    .children(
+                        self.slot_contributions(PluginSlot::ActivityBar)
+                            .into_iter()
+                            .enumerate()
+                            .map(|(idx, (plg, contrib))| {
+                                let pid = plg.id.clone();
+                                let cid = contrib.id.clone();
+                                let tip = contrib
+                                    .tooltip
+                                    .clone()
+                                    .unwrap_or_else(|| contrib.label.clone());
+                                let icon_path =
+                                    HyperShellWorkspace::plugin_icon_asset(contrib.icon.as_deref());
+                                let active_kind = self
+                                    .active_tab_id
+                                    .and_then(|aid| self.tabs.iter().find(|t| t.id == aid))
+                                    .map(|t| t.kind);
+                                let is_active = match cid.as_str() {
+                                    "activity.process_manager" => active_kind == Some(SessionKind::Ops),
+                                    "activity.containers" => active_kind == Some(SessionKind::Containers),
+                                    "activity.tunnels" => active_kind == Some(SessionKind::Tunnels),
+                                    _ => false,
+                                };
+                                div()
+                                    .id(("act-plg-slot", idx))
+                                    .w(px(30.0))
+                                    .h(px(30.0))
+                                    .rounded(px(6.0))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .cursor_pointer()
+                                    .tooltip(text_tooltip(
+                                        tip,
+                                        theme.bg_surface,
+                                        theme.border,
+                                        theme.text_primary,
+                                    ))
+                                    .bg(if is_active {
+                                        rgb(theme.bg_active)
+                                    } else {
+                                        rgb(theme.bg_surface)
+                                    })
+                                    .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(move |this, _ev, _window, cx| {
+                                            match cid.as_str() {
+                                                "activity.process_manager" => {
+                                                    if this.ops_state.host_id.is_none() {
+                                                        this.ops_state.host_id = this
+                                                            .selected_host_id
+                                                            .clone()
+                                                            .or_else(|| {
+                                                                this.ssh_hosts.first().map(|h| h.id.clone())
+                                                            });
+                                                    }
+                                                    this.open_singleton_tab(
+                                                        SessionKind::Ops,
+                                                        "进程与端口",
+                                                        ICON_CPU,
+                                                        cx,
+                                                    );
+                                                    this.ops_refresh(cx);
+                                                }
+                                                "activity.containers" => {
+                                                    if this.container_state.host_id.is_none() {
+                                                        this.container_state.host_id = this
+                                                            .selected_host_id
+                                                            .clone()
+                                                            .or_else(|| {
+                                                                this.ssh_hosts.first().map(|h| h.id.clone())
+                                                            });
+                                                    }
+                                                    this.open_singleton_tab(
+                                                        SessionKind::Containers,
+                                                        "容器管理",
+                                                        ICON_DOCKER,
+                                                        cx,
+                                                    );
+                                                    this.containers_refresh(cx);
+                                                }
+                                                "activity.tunnels" => {
+                                                    this.tunnels = this
+                                                        .storage
+                                                        .list_tunnels()
+                                                        .unwrap_or_default();
+                                                    this.open_singleton_tab(
+                                                        SessionKind::Tunnels,
+                                                        "SSH 隧道",
+                                                        ICON_NETWORK,
+                                                        cx,
+                                                    );
+                                                }
+                                                _ => {
+                                                    this.invoke_plugin_contribution(
+                                                        &pid,
+                                                        &cid,
+                                                        this.selected_host_id.clone(),
+                                                        cx,
+                                                    );
+                                                }
+                                            }
+                                        }),
+                                    )
+                                    .child(icon(
+                                        icon_path,
+                                        15.0,
+                                        if is_active {
+                                            theme.accent
+                                        } else {
+                                            theme.text_secondary
+                                        },
+                                    ))
+                            }),
+                    ),
             )
             .child(
                 div()
@@ -6036,7 +8316,11 @@ impl Render for HyperShellWorkspace {
                                     );
                                 }),
                             )
-                            .child(icon(shell_icon(&profile.id), 14.0, theme.text_muted))
+                            .child(icon(
+                                shell_icon(&profile.id),
+                                14.0,
+                                self.local_shell_color(&profile.id).unwrap_or(theme.text_muted),
+                            ))
                             .child(
                                 div()
                                     .min_w_0()
@@ -6048,7 +8332,8 @@ impl Render for HyperShellWorkspace {
                                     .text_color(rgb(if is_hidden {
                                         theme.text_muted
                                     } else {
-                                        theme.text_primary
+                                        self.local_shell_color(&profile.id)
+                                            .unwrap_or(theme.text_primary)
                                     }))
                                     .child(display_label),
                             ),
@@ -6141,48 +8426,6 @@ impl Render for HyperShellWorkspace {
                                         },
                                     )),
                             )
-                            .child(
-                                div()
-                                    .id("toggle-host-address-btn")
-                                    .w(px(22.0))
-                                    .h(px(22.0))
-                                    .rounded(px(4.0))
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .cursor_pointer()
-                                    .tooltip(text_tooltip(
-                                        if self.show_host_address {
-                                            "隐藏主机地址"
-                                        } else {
-                                            "显示主机地址"
-                                        },
-                                        theme.bg_surface,
-                                        theme.border,
-                                        theme.text_primary,
-                                    ))
-                                    .hover(move |s| s.bg(rgb(theme.bg_hover)))
-                                    .on_mouse_down(
-                                        MouseButton::Left,
-                                        cx.listener(|this, _ev, _window, cx| {
-                                            this.show_host_address = !this.show_host_address;
-                                            cx.notify();
-                                        }),
-                                    )
-                                    .child(icon(
-                                        if self.show_host_address {
-                                            ICON_EYE
-                                        } else {
-                                            ICON_EYE_OFF
-                                        },
-                                        12.5,
-                                        if self.show_host_address {
-                                            theme.accent
-                                        } else {
-                                            theme.text_muted
-                                        },
-                                    )),
-                            )
                             .children(self.has_capability(PluginCapability::SftpBrowser).then(|| {
                                 div()
                                     .id("open-selected-host-sftp-btn")
@@ -6218,6 +8461,48 @@ impl Render for HyperShellWorkspace {
                                     )
                                     .child(icon(ICON_FOLDER, 12.5, theme.text_muted))
                             }))
+                            .child(
+                                div()
+                                    .id("toggle-host-addr-btn")
+                                    .w(px(22.0))
+                                    .h(px(22.0))
+                                    .rounded(px(4.0))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .cursor_pointer()
+                                    .tooltip(text_tooltip(
+                                        if self.show_host_addresses {
+                                            "隐藏主机地址"
+                                        } else {
+                                            "显示主机地址"
+                                        },
+                                        theme.bg_surface,
+                                        theme.border,
+                                        theme.text_primary,
+                                    ))
+                                    .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(|this, _ev, _window, cx| {
+                                            this.show_host_addresses = !this.show_host_addresses;
+                                            cx.notify();
+                                        }),
+                                    )
+                                    .child(icon(
+                                        if self.show_host_addresses {
+                                            ICON_EYE
+                                        } else {
+                                            ICON_EYE_OFF
+                                        },
+                                        12.5,
+                                        if self.show_host_addresses {
+                                            theme.accent
+                                        } else {
+                                            theme.text_muted
+                                        },
+                                    )),
+                            )
                             .child(
                                 div()
                                     .id("add-ssh-host-btn")
@@ -6345,12 +8630,13 @@ impl Render for HyperShellWorkspace {
                     let host_for_edit_user = host.username.clone();
                     let host_for_edit_hostname = host.hostname.clone();
                     let ssh_addr_ctx = format!("{}@{}:{}", host.username, host.hostname, host.port);
+                    let ssh_addr_display = ssh_addr_ctx.clone();
                     let is_host_selected = self.selected_host_id.as_deref() == Some(host.id.as_str());
                     let display_host_name = truncate_ellipsis(&host.name, 22);
-                    let host_tip = format!("{} ({}@{}:{})", host.name, host.username, host.hostname, host.port);
+                    let host_tip = host.name.clone();
                     let custom_bar_color = {
                         let raw = host.color.trim();
-                        if raw.is_empty() || raw.eq_ignore_ascii_case("#059669") {
+                        if raw.is_empty() {
                             None
                         } else {
                             Some(parse_hex_color(raw, theme.accent))
@@ -6361,8 +8647,6 @@ impl Render for HyperShellWorkspace {
                         Some(false) => theme.danger,
                         None => theme.text_muted,
                     };
-                    let host_addr_sub = format!("{}@{}:{}", host.username, host.hostname, host.port);
-                    let show_addr = self.show_host_address;
                     ssh_section = ssh_section.child(
                         div()
                             .id(("ssh-host", idx))
@@ -6421,77 +8705,105 @@ impl Render for HyperShellWorkspace {
                                         .and_then(|v| v.into_iter().next())
                                         .map(|e| format!("上次连接: {}", e.connected_at.replace('-', "/")))
                                         .unwrap_or_else(|| "上次连接: 无".into());
-                                    let mut menu_items = vec![
-                                        ContextMenuItem {
-                                            label: "连接".into(),
-                                            danger: false,
-                                            separator_before: false,
-                                            action: ContextAction::OpenSshHost(hid.clone()),
-                                        },
-                                        ContextMenuItem {
-                                            label: "编辑主机".into(),
-                                            danger: false,
-                                            separator_before: true,
-                                            action: ContextAction::EditHost(hid.clone()),
-                                        },
-                                        ContextMenuItem {
-                                            label: "复制主机名".into(),
-                                            danger: false,
-                                            separator_before: false,
-                                            action: ContextAction::CopyText(host_name_ctx.clone()),
-                                        },
-                                        ContextMenuItem {
-                                            label: "复制地址".into(),
-                                            danger: false,
-                                            separator_before: false,
-                                            action: ContextAction::CopyText(ssh_addr_ctx.clone()),
-                                        },
-                                        ContextMenuItem {
-                                            label: "复制 SSH 命令".into(),
-                                            danger: false,
-                                            separator_before: false,
-                                            action: ContextAction::CopyText(ssh_cmd),
-                                        },
-                                        ContextMenuItem {
-                                            label: "复制主机".into(),
-                                            danger: false,
-                                            separator_before: false,
-                                            action: ContextAction::DuplicateHost(hid.clone()),
-                                        },
-                                    ];
-                                    let mut plugin_sep = true;
-                                    if this.has_capability(PluginCapability::SftpBrowser) {
-                                        menu_items.push(ContextMenuItem {
-                                            label: "SFTP 文件管理".into(),
-                                            danger: false,
-                                            separator_before: plugin_sep,
-                                            action: ContextAction::OpenSftpHost(hid.clone()),
-                                        });
-                                        plugin_sep = false;
-                                    }
-                                    if this.has_capability(PluginCapability::DockerManager) {
-                                        menu_items.push(ContextMenuItem {
-                                            label: "Docker 管理".into(),
-                                            danger: false,
-                                            separator_before: plugin_sep,
-                                            action: ContextAction::OpenOpsHost(
-                                                hid.clone(),
-                                                OpsSubTab::Docker,
-                                            ),
-                                        });
-                                        plugin_sep = false;
-                                    }
-                                    if this.has_capability(PluginCapability::ProcessManager) {
-                                        menu_items.push(ContextMenuItem {
-                                            label: "进程与端口管理".into(),
-                                            danger: false,
-                                            separator_before: plugin_sep,
-                                            action: ContextAction::OpenOpsHost(
-                                                hid.clone(),
-                                                OpsSubTab::Processes,
-                                            ),
-                                        });
-                                    }
+                                    let mut menu_items = if this.sftp_only {
+                                        vec![
+                                            ContextMenuItem {
+                                                label: "打开 SFTP".into(),
+                                                danger: false,
+                                                separator_before: false,
+                                                action: ContextAction::OpenSftpHost(hid.clone()),
+                                            },
+                                            ContextMenuItem {
+                                                label: "编辑主机".into(),
+                                                danger: false,
+                                                separator_before: true,
+                                                action: ContextAction::EditHost(hid.clone()),
+                                            },
+                                            ContextMenuItem {
+                                                label: "复制主机名".into(),
+                                                danger: false,
+                                                separator_before: false,
+                                                action: ContextAction::CopyText(host_name_ctx.clone()),
+                                            },
+                                            ContextMenuItem {
+                                                label: "复制地址".into(),
+                                                danger: false,
+                                                separator_before: false,
+                                                action: ContextAction::CopyText(ssh_addr_ctx.clone()),
+                                            },
+                                            ContextMenuItem {
+                                                label: "复制主机".into(),
+                                                danger: false,
+                                                separator_before: false,
+                                                action: ContextAction::DuplicateHost(hid.clone()),
+                                            },
+                                        ]
+                                    } else {
+                                        let mut items = vec![
+                                            ContextMenuItem {
+                                                label: "连接".into(),
+                                                danger: false,
+                                                separator_before: false,
+                                                action: ContextAction::OpenSshHost(hid.clone()),
+                                            },
+                                            ContextMenuItem {
+                                                label: "编辑主机".into(),
+                                                danger: false,
+                                                separator_before: true,
+                                                action: ContextAction::EditHost(hid.clone()),
+                                            },
+                                            ContextMenuItem {
+                                                label: "复制主机名".into(),
+                                                danger: false,
+                                                separator_before: false,
+                                                action: ContextAction::CopyText(host_name_ctx.clone()),
+                                            },
+                                            ContextMenuItem {
+                                                label: "复制地址".into(),
+                                                danger: false,
+                                                separator_before: false,
+                                                action: ContextAction::CopyText(ssh_addr_ctx.clone()),
+                                            },
+                                            ContextMenuItem {
+                                                label: "复制 SSH 命令".into(),
+                                                danger: false,
+                                                separator_before: false,
+                                                action: ContextAction::CopyText(ssh_cmd),
+                                            },
+                                            ContextMenuItem {
+                                                label: "复制主机".into(),
+                                                danger: false,
+                                                separator_before: false,
+                                                action: ContextAction::DuplicateHost(hid.clone()),
+                                            },
+                                        ];
+                                        let mut plugin_sep = true;
+                                        if this.has_capability(PluginCapability::SftpBrowser) {
+                                            items.push(ContextMenuItem {
+                                                label: "SFTP 文件管理".into(),
+                                                danger: false,
+                                                separator_before: plugin_sep,
+                                                action: ContextAction::OpenSftpHost(hid.clone()),
+                                            });
+                                            plugin_sep = false;
+                                        }
+                                        for (plg, contrib) in
+                                            this.slot_contributions(PluginSlot::HostContextMenu)
+                                        {
+                                            items.push(ContextMenuItem {
+                                                label: contrib.label,
+                                                danger: false,
+                                                separator_before: plugin_sep,
+                                                action: ContextAction::RunPluginContribution {
+                                                    plugin_id: plg.id,
+                                                    contribution_id: contrib.id,
+                                                    host_id: Some(hid.clone()),
+                                                },
+                                            });
+                                            plugin_sep = false;
+                                        }
+                                        items
+                                    };
                                     menu_items.extend([
                                         ContextMenuItem {
                                             label: last_conn_label,
@@ -6566,7 +8878,7 @@ impl Render for HyperShellWorkspace {
                                             .text_color(rgb(theme.text_primary))
                                             .child(display_host_name),
                                     )
-                                    .children(show_addr.then(|| {
+                                    .children(self.show_host_addresses.then(|| {
                                         div()
                                             .w_full()
                                             .whitespace_nowrap()
@@ -6574,15 +8886,18 @@ impl Render for HyperShellWorkspace {
                                             .text_ellipsis()
                                             .text_size(px(10.0))
                                             .text_color(rgb(theme.text_muted))
-                                            .child(host_addr_sub)
+                                            .child(ssh_addr_display)
                                     })),
                             ),
                     );
                 }
             }
-            body = body.child(ssh_section);
+            if self.sftp_only || self.has_capability(PluginCapability::SshClient) {
+                body = body.child(ssh_section);
+            }
 
-            sidebar = sidebar.child(body);
+            let left_scroll = self.scroll_handle("sidebar:left");
+            sidebar = sidebar.child(crate::scrollbar::wrap_v_scroll(body, &left_scroll, true, theme));
 
             // Electron-style Session Recovery banner right above footer
             if !self.sftp_only && !self.recoverable_sessions.is_empty() && self.tabs.is_empty() {
@@ -6668,461 +8983,13 @@ impl Render for HyperShellWorkspace {
             None
         };
 
-        // ── 3. Sleek Tab Bar (38px, VS Code-style horizontal pan with < >) ──
-        let tab_max_x: f32 = self.tab_bar_scroll.max_offset().x.into();
-        let tab_cur_x: f32 =
-            (-f32::from(self.tab_bar_scroll.offset().x)).clamp(0.0, tab_max_x.max(0.0));
-        let can_scroll_tabs_left = tab_max_x > 1.0 && tab_cur_x > 1.0;
-        let can_scroll_tabs_right = tab_max_x > 1.0 && (tab_max_x - tab_cur_x) > 1.0;
-        let is_light_theme = theme.variant == ThemeVariant::Light;
-        let tabbar_track_bg = if is_light_theme {
-            theme.bg_hover
-        } else {
-            theme.bg_sidebar
-        };
-
-        let mut tabs_strip = div()
-            .id("main-tabs-strip")
-            .flex_1()
-            .min_w_0()
-            .h(px(34.0))
-            .flex()
-            .items_end()
-            .gap(px(5.0))
-            .pl(px(6.0))
-            .pr(px(6.0))
-            .overflow_x_scroll()
-            .track_scroll(&self.tab_bar_scroll);
-
-        for tab in &self.tabs {
-            let tab_id = tab.id;
-            let is_active = self.active_tab_id == Some(tab_id);
-            let is_split = self.split_tab_id == Some(tab_id);
-            let tab_accent = tab.accent_override.unwrap_or(theme.accent);
-            let is_terminal_tab = matches!(tab.body, TabBody::Terminal { .. });
-            let active_page_bg = if is_terminal_tab {
-                theme.terminal.background.to_u32()
-            } else {
-                theme.bg_canvas
-            };
-            let active_text_color = if is_terminal_tab {
-                tab.accent_override
-                    .unwrap_or_else(|| theme.terminal.foreground.to_u32())
-            } else {
-                tab.accent_override.unwrap_or(theme.text_primary)
-            };
-            let active_close_color = if is_terminal_tab {
-                theme.terminal.foreground.to_u32()
-            } else {
-                theme.text_muted
-            };
-            let icon_color = if is_active {
-                tab_accent
-            } else {
-                theme.text_muted
-            };
-            let inactive_tab_bg = if is_split {
-                theme.bg_active
-            } else if is_light_theme {
-                theme.bg_sidebar
-            } else {
-                theme.bg_surface
-            };
-            let tab_el = div()
-                .id(("tab", tab_id))
-                .relative()
-                .overflow_hidden()
-                .flex_shrink_0()
-                .h(if is_active { px(34.0) } else { px(33.0) })
-                .mb(if is_active { px(0.0) } else { px(1.0) })
-                .px(px(12.0))
-                .rounded_t(px(6.0))
-                .flex()
-                .items_center()
-                .gap(px(7.0))
-                .cursor_pointer()
-                .bg(if is_active {
-                    rgb(active_page_bg)
-                } else {
-                    rgb(inactive_tab_bg)
-                })
-                .border_t_1()
-                .border_l_1()
-                .border_r_1()
-                .border_color(if is_active {
-                    rgb(theme.border)
-                } else {
-                    rgb(theme.border)
-                })
-                .hover(move |s| {
-                    if is_active {
-                        s
-                    } else {
-                        s.bg(rgb(theme.bg_active))
-                    }
-                })
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |this, _ev, window, cx| {
-                        this.select_tab(tab_id, window, cx);
-                    }),
-                )
-                .on_mouse_down(
-                    MouseButton::Right,
-                    cx.listener(move |this, ev: &MouseDownEvent, _window, cx| {
-                        cx.stop_propagation();
-                        let items = this.build_tab_context_items(tab_id);
-                        this.show_tab_context_menu(ev.position, tab_id, items, cx);
-                    }),
-                )
-                .children(is_active.then(|| {
-                    div()
-                        .absolute()
-                        .top_0()
-                        .left_0()
-                        .right_0()
-                        .h(px(2.0))
-                        .bg(rgb(tab_accent))
-                }))
-                .child(icon(tab.icon_path, 13.0, icon_color))
-                .child(
-                    div()
-                        .whitespace_nowrap()
-                        .text_xs()
-                        .font_weight(if is_active {
-                            FontWeight::MEDIUM
-                        } else {
-                            FontWeight::NORMAL
-                        })
-                        .text_color(if is_active {
-                            rgb(active_text_color)
-                        } else {
-                            rgb(theme.text_secondary)
-                        })
-                        .child(tab.title.clone()),
-                )
-                .child(
-                    div()
-                        .id(("close-tab", tab_id))
-                        .flex_shrink_0()
-                        .w(px(18.0))
-                        .h(px(18.0))
-                        .rounded(px(4.0))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .hover(move |s| s.bg(rgb(theme.bg_hover)))
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(move |this, _ev, window, cx| {
-                                cx.stop_propagation();
-                                this.close_tab(tab_id, window, cx);
-                            }),
-                        )
-                        .child(icon(
-                            ICON_CLOSE,
-                            11.0,
-                            if is_active {
-                                active_close_color
-                            } else {
-                                theme.text_muted
-                            },
-                        )),
-                );
-            tabs_strip = tabs_strip.child(tab_el);
-        }
-
-        tabs_strip = tabs_strip.child(
-            div()
-                .flex_shrink_0()
-                .h(px(34.0))
-                .flex()
-                .items_center()
-                .child(
-                    div()
-                        .id("new-tab-btn")
-                        .w(px(24.0))
-                        .h(px(24.0))
-                        .rounded(px(5.0))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .cursor_pointer()
-                        .tooltip(text_tooltip(
-                            if self.sftp_only {
-                                "新建 SFTP 标签页 (选择主机)"
-                            } else {
-                                "新建标签页 (本地终端 / SSH 主机)"
-                            },
-                            theme.bg_surface,
-                            theme.border,
-                            theme.text_primary,
-                        ))
-                        .hover(move |s| s.bg(rgb(theme.bg_active)))
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(|this, ev: &MouseDownEvent, _window, cx| {
-                                cx.stop_propagation();
-                                let mut items = Vec::new();
-                                if !this.sftp_only {
-                                    for sh in &this.local_shells {
-                                        if !this.settings.hidden_local_shells.contains(&sh.id) {
-                                            items.push(ContextMenuItem {
-                                                label: format!(">_  {}", sh.label),
-                                                danger: false,
-                                                separator_before: false,
-                                                action: ContextAction::OpenLocalShell(
-                                                    sh.id.clone(),
-                                                    false,
-                                                ),
-                                            });
-                                        }
-                                    }
-                                }
-                                for (i, host) in this.ssh_hosts.iter().enumerate() {
-                                    items.push(ContextMenuItem {
-                                        label: format!("●  {}", host.name),
-                                        danger: false,
-                                        separator_before: i == 0 && !items.is_empty(),
-                                        action: if this.sftp_only {
-                                            ContextAction::OpenSftpHost(host.id.clone())
-                                        } else {
-                                            ContextAction::OpenSshHost(host.id.clone())
-                                        },
-                                    });
-                                }
-                                this.show_context_menu(ev.position, items, cx);
-                            }),
-                        )
-                        .child(icon(ICON_PLUS, 13.0, theme.text_secondary)),
-                ),
-        );
-
-        let is_qcmd_open = matches!(self.right_sidebar, RightSidebarMode::QuickCommands);
-        let mut tab_bar = div()
-            .relative()
-            .h(px(38.0))
-            .w_full()
-            .flex_shrink_0()
-            .overflow_hidden()
-            .flex()
-            .items_end()
-            .bg(rgb(tabbar_track_bg))
-            .child(
-                // Continuous 1px bottom line behind tabs; the active tab sits at bottom=0 and seamlessly covers it.
-                div()
-                    .absolute()
-                    .bottom_0()
-                    .left_0()
-                    .right_0()
-                    .h(px(1.0))
-                    .bg(rgb(theme.border)),
-            )
-            .children(can_scroll_tabs_left.then(|| {
-                div()
-                    .id("tabbar-scroll-left")
-                    .flex_shrink_0()
-                    .w(px(26.0))
-                    .h(px(34.0))
-                    .mb(px(1.0))
-                    .border_r_1()
-                    .border_color(rgb(theme.border))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .cursor_pointer()
-                    .tooltip(text_tooltip(
-                        "向左平移页签",
-                        theme.bg_surface,
-                        theme.border,
-                        theme.text_primary,
-                    ))
-                    .hover(move |s| s.bg(rgb(theme.bg_active)))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _ev, _w, cx| {
-                            let max_x: f32 = this.tab_bar_scroll.max_offset().x.into();
-                            let cur_x: f32 = (-f32::from(this.tab_bar_scroll.offset().x))
-                                .clamp(0.0, max_x.max(0.0));
-                            let next_x = (cur_x - 200.0).max(0.0);
-                            this.tab_bar_scroll
-                                .set_offset(gpui::point(px(-next_x), px(0.0)));
-                            cx.notify();
-                        }),
-                    )
-                    .child(icon(ICON_ARROW_LEFT, 13.0, theme.text_secondary))
-            }))
-            .child(tabs_strip)
-            .children(can_scroll_tabs_right.then(|| {
-                div()
-                    .id("tabbar-scroll-right")
-                    .flex_shrink_0()
-                    .w(px(26.0))
-                    .h(px(34.0))
-                    .mb(px(1.0))
-                    .border_l_1()
-                    .border_color(rgb(theme.border))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .cursor_pointer()
-                    .tooltip(text_tooltip(
-                        "向右平移页签",
-                        theme.bg_surface,
-                        theme.border,
-                        theme.text_primary,
-                    ))
-                    .hover(move |s| s.bg(rgb(theme.bg_active)))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _ev, _w, cx| {
-                            let max_x: f32 = this.tab_bar_scroll.max_offset().x.into();
-                            let cur_x: f32 = (-f32::from(this.tab_bar_scroll.offset().x))
-                                .clamp(0.0, max_x.max(0.0));
-                            let next_x = (cur_x + 200.0).min(max_x.max(0.0));
-                            this.tab_bar_scroll
-                                .set_offset(gpui::point(px(-next_x), px(0.0)));
-                            cx.notify();
-                        }),
-                    )
-                    .child(icon(ICON_ARROW_RIGHT, 13.0, theme.text_secondary))
-            }));
-
-        if !self.sftp_only {
-            tab_bar = tab_bar.child(
-                div()
-                    .flex_shrink_0()
-                    .h(px(34.0))
-                    .mb(px(1.0))
-                    .bg(rgb(tabbar_track_bg))
-                    .border_l_1()
-                    .border_color(rgb(theme.border))
-                    .flex()
-                    .items_center()
-                    .gap(px(4.0))
-                    .pl(px(8.0))
-                    .pr(px(10.0))
-                    .child(
-                        div()
-                            .id("tabbar-recordings")
-                            .w(px(26.0))
-                            .h(px(26.0))
-                            .rounded(px(5.0))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .cursor_pointer()
-                            .tooltip(text_tooltip(
-                                "浏览录制",
-                                theme.bg_surface,
-                                theme.border,
-                                theme.text_primary,
-                            ))
-                            .hover(move |s| s.bg(rgb(theme.bg_hover)))
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|this, _ev, _window, cx| {
-                                    this.modal = ActiveModal::Recordings(None);
-                                    cx.notify();
-                                }),
-                            )
-                            .child(icon(ICON_FOLDER, 14.0, theme.text_muted)),
-                    )
-                    .children(self.has_capability(PluginCapability::CommandBroadcast).then(|| {
-                        div()
-                            .id("tabbar-broadcast")
-                            .w(px(26.0))
-                            .h(px(26.0))
-                            .rounded(px(5.0))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .cursor_pointer()
-                            .tooltip(text_tooltip(
-                                "命令广播（需聚焦主机终端）",
-                                theme.bg_surface,
-                                theme.border,
-                                theme.text_primary,
-                            ))
-                            .bg(if self.broadcast_enabled {
-                                rgb(theme.bg_active)
-                            } else {
-                                rgb(theme.bg_sidebar)
-                            })
-                            .hover(move |s| s.bg(rgb(theme.bg_hover)))
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|this, _ev, _window, cx| {
-                                    this.toggle_broadcast(cx);
-                                }),
-                            )
-                            .child(icon(
-                                ICON_BROADCAST,
-                                14.0,
-                                if self.broadcast_enabled {
-                                    theme.accent
-                                } else {
-                                    theme.text_muted
-                                },
-                            ))
-                    }))
-                    .children(self.has_capability(PluginCapability::QuickCommands).then(|| {
-                        div()
-                            .id("tabbar-quick-cmds")
-                            .w(px(26.0))
-                            .h(px(26.0))
-                            .rounded(px(5.0))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .cursor_pointer()
-                            .tooltip(text_tooltip(
-                                "快捷指令中心",
-                                theme.bg_surface,
-                                theme.border,
-                                theme.text_primary,
-                            ))
-                            .bg(if is_qcmd_open {
-                                rgb(theme.bg_active)
-                            } else {
-                                rgb(theme.bg_sidebar)
-                            })
-                            .hover(move |s| s.bg(rgb(theme.bg_hover)))
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|this, _ev, _window, cx| {
-                                    this.right_sidebar = if matches!(
-                                        this.right_sidebar,
-                                        RightSidebarMode::QuickCommands
-                                    ) {
-                                        RightSidebarMode::None
-                                    } else {
-                                        RightSidebarMode::QuickCommands
-                                    };
-                                    cx.notify();
-                                }),
-                            )
-                            .child(icon(
-                                ICON_LIST,
-                                14.0,
-                                if is_qcmd_open {
-                                    theme.accent
-                                } else {
-                                    theme.text_muted
-                                },
-                            ))
-                    })),
-            );
-        }
+        let tab_bar = self.render_tab_bar(self.active_pane_id, &theme, cx);
 
         // ── 4. Main Content Area (Terminal / SFTP / Monitor / Ops / Logs) ──
         let main_area = match active_tab_idx {
             Some(idx) => match &self.tabs[idx].body {
-                TabBody::Terminal { view, host_id, .. } => {
+                TabBody::Terminal { view, .. } => {
                     let primary = view.clone();
-                    let is_logging = primary.read(cx).is_logging_transcript();
-                    let is_recording = primary.read(cx).is_recording();
-                    let ssh_host_id = host_id.clone();
                     let mut pane = if let Some(s_idx) = split_tab_idx {
                         if let TabBody::Terminal { view: ref sec, .. } = self.tabs[s_idx].body {
                             if self.split_vertical {
@@ -7155,276 +9022,7 @@ impl Render for HyperShellWorkspace {
                         div().relative().flex_1().min_h_0().w_full().child(primary)
                     };
 
-                    // Electron-style floating 6-button toolbar in top-right of terminal
-                    let mut float_bar = div()
-                        .absolute()
-                        .top(px(8.0))
-                        .right(px(12.0))
-                        .px(px(6.0))
-                        .py(px(4.0))
-                        .rounded(px(7.0))
-                        .bg(rgb(theme.bg_surface))
-                        .border_1()
-                        .border_color(rgb(theme.border))
-                        .shadow_sm()
-                        .flex()
-                        .items_center()
-                        .gap(px(4.0))
-                        .child(
-                            div()
-                                .id("term-float-transcript")
-                                .w(px(26.0))
-                                .h(px(24.0))
-                                .rounded(px(4.0))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .cursor_pointer()
-                                .tooltip(text_tooltip(
-                                    if is_logging {
-                                        "停止文本记录"
-                                    } else {
-                                        "开始文本记录"
-                                    },
-                                    theme.bg_surface,
-                                    theme.border,
-                                    theme.text_primary,
-                                ))
-                                .bg(if is_logging {
-                                    rgb(theme.bg_active)
-                                } else {
-                                    rgb(theme.bg_surface)
-                                })
-                                .hover(move |s| s.bg(rgb(theme.bg_hover)))
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(|this, _ev, _window, cx| {
-                                        this.toggle_active_transcript(cx);
-                                    }),
-                                )
-                                .child(icon(
-                                    ICON_TEXT_LOG,
-                                    13.0,
-                                    if is_logging {
-                                        theme.accent
-                                    } else {
-                                        theme.text_secondary
-                                    },
-                                )),
-                        );
-
-                    if let Some(ref hid) = ssh_host_id {
-                        if self.has_capability(PluginCapability::SftpBrowser) {
-                            let hid_sftp = hid.clone();
-                            float_bar = float_bar.child(
-                                div()
-                                    .id("term-float-sftp")
-                                    .w(px(26.0))
-                                    .h(px(24.0))
-                                    .rounded(px(4.0))
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .cursor_pointer()
-                                    .tooltip(text_tooltip(
-                                        "在当前目录打开 SFTP",
-                                        theme.bg_surface,
-                                        theme.border,
-                                        theme.text_primary,
-                                    ))
-                                    .hover(move |s| s.bg(rgb(theme.bg_hover)))
-                                    .on_mouse_down(
-                                        MouseButton::Left,
-                                        cx.listener(move |this, _ev, _window, cx| {
-                                            this.open_sftp_tab(Some(hid_sftp.clone()), cx);
-                                        }),
-                                    )
-                                    .child(icon(ICON_FOLDER, 13.0, theme.text_secondary)),
-                            );
-                        }
-                    }
-
-                    float_bar = float_bar.child(
-                        div()
-                            .id("term-float-record")
-                            .w(px(26.0))
-                            .h(px(24.0))
-                            .rounded(px(4.0))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .cursor_pointer()
-                            .tooltip(text_tooltip(
-                                if is_recording {
-                                    "停止录制"
-                                } else {
-                                    "录制"
-                                },
-                                theme.bg_surface,
-                                theme.border,
-                                theme.text_primary,
-                            ))
-                            .bg(if is_recording {
-                                rgb(theme.bg_active)
-                            } else {
-                                rgb(theme.bg_surface)
-                            })
-                            .hover(move |s| s.bg(rgb(theme.bg_hover)))
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|this, _ev, _window, cx| {
-                                    this.toggle_active_recording(cx);
-                                }),
-                            )
-                            .child(icon(
-                                ICON_RECORD,
-                                12.0,
-                                if is_recording {
-                                    theme.danger
-                                } else {
-                                    theme.text_secondary
-                                },
-                            )),
-                    );
-
-                    if let Some(hid) = ssh_host_id {
-                        let hid_dk = hid.clone();
-                        let hid_mon = hid.clone();
-                        let hid_proc = hid;
-                        let is_mon_open = matches!(
-                            &self.right_sidebar,
-                            RightSidebarMode::HostMonitor(id) if id == &hid_mon
-                        );
-                        if self.has_capability(PluginCapability::DockerManager) {
-                            float_bar = float_bar.child(
-                                div()
-                                    .id("term-float-docker")
-                                    .w(px(26.0))
-                                    .h(px(24.0))
-                                    .rounded(px(4.0))
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .cursor_pointer()
-                                    .tooltip(text_tooltip(
-                                        "容器管理",
-                                        theme.bg_surface,
-                                        theme.border,
-                                        theme.text_primary,
-                                    ))
-                                    .hover(move |s| s.bg(rgb(theme.bg_hover)))
-                                    .on_mouse_down(
-                                        MouseButton::Left,
-                                        cx.listener(move |this, _ev, window, cx| {
-                                            this.execute_context_action(
-                                                ContextAction::OpenOpsHost(
-                                                    hid_dk.clone(),
-                                                    OpsSubTab::Docker,
-                                                ),
-                                                window,
-                                                cx,
-                                            );
-                                        }),
-                                    )
-                                    .child(icon(ICON_DOCKER, 13.0, theme.text_secondary)),
-                            );
-                        }
-                        if self.has_capability(PluginCapability::HostMonitor) {
-                            float_bar = float_bar.child(
-                                div()
-                                    .id("term-float-mon")
-                                    .w(px(26.0))
-                                    .h(px(24.0))
-                                    .rounded(px(4.0))
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .cursor_pointer()
-                                    .tooltip(text_tooltip(
-                                        "主机性能监控 (打开右侧边栏)",
-                                        theme.bg_surface,
-                                        theme.border,
-                                        theme.text_primary,
-                                    ))
-                                    .bg(if is_mon_open {
-                                        rgb(theme.bg_active)
-                                    } else {
-                                        rgb(theme.bg_surface)
-                                    })
-                                    .hover(move |s| s.bg(rgb(theme.bg_hover)))
-                                    .on_mouse_down(
-                                        MouseButton::Left,
-                                        cx.listener(move |this, _ev, _window, cx| {
-                                            if matches!(
-                                                &this.right_sidebar,
-                                                RightSidebarMode::HostMonitor(id) if id == &hid_mon
-                                            ) {
-                                                this.right_sidebar = RightSidebarMode::None;
-                                            } else {
-                                                if !this
-                                                    .monitor_state
-                                                    .watched_host_ids
-                                                    .contains(&hid_mon)
-                                                {
-                                                    this.monitor_state
-                                                        .watched_host_ids
-                                                        .push(hid_mon.clone());
-                                                }
-                                                this.right_sidebar =
-                                                    RightSidebarMode::HostMonitor(hid_mon.clone());
-                                                this.monitor_refresh_all(cx);
-                                            }
-                                            cx.notify();
-                                        }),
-                                    )
-                                    .child(icon(
-                                        ICON_ACTIVITY,
-                                        13.0,
-                                        if is_mon_open {
-                                            theme.accent
-                                        } else {
-                                            theme.text_secondary
-                                        },
-                                    )),
-                            );
-                        }
-                        if self.has_capability(PluginCapability::ProcessManager) {
-                            float_bar = float_bar.child(
-                                div()
-                                    .id("term-float-proc")
-                                    .w(px(26.0))
-                                    .h(px(24.0))
-                                    .rounded(px(4.0))
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .cursor_pointer()
-                                    .tooltip(text_tooltip(
-                                        "进程与端口管理",
-                                        theme.bg_surface,
-                                        theme.border,
-                                        theme.text_primary,
-                                    ))
-                                    .hover(move |s| s.bg(rgb(theme.bg_hover)))
-                                    .on_mouse_down(
-                                        MouseButton::Left,
-                                        cx.listener(move |this, _ev, window, cx| {
-                                            this.execute_context_action(
-                                                ContextAction::OpenOpsHost(
-                                                    hid_proc.clone(),
-                                                    OpsSubTab::Processes,
-                                                ),
-                                                window,
-                                                cx,
-                                            );
-                                        }),
-                                    )
-                                    .child(icon(ICON_NETWORK, 13.0, theme.text_secondary)),
-                            );
-                        }
-                    }
-
-                    pane = pane.child(float_bar);
+                    pane = pane.child(self.render_terminal_toolbar(self.tabs[idx].id, &theme, cx));
                     pane
                 }
                 TabBody::Sftp(state) => {
@@ -7433,6 +9031,8 @@ impl Render for HyperShellWorkspace {
                 }
                 TabBody::Monitor => self.render_monitor_panel(theme, locale, cx),
                 TabBody::Ops => self.render_ops_panel(theme, locale, cx),
+            TabBody::Containers => self.render_containers_panel(theme, locale, cx),
+            TabBody::Tunnels => self.render_tunnels_panel(theme, locale, cx),
                 TabBody::Plugins => self.render_plugins_panel(theme, locale, cx),
                 TabBody::Logs => self.render_logs_panel(theme, locale, cx),
             },
@@ -7520,73 +9120,257 @@ impl Render for HyperShellWorkspace {
                     );
                 }
 
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .w_full()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .justify_center()
-                    .gap(px(18.0))
-                    .bg(rgb(theme.bg_surface))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .text_size(px(40.0))
-                            .font_weight(FontWeight::BOLD)
-                            .child(div().text_color(rgb(theme.text_primary)).child("HyperShell"))
-                            .child(div().text_color(rgb(theme.accent)).child(">_|")),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(rgb(theme.text_muted))
-                            .child("Click to connect"),
-                    )
-                    .child(shell_chips)
-                    .child(
-                        div()
-                            .id("welcome-ctrl-k-hint")
-                            .pt(px(8.0))
-                            .flex()
-                            .items_center()
-                            .gap(px(6.0))
-                            .text_xs()
-                            .text_color(rgb(theme.text_muted))
-                            .cursor_pointer()
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|this, _ev, window, cx| {
-                                    let input = cx.new(|cx| TextInput::new("Search hosts, tags, groups...", cx));
-                                    input.read(cx).focus_handle().clone().focus(window, cx);
-                                    this.modal = ActiveModal::QuickSearch {
-                                        input,
-                                        selected_idx: 0,
-                                    };
-                                    cx.notify();
+                if self.welcome_quick_connect {
+                    div()
+                        .flex_1()
+                        .min_h_0()
+                        .w_full()
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .justify_center()
+                        .gap(px(18.0))
+                        .bg(rgb(theme.bg_surface))
+                        .on_key_down(cx.listener(|this, ev: &gpui::KeyDownEvent, window, cx| {
+                            if ev.keystroke.key == "enter" {
+                                this.submit_welcome_quick_connect(window, cx);
+                            } else if ev.keystroke.key == "escape" {
+                                this.welcome_quick_connect = false;
+                                cx.notify();
+                            }
+                        }))
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .text_size(px(36.0))
+                                .font_weight(FontWeight::BOLD)
+                                .child(div().text_color(rgb(theme.text_primary)).child("HyperShell"))
+                                .child(div().text_color(rgb(theme.accent)).child(">_")),
+                        )
+                        .child(
+                            div()
+                                .w(px(360.0))
+                                .flex()
+                                .flex_col()
+                                .gap(px(10.0))
+                                .child(self.welcome_qc_host.clone())
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(8.0))
+                                        .child(div().w(px(92.0)).child(self.welcome_qc_port.clone()))
+                                        .child(div().flex_1().child(self.welcome_qc_user.clone())),
+                                )
+                                .child(self.welcome_qc_pass.clone())
+                                .child(
+                                    div()
+                                        .pt(px(4.0))
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(10.0))
+                                        .child(
+                                            div()
+                                                .id("welcome-qc-cancel")
+                                                .flex_1()
+                                                .h(px(36.0))
+                                                .rounded(px(8.0))
+                                                .bg(rgb(theme.bg_canvas))
+                                                .border_1()
+                                                .border_color(rgb(theme.border))
+                                                .flex()
+                                                .items_center()
+                                                .justify_center()
+                                                .text_sm()
+                                                .text_color(rgb(theme.text_primary))
+                                                .cursor_pointer()
+                                                .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                                                .on_mouse_down(
+                                                    MouseButton::Left,
+                                                    cx.listener(|this, _ev, _w, cx| {
+                                                        this.welcome_quick_connect = false;
+                                                        cx.notify();
+                                                    }),
+                                                )
+                                                .child(if locale == Locale::ZhCn {
+                                                    "取消"
+                                                } else {
+                                                    "Cancel"
+                                                }),
+                                        )
+                                        .child(
+                                            div()
+                                                .id("welcome-qc-submit")
+                                                .flex_1()
+                                                .h(px(36.0))
+                                                .rounded(px(8.0))
+                                                .bg(rgb(theme.bg_active))
+                                                .border_1()
+                                                .border_color(rgb(theme.accent))
+                                                .flex()
+                                                .items_center()
+                                                .justify_center()
+                                                .text_sm()
+                                                .font_weight(FontWeight::MEDIUM)
+                                                .text_color(rgb(theme.accent))
+                                                .cursor_pointer()
+                                                .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                                                .on_mouse_down(
+                                                    MouseButton::Left,
+                                                    cx.listener(|this, _ev, window, cx| {
+                                                        this.submit_welcome_quick_connect(window, cx);
+                                                    }),
+                                                )
+                                                .child(if locale == Locale::ZhCn {
+                                                    "连接"
+                                                } else {
+                                                    "Connect"
+                                                }),
+                                        ),
+                                ),
+                        )
+                } else {
+                    div()
+                        .flex_1()
+                        .min_h_0()
+                        .w_full()
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .justify_center()
+                        .gap(px(18.0))
+                        .bg(rgb(theme.bg_surface))
+                        .child(
+                            div()
+                                .id("welcome-logo-trigger")
+                                .px(px(20.0))
+                                .py(px(10.0))
+                                .rounded(px(12.0))
+                                .flex()
+                                .flex_col()
+                                .items_center()
+                                .gap(px(6.0))
+                                .cursor_pointer()
+                                .hover(move |s| {
+                                    s.mt(px(-3.0))
+                                        .mb(px(3.0))
+                                        .bg(gpui::rgba((theme.bg_hover << 8) | 0x88))
+                                })
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _ev, window, cx| {
+                                        this.welcome_quick_connect = true;
+                                        this.welcome_qc_host
+                                            .read(cx)
+                                            .focus_handle()
+                                            .clone()
+                                            .focus(window, cx);
+                                        cx.notify();
+                                    }),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .text_size(px(40.0))
+                                        .font_weight(FontWeight::BOLD)
+                                        .child(
+                                            div()
+                                                .text_color(rgb(theme.text_primary))
+                                                .child("HyperShell"),
+                                        )
+                                        .child(div().text_color(rgb(theme.accent)).child(">_|")),
+                                )
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(rgb(theme.text_muted))
+                                        .child(if locale == Locale::ZhCn {
+                                            "点击快速连接"
+                                        } else {
+                                            "Click to connect"
+                                        }),
+                                ),
+                        )
+                        .child(shell_chips)
+                        .child(
+                            div()
+                                .id("welcome-ctrl-k-hint")
+                                .pt(px(8.0))
+                                .flex()
+                                .items_center()
+                                .gap(px(6.0))
+                                .text_xs()
+                                .text_color(rgb(theme.text_muted))
+                                .cursor_pointer()
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _ev, window, cx| {
+                                        let input = cx.new(|cx| {
+                                            TextInput::new("搜索终端、主机或分组...", cx)
+                                        });
+                                        input.read(cx).focus_handle().clone().focus(window, cx);
+                                        this.modal = ActiveModal::QuickSearch {
+                                            input,
+                                            selected_idx: 0,
+                                        };
+                                        cx.notify();
+                                    }),
+                                )
+                                .child(if locale == Locale::ZhCn {
+                                    "或按"
+                                } else {
+                                    "or press"
+                                })
+                                .child(
+                                    div()
+                                        .px(px(6.0))
+                                        .py(px(2.0))
+                                        .rounded(px(4.0))
+                                        .bg(rgb(theme.bg_canvas))
+                                        .border_1()
+                                        .border_color(rgb(theme.border))
+                                        .text_size(px(11.0))
+                                        .text_color(rgb(theme.text_secondary))
+                                        .child("Ctrl+K"),
+                                )
+                                .child(if locale == Locale::ZhCn {
+                                    "搜索终端与主机"
+                                } else {
+                                    "to search terminals and hosts"
                                 }),
-                            )
-                            .child("or press")
-                            .child(
-                                div()
-                                    .px(px(6.0))
-                                    .py(px(2.0))
-                                    .rounded(px(4.0))
-                                    .bg(rgb(theme.bg_canvas))
-                                    .border_1()
-                                    .border_color(rgb(theme.border))
-                                    .text_size(px(11.0))
-                                    .text_color(rgb(theme.text_secondary))
-                                    .child("Ctrl+K"),
-                            )
-                            .child("to search hosts"),
-                    )
+                        )
+                }
             }
         };
 
         // ── 5. Bottom Status Bar (24px) ──
+        let active_latency_ms = active_tab_idx.and_then(|idx| {
+            if let TabBody::Terminal {
+                host_id: Some(ref hid),
+                ..
+            } = self.tabs[idx].body
+            {
+                self.host_latency_ms.get(hid).copied()
+            } else {
+                None
+            }
+        });
+        let active_uptime_str = active_tab_idx.and_then(|idx| {
+            if matches!(self.tabs[idx].body, TabBody::Terminal { .. }) {
+                self.tab_opened_at.get(&self.tabs[idx].id).map(|started| {
+                    let secs = started.elapsed().as_secs();
+                    let h = secs / 3600;
+                    let m = (secs % 3600) / 60;
+                    let s = secs % 60;
+                    format!("{h:02}:{m:02}:{s:02}")
+                })
+            } else {
+                None
+            }
+        });
+
         let status_left = if active_tab_idx.is_none() {
             div()
                 .flex()
@@ -7622,7 +9406,31 @@ impl Render for HyperShellWorkspace {
                         .text_color(rgb(theme.text_secondary))
                         .child(active_kind_badge),
                 )
-                .child(div().text_color(rgb(theme.text_muted)).child(resolved_font))
+                .children(active_latency_ms.map(|ms| {
+                    let lat_col = if ms < 100 {
+                        theme.success
+                    } else if ms < 250 {
+                        theme.warning
+                    } else {
+                        theme.danger
+                    };
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(3.0))
+                        .text_color(rgb(lat_col))
+                        .child(icon(ICON_ACTIVITY, 11.0, lat_col))
+                        .child(format!("{ms}ms"))
+                }))
+                .children(active_uptime_str.map(|up| {
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(3.0))
+                        .text_color(rgb(theme.text_muted))
+                        .child(icon(ICON_CLOCK, 11.0, theme.text_muted))
+                        .child(up)
+                }))
         };
 
         let status_bar = div()
@@ -7708,8 +9516,12 @@ impl Render for HyperShellWorkspace {
             .flex()
             .flex_col();
 
-        if let Some(bcast) = self.render_broadcast_bar(theme, cx) {
-            center_col = center_col.child(bcast);
+        for (_plg, contrib) in self.slot_contributions(PluginSlot::WorkspaceHeader) {
+            if contrib.id == "header.broadcast_bar" {
+                if let Some(bcast) = self.render_broadcast_bar(theme, cx) {
+                    center_col = center_col.child(bcast);
+                }
+            }
         }
 
         if self.panes.len() > 1 {
@@ -7762,6 +9574,12 @@ impl Render for HyperShellWorkspace {
                 let cur_x: f32 = ev.position.x.into();
                 let cur_y: f32 = ev.position.y.into();
                 match resize {
+                    ActiveResize::PaneSplit { path, vertical, start_position, start_ratio, extent } => {
+                        let current = if vertical { cur_y } else { cur_x };
+                        let usable = (extent - 4.0).max(1.0);
+                        this.split_root.set_ratio(&path, start_ratio + (current - start_position) / usable);
+                        this.pane_tab_layouts.borrow_mut().clear();
+                    }
                     ActiveResize::LeftSidebar { start_x, start_w } => {
                         this.sidebar_width = (start_w + (cur_x - start_x)).clamp(170.0, 440.0);
                     }
@@ -7838,5 +9656,221 @@ impl Render for HyperShellWorkspace {
         }
 
         root
+    }
+}
+
+fn monitor_history_path() -> PathBuf {
+    hypershell_data_dir().join("monitor_history.json")
+}
+
+fn load_monitor_history() -> HashMap<String, Vec<MonitorSample>> {
+    let p = monitor_history_path();
+    let Ok(raw) = fs::read_to_string(&p) else {
+        return HashMap::new();
+    };
+    serde_json::from_str(&raw).unwrap_or_default()
+}
+
+fn save_monitor_history(history: &HashMap<String, Vec<MonitorSample>>) {
+    let p = monitor_history_path();
+    if let Some(parent) = p.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    if let Ok(json) = serde_json::to_string(history) {
+        let _ = fs::write(&p, json);
+    }
+}
+
+fn parse_semver_tuple(s: &str) -> (u32, u32, u32) {
+    let clean = s.trim().trim_start_matches('v').trim_start_matches('V');
+    let core = clean.split('-').next().unwrap_or(clean);
+    let mut parts = core.split('.').map(|p| p.parse::<u32>().unwrap_or(0));
+    (
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+    )
+}
+
+fn is_newer_semver(remote: &str, current: &str) -> bool {
+    parse_semver_tuple(remote) > parse_semver_tuple(current)
+}
+
+fn scan_ssh_keys_with_fingerprints() -> Vec<SshKeyCacheItem> {
+    let ssh_dir = dirs::home_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join(".ssh");
+    let mut keys = Vec::new();
+    if let Ok(rd) = fs::read_dir(&ssh_dir) {
+        for entry in rd.flatten() {
+            let path = entry.path();
+            if path.is_file() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if !name.ends_with(".pub")
+                    && name != "known_hosts"
+                    && name != "known_hosts.old"
+                    && name != "config"
+                    && name != "authorized_keys"
+                {
+                    let public_path = path.with_file_name(format!("{name}.pub"));
+                    let inspect_path = if public_path.exists() {
+                        &public_path
+                    } else {
+                        &path
+                    };
+                    let mut cmd = std::process::Command::new("ssh-keygen");
+                    cmd.arg("-lf").arg(inspect_path);
+                    #[cfg(windows)]
+                    {
+                        use std::os::windows::process::CommandExt;
+                        cmd.creation_flags(0x0800_0000);
+                    }
+                    let fingerprint = cmd
+                        .output()
+                        .ok()
+                        .filter(|output| output.status.success())
+                        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string())
+                        .unwrap_or_else(|| "无法读取指纹".to_string());
+                    keys.push(SshKeyCacheItem {
+                        name,
+                        full_path: path.display().to_string(),
+                        has_public: public_path.exists(),
+                        fingerprint,
+                    });
+                }
+            }
+        }
+    }
+    keys.sort_by(|a, b| a.name.cmp(&b.name));
+    keys
+}
+
+fn fetch_latest_github_release() -> Result<(String, String), String> {
+    let mut cmd = std::process::Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
+    cmd.args([
+        "-fsSL",
+        "-m",
+        "8",
+        "-H",
+        "User-Agent: HyperShell",
+        "-H",
+        "Accept: application/vnd.github+json",
+        "https://api.github.com/repos/watersupis/HyperShell/releases/latest",
+    ]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let out = cmd.output().map_err(|e| e.to_string())?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        return Err(if err.is_empty() {
+            format!("HTTP exit {}", out.status)
+        } else {
+            err
+        });
+    }
+    let v: serde_json::Value =
+        serde_json::from_slice(&out.stdout).map_err(|e| e.to_string())?;
+    let tag = v
+        .get("tag_name")
+        .and_then(|x| x.as_str())
+        .ok_or_else(|| "missing tag_name".to_string())?
+        .to_string();
+    let html_url = v
+        .get("html_url")
+        .and_then(|x| x.as_str())
+        .unwrap_or("https://github.com/watersupis/HyperShell/releases")
+        .to_string();
+    Ok((tag, html_url))
+}
+
+#[cfg(test)]
+mod pane_close_scope_tests {
+    use super::{PaneGroup, TabCloseScope, tab_close_targets};
+
+    fn panes() -> Vec<PaneGroup> {
+        vec![
+            PaneGroup { id: 1, tab_ids: vec![7, 2, 9], active_tab_id: Some(2) },
+            PaneGroup { id: 2, tab_ids: vec![1, 5], active_tab_id: Some(5) },
+            PaneGroup { id: 3, tab_ids: vec![4], active_tab_id: Some(4) },
+        ]
+    }
+
+    #[test]
+    fn closing_others_preserves_other_panes() {
+        assert_eq!(tab_close_targets(&panes(), 2, TabCloseScope::Others), vec![7, 9]);
+        assert!(tab_close_targets(&panes(), 4, TabCloseScope::Others).is_empty());
+    }
+
+    #[test]
+    fn closing_right_uses_pane_order_instead_of_global_tab_order() {
+        assert_eq!(tab_close_targets(&panes(), 7, TabCloseScope::Right), vec![2, 9]);
+        assert_eq!(tab_close_targets(&panes(), 2, TabCloseScope::Right), vec![9]);
+        assert!(tab_close_targets(&panes(), 9, TabCloseScope::Right).is_empty());
+    }
+
+    #[test]
+    fn closing_other_panes_preserves_every_tab_in_current_pane() {
+        assert_eq!(tab_close_targets(&panes(), 2, TabCloseScope::OtherPanes), vec![1, 5, 4]);
+        assert_eq!(tab_close_targets(&panes(), 5, TabCloseScope::OtherPanes), vec![7, 2, 9, 4]);
+        for scope in [TabCloseScope::Others, TabCloseScope::Right, TabCloseScope::OtherPanes] {
+            assert!(tab_close_targets(&panes(), 99, scope).is_empty());
+        }
+    }
+}
+
+#[cfg(test)]
+mod split_layout_tests {
+    use super::SplitNode;
+
+    fn split(vertical: bool, ratio: f32, first: SplitNode, second: SplitNode) -> SplitNode {
+        SplitNode::Split { vertical, ratio, first: Box::new(first), second: Box::new(second) }
+    }
+
+    #[test]
+    fn toolbar_uses_geometric_upper_right_pane() {
+        let tree = split(false, 0.5, SplitNode::Leaf(1),
+            split(true, 0.5, SplitNode::Leaf(2), SplitNode::Leaf(3)));
+        assert_eq!(tree.top_right_pane(), 2);
+        let tree = split(true, 0.5,
+            split(false, 0.5, SplitNode::Leaf(4), SplitNode::Leaf(5)), SplitNode::Leaf(6));
+        assert_eq!(tree.top_right_pane(), 5);
+    }
+
+    #[test]
+    fn resizing_only_changes_target_split_and_preserves_limits() {
+        let mut tree = split(false, 0.5, SplitNode::Leaf(1),
+            split(true, 0.5, SplitNode::Leaf(2), SplitNode::Leaf(3)));
+        tree.set_ratio(&[true], 0.7);
+        let SplitNode::Split { ratio, second, .. } = &tree else { panic!() };
+        assert_eq!(*ratio, 0.5);
+        let SplitNode::Split { ratio, .. } = second.as_ref() else { panic!() };
+        assert_eq!(*ratio, 0.7);
+        tree.set_ratio(&[], 3.0);
+        let SplitNode::Split { ratio, .. } = &tree else { panic!() };
+        assert_eq!(*ratio, 0.9);
+        tree.set_ratio(&[], -2.0);
+        let SplitNode::Split { ratio, .. } = &tree else { panic!() };
+        assert_eq!(*ratio, 0.1);
+    }
+
+    #[test]
+    fn closing_a_pane_preserves_surviving_split_ratio() {
+        let tree = split(false, 0.4, SplitNode::Leaf(1),
+            split(true, 0.7, SplitNode::Leaf(2), SplitNode::Leaf(3)));
+        let remaining = tree.remove_leaf(1).unwrap();
+        let SplitNode::Split { ratio, vertical, .. } = remaining else { panic!() };
+        assert_eq!(ratio, 0.7);
+        assert!(vertical);
+    }
+
+    #[test]
+    fn splitting_a_single_pane_starts_evenly() {
+        let mut tree = SplitNode::Leaf(1);
+        assert!(tree.split_leaf(1, 2, false));
+        let SplitNode::Split { ratio, .. } = tree else { panic!() };
+        assert_eq!(ratio, 0.5);
     }
 }

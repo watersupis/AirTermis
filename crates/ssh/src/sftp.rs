@@ -4,8 +4,9 @@ use hypershell_core::SshHostEntry;
 use russh_sftp::client::SftpSession;
 use russh_sftp::protocol::OpenFlags;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::collections::HashMap;
-use std::io::SeekFrom;
+use std::io::{Read, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -406,6 +407,156 @@ pub fn sftp_chmod(host: &SshHostEntry, remote_path: &str, mode: u32) -> Result<(
 
 fn shell_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
+}
+
+pub fn sftp_local_file_sha256(path: &Path) -> Result<String> {
+    let mut file = std::fs::File::open(path)
+        .with_context(|| format!("Failed to open local file {:?} for SHA-256", path))?;
+    let mut hasher = Sha256::new();
+    let mut buffer = [0u8; 128 * 1024];
+    loop {
+        let count = file.read(&mut buffer)?;
+        if count == 0 {
+            break;
+        }
+        hasher.update(&buffer[..count]);
+    }
+    Ok(hasher.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
+
+fn parse_remote_sha256(output: &str) -> Result<String> {
+    let hash = output.trim().lines().last().unwrap_or_default()
+        .split_whitespace().next().unwrap_or_default().trim_start_matches('\\');
+    if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+        anyhow::bail!("Remote SHA-256 returned invalid output");
+    }
+    Ok(hash.to_ascii_lowercase())
+}
+
+const PYTHON_SHA256_SCRIPT: &str = "import hashlib,sys\nh=hashlib.sha256()\nwith open(sys.argv[1],\"rb\") as f:\n for block in iter(lambda:f.read(1048576),b\"\"):\n  h.update(block)\nprint(h.hexdigest())";
+
+pub fn sftp_remote_file_sha256(host: &SshHostEntry, remote_path: &str) -> Result<Option<String>> {
+    let path = shell_quote(remote_path);
+    let python_script = shell_quote(PYTHON_SHA256_SCRIPT);
+    let command = format!(
+        "if command -v sha256sum >/dev/null 2>&1; then sha256sum -- {path}; \
+         elif command -v shasum >/dev/null 2>&1; then shasum -a 256 -- {path}; \
+         elif command -v busybox >/dev/null 2>&1 && busybox sha256sum /dev/null >/dev/null 2>&1; then busybox sha256sum -- {path}; \
+         elif command -v openssl >/dev/null 2>&1; then openssl dgst -sha256 -r {path}; \
+         elif command -v python3 >/dev/null 2>&1; then python3 -c {python_script} {path}; \
+         elif command -v python >/dev/null 2>&1; then python -c {python_script} {path}; \
+         else printf 'HS_NO_SHA256_TOOL\\n'; exit 127; fi"
+    );
+    let output = crate::exec_ssh_command(host, &command, 60)?;
+    if output.stdout.trim() == "HS_NO_SHA256_TOOL" {
+        return Ok(None);
+    }
+    if output.exit_code != 0 {
+        anyhow::bail!("Remote SHA-256 failed for {}: {}", remote_path, output.stderr.trim());
+    }
+    parse_remote_sha256(&output.stdout).map(Some)
+}
+
+/// A user-approved sha256sum-compatible executable in a private remote directory.
+/// Explicit cleanup reports failures; Drop also attempts cleanup on early returns.
+pub struct TemporarySha256Tool {
+    host: SshHostEntry,
+    directory: String,
+    executable: String,
+    cleaned: bool,
+}
+
+impl TemporarySha256Tool {
+    pub fn upload(host: &SshHostEntry, local_path: &Path) -> Result<Self> {
+        if !local_path.is_file() {
+            anyhow::bail!("SHA-256 helper is not a local file: {}", local_path.display());
+        }
+        let output = crate::exec_ssh_command(host,
+            "umask 077; mktemp -d /tmp/hypershell-sha256.XXXXXXXXXX", 30)?;
+        let directory = output.stdout.trim().to_string();
+        let suffix = directory.strip_prefix("/tmp/hypershell-sha256.").unwrap_or_default();
+        if output.exit_code != 0 || suffix.len() != 10 || !suffix.bytes().all(|b| b.is_ascii_alphanumeric()) {
+            anyhow::bail!("Could not create private remote SHA-256 directory: {}", output.stderr.trim());
+        }
+        let mut tool = Self {
+            host: host.clone(), executable: format!("{directory}/sha256sum"),
+            directory, cleaned: false,
+        };
+        let prepared = (|| -> Result<()> {
+            sftp_upload_file(host, local_path, &tool.executable)?;
+            sftp_chmod(host, &tool.executable, 0o700)?;
+            // Verify architecture, runtime dependencies and permission to execute in /tmp.
+            let hash = tool.file_sha256("/dev/null")?;
+            if hash != "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" {
+                anyhow::bail!("SHA-256 helper failed its empty-file self-test");
+            }
+            Ok(())
+        })();
+        if let Err(err) = prepared {
+            if let Err(cleanup) = tool.cleanup() {
+                return Err(err.context(format!("Temporary SHA-256 cleanup also failed: {cleanup:#}")));
+            }
+            return Err(err);
+        }
+        Ok(tool)
+    }
+
+    pub fn file_sha256(&self, remote_path: &str) -> Result<String> {
+        let command = format!("{} -- {}", shell_quote(&self.executable), shell_quote(remote_path));
+        let output = crate::exec_ssh_command(&self.host, &command, 60)?;
+        if output.exit_code != 0 {
+            anyhow::bail!("Temporary SHA-256 helper failed: {}", output.stderr.trim());
+        }
+        parse_remote_sha256(&output.stdout)
+    }
+
+    pub fn cleanup(&mut self) -> Result<()> {
+        if !self.cleaned {
+            let command = format!("rm -f -- {} && rmdir -- {}", shell_quote(&self.executable), shell_quote(&self.directory));
+            let output = crate::exec_ssh_command(&self.host, &command, 30)?;
+            if output.exit_code != 0 {
+                anyhow::bail!("Could not remove temporary SHA-256 directory {}: {}", self.directory, output.stderr.trim());
+            }
+            self.cleaned = true;
+        }
+        Ok(())
+    }
+}
+
+impl Drop for TemporarySha256Tool {
+    fn drop(&mut self) {
+        let _ = self.cleanup();
+    }
+}
+
+pub fn sftp_remote_sha256_tool_available(host: &SshHostEntry) -> Result<bool> {
+    let command = "command -v sha256sum >/dev/null 2>&1 || command -v shasum >/dev/null 2>&1 || command -v openssl >/dev/null 2>&1 || command -v python3 >/dev/null 2>&1 || command -v python >/dev/null 2>&1 || (command -v busybox >/dev/null 2>&1 && busybox sha256sum /dev/null >/dev/null 2>&1)";
+    Ok(crate::exec_ssh_command(host, command, 30)?.exit_code == 0)
+}
+
+pub fn sftp_install_remote_sha256_tool(host: &SshHostEntry) -> Result<()> {
+    let command = r#"set -e
+if command -v sha256sum >/dev/null 2>&1 || command -v shasum >/dev/null 2>&1 || command -v openssl >/dev/null 2>&1 || command -v python3 >/dev/null 2>&1 || command -v python >/dev/null 2>&1 || (command -v busybox >/dev/null 2>&1 && busybox sha256sum /dev/null >/dev/null 2>&1); then exit 0; fi
+if [ "$(id -u)" -eq 0 ]; then SUDO=""; elif command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then SUDO="sudo -n"; else echo HS_NEED_PRIVILEGES; exit 2; fi
+if command -v apt-get >/dev/null 2>&1; then $SUDO apt-get install -y coreutils
+elif command -v dnf >/dev/null 2>&1; then $SUDO dnf install -y coreutils
+elif command -v yum >/dev/null 2>&1; then $SUDO yum install -y coreutils
+elif command -v apk >/dev/null 2>&1; then $SUDO apk add coreutils
+elif command -v pacman >/dev/null 2>&1; then $SUDO pacman --noconfirm -S coreutils
+elif command -v zypper >/dev/null 2>&1; then $SUDO zypper --non-interactive install coreutils
+else echo HS_NO_PACKAGE_MANAGER; exit 3; fi
+"#;
+    let output = crate::exec_ssh_command(host, command, 180)?;
+    if output.exit_code == 0 {
+        return Ok(());
+    }
+    if output.stdout.contains("HS_NEED_PRIVILEGES") {
+        anyhow::bail!("Remote installation needs root or passwordless sudo privileges");
+    }
+    if output.stdout.contains("HS_NO_PACKAGE_MANAGER") {
+        anyhow::bail!("No supported package manager was found on the remote host");
+    }
+    anyhow::bail!("Remote SHA-256 tool installation failed: {}", output.stderr.trim())
 }
 
 pub async fn sftp_upload_file_with_progress_async<F>(
@@ -908,4 +1059,33 @@ pub fn sftp_backup_and_delete(
         remote_paths,
         local_backup_dir,
     ))
+}
+
+#[cfg(test)]
+mod sha256_tests {
+    use super::*;
+
+    #[test]
+    fn parses_sha256sum_openssl_and_escaped_filenames() {
+        let hash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+        assert_eq!(parse_remote_sha256(&format!("{hash}  file name\n")).unwrap(), hash);
+        assert_eq!(parse_remote_sha256(&format!("\\{hash}  escaped\\nname\n")).unwrap(), hash);
+        assert_eq!(parse_remote_sha256(&format!("{} */tmp/file\n", hash.to_uppercase())).unwrap(), hash);
+        assert_eq!(parse_remote_sha256(hash).unwrap(), hash);
+        assert!(parse_remote_sha256("HS_NO_SHA256_TOOL").is_err());
+        assert!(parse_remote_sha256(&"g".repeat(64)).is_err());
+        assert!(parse_remote_sha256("").is_err());
+    }
+
+    #[test]
+    fn hashes_files_across_multiple_read_buffers() {
+        let path = std::env::temp_dir().join(format!("hypershell-hash-test-{}-{}.bin",
+            std::process::id(), SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
+        let data = vec![0xabu8; 300_001];
+        std::fs::write(&path, &data).unwrap();
+        let actual = sftp_local_file_sha256(&path);
+        std::fs::remove_file(&path).unwrap();
+        let expected: String = Sha256::digest(&data).iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(actual.unwrap(), expected);
+    }
 }

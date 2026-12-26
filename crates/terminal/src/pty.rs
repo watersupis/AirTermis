@@ -34,15 +34,18 @@ fn hidden_command(program: &str) -> Command {
     cmd
 }
 
-fn command_exists(program: &str) -> bool {
+fn resolve_command_path(program: &str) -> Option<String> {
     let probe = if cfg!(windows) { "where" } else { "which" };
-    hidden_command(probe)
-        .arg(program)
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false)
+    let output = hidden_command(probe).arg(program).output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    stdout
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .map(str::to_string)
 }
 
 /// `wsl.exe -l -q` writes UTF-16LE on Windows; decode cleanly and strip BOM / NULs.
@@ -81,27 +84,27 @@ fn detect_wsl_distros() -> Vec<String> {
 pub fn detect_local_shells() -> Vec<LocalShellProfile> {
     let mut shells = Vec::new();
     if cfg!(windows) {
-        if command_exists("pwsh.exe") {
+        if let Some(path) = resolve_command_path("pwsh.exe") {
             shells.push(LocalShellProfile {
                 id: "pwsh".into(),
                 label: "PowerShell 7".into(),
-                program: "pwsh.exe".into(),
+                program: path,
                 args: vec!["-NoLogo".into()],
             });
         }
-        if command_exists("powershell.exe") {
+        if let Some(path) = resolve_command_path("powershell.exe") {
             shells.push(LocalShellProfile {
                 id: "powershell".into(),
                 label: "Windows PowerShell".into(),
-                program: "powershell.exe".into(),
+                program: path,
                 args: vec!["-NoLogo".into()],
             });
         }
-        if command_exists("cmd.exe") {
+        if let Some(path) = resolve_command_path("cmd.exe") {
             shells.push(LocalShellProfile {
                 id: "cmd".into(),
                 label: "Command Prompt".into(),
-                program: "cmd.exe".into(),
+                program: path,
                 args: vec![],
             });
         }
@@ -115,13 +118,13 @@ pub fn detect_local_shells() -> Vec<LocalShellProfile> {
                 args: vec!["--login".into()],
             });
         }
-        if command_exists("wsl.exe") {
+        if let Some(wsl_path) = resolve_command_path("wsl.exe") {
             let distros = detect_wsl_distros();
             if distros.is_empty() {
                 shells.push(LocalShellProfile {
                     id: "wsl".into(),
                     label: "WSL".into(),
-                    program: "wsl.exe".into(),
+                    program: wsl_path,
                     args: vec![],
                 });
             } else {
@@ -129,26 +132,26 @@ pub fn detect_local_shells() -> Vec<LocalShellProfile> {
                     shells.push(LocalShellProfile {
                         id: format!("wsl:{distro}"),
                         label: format!("{distro} (WSL)"),
-                        program: "wsl.exe".into(),
+                        program: wsl_path.clone(),
                         args: vec!["-d".into(), distro],
                     });
                 }
             }
         }
     } else {
-        if command_exists("zsh") {
+        if let Some(path) = resolve_command_path("zsh") {
             shells.push(LocalShellProfile {
                 id: "zsh".into(),
                 label: "Zsh".into(),
-                program: "zsh".into(),
+                program: path,
                 args: vec![],
             });
         }
-        if command_exists("bash") {
+        if let Some(path) = resolve_command_path("bash") {
             shells.push(LocalShellProfile {
                 id: "bash".into(),
                 label: "Bash".into(),
-                program: "bash".into(),
+                program: path,
                 args: vec![],
             });
         }

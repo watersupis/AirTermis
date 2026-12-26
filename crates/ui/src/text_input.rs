@@ -5,10 +5,65 @@ use gpui::{
     Render, ShapedLine, SharedString, Styled, TextRun, UTF16Selection, Window, canvas, div, fill,
     point, px, rgb, rgba, size,
 };
+use hypershell_core::{AppTheme, ThemeVariant};
 use std::cell::RefCell;
 use std::ops::Range;
 use std::rc::Rc;
+use std::sync::{OnceLock, RwLock};
 use std::time::Duration;
+
+#[derive(Clone, Copy)]
+struct InputThemeColors {
+    bg: u32,
+    border: u32,
+    accent: u32,
+    text: u32,
+    placeholder: u32,
+    sel_bg: u32,
+    sel_text: u32,
+}
+
+impl Default for InputThemeColors {
+    fn default() -> Self {
+        Self {
+            bg: 0xffffff,
+            border: 0x94a3b8,
+            accent: 0x0284c7,
+            text: 0x0f172a,
+            placeholder: 0x94a3b8,
+            sel_bg: 0xbfdbfe,
+            sel_text: 0x1d4ed8,
+        }
+    }
+}
+
+fn input_theme_store() -> &'static RwLock<InputThemeColors> {
+    static STORE: OnceLock<RwLock<InputThemeColors>> = OnceLock::new();
+    STORE.get_or_init(|| RwLock::new(InputThemeColors::default()))
+}
+
+pub fn set_global_input_theme(theme: &AppTheme) {
+    let is_dark = matches!(theme.variant, ThemeVariant::Dark);
+    let next = InputThemeColors {
+        bg: if is_dark { theme.bg_canvas } else { theme.bg_surface },
+        border: theme.border,
+        accent: theme.accent,
+        text: theme.text_primary,
+        placeholder: theme.text_muted,
+        sel_bg: if is_dark { 0x1e3a5f } else { 0xbfdbfe },
+        sel_text: if is_dark { 0xe0f2fe } else { 0x1d4ed8 },
+    };
+    if let Ok(mut g) = input_theme_store().write() {
+        *g = next;
+    }
+}
+
+fn current_input_theme() -> InputThemeColors {
+    input_theme_store()
+        .read()
+        .map(|g| *g)
+        .unwrap_or_default()
+}
 
 fn rgb_hsla(hex: u32) -> Hsla {
     rgb(hex).into()
@@ -25,10 +80,12 @@ pub struct TextInput {
     dragging: bool,
     select_all_on_focus: bool,
     compact_height: Option<f32>,
+    soft_wrap: bool,
     was_focused: bool,
     scroll_x: f32,
     last_shaped: Option<ShapedLine>,
     last_display: String,
+    last_wrapped_lines: Vec<(usize, usize, String, ShapedLine)>,
     text_bounds: Rc<RefCell<Bounds<Pixels>>>,
 }
 
@@ -45,10 +102,12 @@ impl TextInput {
             dragging: false,
             select_all_on_focus: false,
             compact_height: None,
+            soft_wrap: false,
             was_focused: false,
             scroll_x: 0.0,
             last_shaped: None,
             last_display: String::new(),
+            last_wrapped_lines: Vec::new(),
             text_bounds: Rc::new(RefCell::new(Bounds::default())),
         }
     }
@@ -75,12 +134,25 @@ impl TextInput {
         self
     }
 
+    pub fn with_soft_wrap(mut self) -> Self {
+        self.soft_wrap = true;
+        self
+    }
+
     pub fn value(&self) -> &str {
         &self.value
     }
 
     pub fn set_value(&mut self, value: impl Into<String>, cx: &mut Context<Self>) {
-        self.value = value.into();
+        // Guard single-line DirectWrite/GPUI shape_line against NUL bytes, raw newlines, and huge blobs.
+        let sanitized: String = value
+            .into()
+            .chars()
+            .filter(|&c| c != '\0' && (!c.is_control() || matches!(c, '\t' | '\n' | '\r')))
+            .map(|c| if c == '\n' || c == '\r' { ' ' } else { c })
+            .take(8192)
+            .collect();
+        self.value = sanitized;
         self.cursor = self.value.chars().count();
         self.selection_anchor = None;
         self.marked_range = None;
@@ -168,6 +240,28 @@ impl TextInput {
         } else {
             len
         }
+    }
+
+    fn index_for_mouse(&self, pos: Point<Pixels>) -> usize {
+        if self.soft_wrap && !self.last_wrapped_lines.is_empty() {
+            let bounds = *self.text_bounds.borrow();
+            let rel_y: f32 = (pos.y - bounds.top()).into();
+            let row_idx = ((rel_y - 2.0).max(0.0) / 17.0).floor() as usize;
+            let row_idx = row_idx.min(self.last_wrapped_lines.len().saturating_sub(1));
+            let (start_char, end_char, ref line_text, ref shaped) =
+                self.last_wrapped_lines[row_idx];
+            let rel_x: f32 = (pos.x - bounds.left()).into();
+            if rel_x <= 0.0 {
+                return start_char;
+            }
+            let w: f32 = shaped.width.into();
+            if rel_x >= w {
+                return end_char;
+            }
+            let byte_idx = shaped.closest_index_for_x(px(rel_x));
+            return (start_char + Self::byte_to_char(line_text, byte_idx)).min(end_char);
+        }
+        self.index_for_mouse_x(pos.x)
     }
 
     fn selection_range(&self) -> Option<(usize, usize)> {
@@ -570,12 +664,13 @@ impl Render for TextInput {
         let font = window.text_style().font();
         let font_size = px(12.0);
         let line_height = px(18.0);
+        let itheme = current_input_theme();
         let normal_color = if is_empty {
-            rgb_hsla(0x94a3b8)
+            rgb_hsla(itheme.placeholder)
         } else {
-            rgb_hsla(0x0f172a)
+            rgb_hsla(itheme.text)
         };
-        let selected_color = rgb_hsla(0x1d4ed8);
+        let selected_color = rgb_hsla(itheme.sel_text);
 
         let mut runs: Vec<TextRun> = Vec::new();
         if !display_text.is_empty() {
@@ -635,6 +730,319 @@ impl Render for TextInput {
             }
         }
 
+        let viewport_w: f32 = (*self.text_bounds.borrow()).size.width.into();
+
+        // ── Soft-wrap multi-line editing mode (e.g. long SFTP inline rename) ──
+        if self.soft_wrap && !is_empty {
+            let wrap_w = if viewport_w > 24.0 {
+                (viewport_w - 2.0).max(24.0)
+            } else {
+                220.0
+            };
+            let wrap_line_h = px(17.0);
+            let mut wrapped: Vec<(usize, usize, String, ShapedLine)> = Vec::new();
+            let total_chars = display_text.chars().count();
+            let mut start_c = 0usize;
+            while start_c < total_chars {
+                let start_b = Self::char_to_byte(&display_text, start_c);
+                let rest = &display_text[start_b..];
+                let probe_run = [TextRun {
+                    len: rest.len(),
+                    font: font.clone(),
+                    color: normal_color,
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                }];
+                let probe = window.text_system().shape_line(
+                    SharedString::from(rest.to_string()),
+                    font_size,
+                    &probe_run,
+                    None,
+                );
+                let probe_w: f32 = probe.width.into();
+                let mut take_c = if probe_w <= wrap_w {
+                    total_chars - start_c
+                } else {
+                    let b_idx = probe.closest_index_for_x(px(wrap_w));
+                    let mut c = Self::byte_to_char(rest, b_idx);
+                    if c > 0 {
+                        let sub_b = Self::char_to_byte(rest, c);
+                        let sub_w: f32 = probe.x_for_index(sub_b).into();
+                        if sub_w > wrap_w && c > 1 {
+                            c -= 1;
+                        }
+                    }
+                    c.max(1)
+                };
+                if start_c + take_c > total_chars {
+                    take_c = total_chars - start_c;
+                }
+                let end_c = start_c + take_c;
+                let end_b = Self::char_to_byte(&display_text, end_c);
+                let slice = display_text[start_b..end_b].to_string();
+
+                let mut line_runs = Vec::new();
+                if let Some((ss, se)) = sel {
+                    let ov_s = ss.max(start_c).min(end_c) - start_c;
+                    let ov_e = se.max(start_c).min(end_c) - start_c;
+                    if ov_e > ov_s {
+                        let sb = Self::char_to_byte(&slice, ov_s);
+                        let eb = Self::char_to_byte(&slice, ov_e);
+                        if sb > 0 {
+                            line_runs.push(TextRun {
+                                len: sb,
+                                font: font.clone(),
+                                color: normal_color,
+                                background_color: None,
+                                underline: None,
+                                strikethrough: None,
+                            });
+                        }
+                        line_runs.push(TextRun {
+                            len: eb - sb,
+                            font: font.clone(),
+                            color: selected_color,
+                            background_color: None,
+                            underline: None,
+                            strikethrough: None,
+                        });
+                        if eb < slice.len() {
+                            line_runs.push(TextRun {
+                                len: slice.len() - eb,
+                                font: font.clone(),
+                                color: normal_color,
+                                background_color: None,
+                                underline: None,
+                                strikethrough: None,
+                            });
+                        }
+                    } else {
+                        line_runs.push(TextRun {
+                            len: slice.len(),
+                            font: font.clone(),
+                            color: normal_color,
+                            background_color: None,
+                            underline: None,
+                            strikethrough: None,
+                        });
+                    }
+                } else {
+                    line_runs.push(TextRun {
+                        len: slice.len(),
+                        font: font.clone(),
+                        color: normal_color,
+                        background_color: None,
+                        underline: None,
+                        strikethrough: None,
+                    });
+                }
+
+                let sh = window.text_system().shape_line(
+                    SharedString::from(slice.clone()),
+                    font_size,
+                    &line_runs,
+                    None,
+                );
+                wrapped.push((start_c, end_c, slice, sh));
+                start_c = end_c;
+            }
+
+            let num_lines = wrapped.len().max(1);
+            let mut caret_row = num_lines - 1;
+            let mut caret_x_wrap = 0.0f32;
+            for (ri, (sc, ec, ltxt, sh)) in wrapped.iter().enumerate() {
+                if self.cursor >= *sc && (self.cursor < *ec || (self.cursor == *ec && ri + 1 == num_lines)) {
+                    caret_row = ri;
+                    let cb = Self::char_to_byte(ltxt, self.cursor - *sc);
+                    caret_x_wrap = sh.x_for_index(cb).into();
+                    break;
+                }
+            }
+
+            let mut sel_quads: Vec<(usize, f32, f32)> = Vec::new();
+            if let Some((ss, se)) = sel {
+                for (ri, (sc, ec, ltxt, sh)) in wrapped.iter().enumerate() {
+                    let ov_s = ss.max(*sc).min(*ec) - *sc;
+                    let ov_e = se.max(*sc).min(*ec) - *sc;
+                    if ov_e > ov_s {
+                        let sb = Self::char_to_byte(ltxt, ov_s);
+                        let eb = Self::char_to_byte(ltxt, ov_e);
+                        let x0: f32 = sh.x_for_index(sb).into();
+                        let x1: f32 = sh.x_for_index(eb).into();
+                        sel_quads.push((ri, x0, x1));
+                    }
+                }
+            }
+
+            self.last_wrapped_lines = wrapped.clone();
+            self.last_shaped = None;
+            self.last_display = display_text;
+
+            let bounds_cell = self.text_bounds.clone();
+            let is_dragging = self.dragging;
+            let entity = cx.entity().clone();
+            let focus_handle_for_ime = self.focus_handle.clone();
+            let box_h = (num_lines as f32 * 17.0 + 6.0).max(self.compact_height.unwrap_or(22.0));
+            let box_px = if self.compact_height.is_some() { 4.0 } else { 8.0 };
+
+            let wrap_canvas = canvas(
+                move |bounds, _window, _cx| {
+                    *bounds_cell.borrow_mut() = bounds;
+                    bounds
+                },
+                move |bounds, _, window: &mut Window, cx: &mut App| {
+                    window.handle_input(
+                        &focus_handle_for_ime,
+                        ElementInputHandler::new(bounds, entity.clone()),
+                        cx,
+                    );
+                    let top_pad = px(2.0);
+                    for (ri, x0, x1) in &sel_quads {
+                        if *x1 > *x0 {
+                            let y = bounds.top() + top_pad + px(*ri as f32 * 17.0);
+                            let sel_bounds = Bounds::new(
+                                point(bounds.left() + px(*x0), y),
+                                size(px(*x1 - *x0), wrap_line_h),
+                            );
+                            window.paint_quad(fill(sel_bounds, rgb_hsla(current_input_theme().sel_bg)));
+                        }
+                    }
+                    for (ri, (_, _, _, sh)) in wrapped.iter().enumerate() {
+                        let y = bounds.top() + top_pad + px(ri as f32 * 17.0);
+                        let _ = sh.paint(
+                            point(bounds.left(), y),
+                            wrap_line_h,
+                            gpui::TextAlign::Left,
+                            None,
+                            window,
+                            cx,
+                        );
+                    }
+                    if is_dragging {
+                        let entity_move = entity.clone();
+                        window.on_mouse_event(move |ev: &MouseMoveEvent, phase, _window, cx| {
+                            if phase == DispatchPhase::Bubble {
+                                entity_move.update(cx, |this, cx| {
+                                    if this.dragging {
+                                        if ev.pressed_button == Some(MouseButton::Left) {
+                                            let idx = this.index_for_mouse(ev.position);
+                                            if this.cursor != idx {
+                                                this.cursor = idx;
+                                                cx.notify();
+                                            }
+                                        } else {
+                                            this.dragging = false;
+                                            if this.selection_anchor == Some(this.cursor) {
+                                                this.selection_anchor = None;
+                                            }
+                                            cx.notify();
+                                        }
+                                    }
+                                });
+                            }
+                        });
+                        let entity_up = entity.clone();
+                        window.on_mouse_event(move |ev: &MouseUpEvent, phase, _window, cx| {
+                            if phase == DispatchPhase::Bubble && ev.button == MouseButton::Left {
+                                entity_up.update(cx, |this, cx| {
+                                    if this.dragging {
+                                        this.dragging = false;
+                                        if this.selection_anchor == Some(this.cursor) {
+                                            this.selection_anchor = None;
+                                        }
+                                        cx.notify();
+                                    }
+                                });
+                            }
+                        });
+                    }
+                },
+            )
+            .size_full();
+
+            let mut inner = div()
+                .relative()
+                .flex_1()
+                .min_w_0()
+                .h_full()
+                .overflow_hidden()
+                .child(wrap_canvas);
+
+            let itheme = current_input_theme();
+            let caret_rgba = (itheme.accent << 8) | 0xff;
+            if show_caret {
+                inner = inner.child(
+                    div()
+                        .absolute()
+                        .left(px(caret_x_wrap))
+                        .top(px(3.5 + caret_row as f32 * 17.0))
+                        .w(px(1.5))
+                        .h(px(14.0))
+                        .with_animation(
+                            "text-input-caret-blink",
+                            Animation::new(Duration::from_millis(1000)).repeat(),
+                            move |el, delta| {
+                                el.bg(if delta < 0.5 {
+                                    rgba(caret_rgba)
+                                } else {
+                                    rgba(0x00000000)
+                                })
+                            },
+                        ),
+                );
+            }
+
+            return div()
+                .h(px(box_h))
+                .w_full()
+                .px(px(box_px))
+                .rounded(px(4.0))
+                .flex()
+                .items_start()
+                .overflow_hidden()
+                .cursor_text()
+                .border_1()
+                .border_color(if focused { rgb(itheme.accent) } else { rgb(itheme.border) })
+                .bg(rgb(itheme.bg))
+                .text_xs()
+                .track_focus(&self.focus_handle)
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, ev: &MouseDownEvent, window, cx| {
+                        cx.stop_propagation();
+                        let was_focused = this.focus_handle.is_focused(window);
+                        this.focus_handle.focus(window, cx);
+                        if ev.click_count >= 2 {
+                            this.was_focused = true;
+                            this.select_all(cx);
+                            return;
+                        }
+                        if !was_focused && this.select_all_on_focus && !this.value.is_empty() {
+                            this.was_focused = true;
+                            this.select_all(cx);
+                            return;
+                        }
+                        this.was_focused = true;
+                        let idx = this.index_for_mouse(ev.position);
+                        if ev.modifiers.shift {
+                            if this.selection_anchor.is_none() {
+                                this.selection_anchor = Some(this.cursor);
+                            }
+                            this.cursor = idx;
+                        } else {
+                            this.cursor = idx;
+                            this.selection_anchor = Some(idx);
+                            this.dragging = true;
+                        }
+                        cx.notify();
+                    }),
+                )
+                .on_key_down(cx.listener(Self::on_key_down))
+                .child(inner);
+        }
+        self.last_wrapped_lines.clear();
+
         let shaped: Option<ShapedLine> = if display_text.is_empty() {
             None
         } else {
@@ -656,7 +1064,6 @@ impl Render for TextInput {
         };
 
         // Keep caret inside the visible viewport horizontally
-        let viewport_w: f32 = (*self.text_bounds.borrow()).size.width.into();
         if viewport_w > 4.0 {
             let total_w: f32 = shaped
                 .as_ref()
@@ -726,7 +1133,7 @@ impl Render for TextInput {
                             point(bounds.left() + px(left), text_top),
                             size(px(right - left), line_height),
                         );
-                        window.paint_quad(fill(sel_bounds, rgb_hsla(0xbfdbfe)));
+                        window.paint_quad(fill(sel_bounds, rgb_hsla(current_input_theme().sel_bg)));
                     }
                 }
 
@@ -798,6 +1205,8 @@ impl Render for TextInput {
         let box_px = if self.compact_height.is_some() { 4.0 } else { 8.0 };
         let caret_top = ((box_h - 14.0) * 0.5).max(1.0);
 
+        let itheme = current_input_theme();
+        let caret_rgba = (itheme.accent << 8) | 0xff;
         if show_caret {
             inner = inner.child(
                 div()
@@ -809,9 +1218,9 @@ impl Render for TextInput {
                     .with_animation(
                         "text-input-caret-blink",
                         Animation::new(Duration::from_millis(1000)).repeat(),
-                        |el, delta| {
+                        move |el, delta| {
                             el.bg(if delta < 0.5 {
-                                rgba(0x0284c7ff)
+                                rgba(caret_rgba)
                             } else {
                                 rgba(0x00000000)
                             })
@@ -830,8 +1239,8 @@ impl Render for TextInput {
             .overflow_hidden()
             .cursor_text()
             .border_1()
-            .border_color(if focused { rgb(0x0284c7) } else { rgb(0x94a3b8) })
-            .bg(rgb(0xffffff))
+            .border_color(if focused { rgb(itheme.accent) } else { rgb(itheme.border) })
+            .bg(rgb(itheme.bg))
             .text_xs()
             .track_focus(&self.focus_handle)
             .on_mouse_down(

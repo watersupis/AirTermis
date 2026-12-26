@@ -1,7 +1,8 @@
 use anyhow::{Context, Result};
 use hypershell_core::config_dir;
 pub use hypershell_plugin_api::{
-    HyperShellPlugin, PluginCapability, PluginCategory, PluginDescriptor, PluginPermission,
+    HostContext, HyperShellPlugin, PluginCapability, PluginCategory, PluginContribution,
+    PluginDescriptor, PluginInvocationContext, PluginPermission, PluginSlot,
 };
 pub use hypershell_plugin_docker_manager as docker_manager;
 pub use hypershell_plugin_host_monitor as host_monitor;
@@ -103,7 +104,7 @@ pub fn package_external_plugin(plugin_dir: &Path, output_path: Option<&Path>) ->
     Ok(out_file)
 }
 
-/// Install or update an external plugin from a `.hsplugin` (or `.zip`) package into `~/.hypershell-gpui/plugins/<id>/`.
+/// Install or update an external plugin from a `.hsplugin` (or `.zip`) package into `~/.hypershell/plugins/<id>/`.
 /// Returns `(descriptor, was_update)`.
 pub fn install_or_update_external_plugin(
     package_path: &Path,
@@ -181,13 +182,13 @@ pub fn install_or_update_external_plugin(
     Ok((desc, was_update))
 }
 
-/// Install an external plugin from a `.hsplugin` (or `.zip`) package into `~/.hypershell-gpui/plugins/<id>/`.
+/// Install an external plugin from a `.hsplugin` (or `.zip`) package into `~/.hypershell/plugins/<id>/`.
 pub fn install_external_plugin(package_path: &Path) -> Result<PluginDescriptor> {
     let (desc, _) = install_or_update_external_plugin(package_path, &[])?;
     Ok(desc)
 }
 
-/// Uninstall an external plugin. Removes `~/.hypershell-gpui/plugins/<id>/` if present.
+/// Uninstall an external plugin. Removes `~/.hypershell/plugins/<id>/` if present.
 /// Returns `Ok(true)` if a directory was removed, `Ok(false)` if it was a bundled external plugin.
 pub fn uninstall_external_plugin(plugin_id: &str) -> Result<bool> {
     validate_plugin_id(plugin_id)?;
@@ -221,6 +222,7 @@ pub fn builtin_plugins() -> Vec<PluginDescriptor> {
                 PluginPermission::UiPanel,
             ],
             capabilities: vec![PluginCapability::LocalTerminal],
+            contributions: vec![],
             command: None,
             args: vec![],
             root_dir: None,
@@ -237,6 +239,7 @@ pub fn builtin_plugins() -> Vec<PluginDescriptor> {
                 PluginPermission::UiPanel,
             ],
             capabilities: vec![PluginCapability::SshClient],
+            contributions: vec![],
             command: None,
             args: vec![],
             root_dir: None,
@@ -249,6 +252,7 @@ pub fn builtin_plugins() -> Vec<PluginDescriptor> {
             builtin: true,
             permissions: vec![PluginPermission::SystemLogs, PluginPermission::UiPanel],
             capabilities: vec![PluginCapability::SystemLogs],
+            contributions: vec![],
             command: None,
             args: vec![],
             root_dir: None,
@@ -256,13 +260,45 @@ pub fn builtin_plugins() -> Vec<PluginDescriptor> {
         PluginDescriptor {
             id: "quick-command-center".into(),
             name: "快捷指令中心".into(),
-            version: "0.1.0".into(),
-            description: "内置公共命令库、个人多行快捷指令管理与多终端命令广播联动".into(),
+            version: "0.1.1".into(),
+            description: "内置完整公共命令库、分组多行快捷指令管理、--help 自动生成与命令广播联动".into(),
             builtin: true,
             permissions: vec![PluginPermission::TerminalWrite, PluginPermission::UiPanel],
             capabilities: vec![
                 PluginCapability::QuickCommands,
                 PluginCapability::CommandBroadcast,
+            ],
+            contributions: vec![
+                PluginContribution {
+                    id: "tabbar.broadcast".into(),
+                    slot: PluginSlot::TabBarAction,
+                    label: "命令广播".into(),
+                    icon: Some("broadcast".into()),
+                    tooltip: Some("命令广播（需聚焦主机终端）".into()),
+                    required_permissions: vec![PluginPermission::TerminalWrite],
+                    command: None,
+                    args: vec![],
+                },
+                PluginContribution {
+                    id: "tabbar.quick_commands".into(),
+                    slot: PluginSlot::TabBarAction,
+                    label: "快捷指令中心".into(),
+                    icon: Some("list".into()),
+                    tooltip: Some("快捷指令中心".into()),
+                    required_permissions: vec![PluginPermission::UiPanel],
+                    command: None,
+                    args: vec![],
+                },
+                PluginContribution {
+                    id: "header.broadcast_bar".into(),
+                    slot: PluginSlot::WorkspaceHeader,
+                    label: "广播输入栏".into(),
+                    icon: None,
+                    tooltip: None,
+                    required_permissions: vec![PluginPermission::TerminalWrite],
+                    command: None,
+                    args: vec![],
+                },
             ],
             command: None,
             args: vec![],
@@ -276,7 +312,7 @@ pub fn builtin_plugins() -> Vec<PluginDescriptor> {
     list
 }
 
-/// External plugin crates (`org.*`) + dynamically discovered user plugins in `~/.hypershell-gpui/plugins/*/plugin.json`.
+/// External plugin crates (`org.*`) + dynamically discovered user plugins in `~/.hypershell/plugins/*/plugin.json`.
 /// User-installed packages override bundled external plugins with the same `id`.
 pub fn discover_external_plugins() -> Vec<PluginDescriptor> {
     let official_external: Vec<Box<dyn HyperShellPlugin>> = vec![
@@ -330,7 +366,7 @@ pub fn list_active_plugins(uninstalled_ids: &[String]) -> Vec<PluginDescriptor> 
         .collect()
 }
 
-/// Scaffold a runnable external plugin template under `~/.hypershell-gpui/plugins/org.hypershell.<slug>/`.
+/// Scaffold a runnable external plugin template under `~/.hypershell/plugins/org.hypershell.<slug>/`.
 pub fn scaffold_external_plugin(slug: &str) -> Result<PathBuf> {
     let clean: String = slug
         .chars()
@@ -365,10 +401,32 @@ pub fn scaffold_external_plugin(slug: &str) -> Result<PathBuf> {
         id: plugin_id.clone(),
         name: format!("自定义插件 ({suffix})"),
         version: "0.1.0".into(),
-        description: "通过「新建外置插件模板」自动生成，可直接修改 plugin.json 自定义命令。".into(),
+        description: "通过「新建外置插件模板」自动生成，可通过 plugin.json 声明权限与通用界面扩展槽位。".into(),
         builtin: false,
-        permissions: vec![PluginPermission::LocalExec],
+        permissions: vec![PluginPermission::LocalExec, PluginPermission::UiPanel],
         capabilities: vec![],
+        contributions: vec![
+            PluginContribution {
+                id: format!("{suffix}.host-action"),
+                slot: PluginSlot::HostContextMenu,
+                label: format!("插件动作: {suffix}"),
+                icon: Some("puzzle".into()),
+                tooltip: Some(format!("由外置插件 {plugin_id} 动态注册的主机右键菜单项")),
+                required_permissions: vec![PluginPermission::LocalExec],
+                command: None,
+                args: vec![],
+            },
+            PluginContribution {
+                id: format!("{suffix}.term-btn"),
+                slot: PluginSlot::TerminalToolbar,
+                label: format!("自定义插件 ({suffix})"),
+                icon: Some("puzzle".into()),
+                tooltip: Some(format!("运行外置插件 {plugin_id}")),
+                required_permissions: vec![PluginPermission::LocalExec],
+                command: None,
+                args: vec![],
+            },
+        ],
         command: Some(cmd),
         args,
         root_dir: None,
@@ -378,12 +436,58 @@ pub fn scaffold_external_plugin(slug: &str) -> Result<PathBuf> {
     Ok(plugin_dir)
 }
 
-pub fn run_external_plugin(plugin: &PluginDescriptor) -> Result<String> {
-    let Some(ref cmd_str) = plugin.command else {
-        anyhow::bail!("Plugin {} has no executable command in plugin.json", plugin.id);
+/// Permission-gated execution gateway for external plugins and their UI slot contributions.
+/// Injects only non-secret context environment variables (never passwords or private keys).
+pub fn run_plugin_contribution(
+    plugin: &PluginDescriptor,
+    contribution: Option<&PluginContribution>,
+    inv_ctx: &PluginInvocationContext,
+) -> Result<String> {
+    if !plugin.permissions.contains(&PluginPermission::LocalExec) {
+        anyhow::bail!(
+            "Permission denied: plugin {} has not declared `local_exec`",
+            plugin.id
+        );
+    }
+    if let Some(c) = contribution {
+        for req in &c.required_permissions {
+            if !plugin.permissions.contains(req) {
+                anyhow::bail!(
+                    "Permission denied: contribution {} requires {:?}, which is not declared by {}",
+                    c.id,
+                    req,
+                    plugin.id
+                );
+            }
+        }
+    }
+
+    let (cmd_str, args): (&str, &[String]) = match contribution.and_then(|c| c.command.as_deref()) {
+        Some(c_cmd) => (
+            c_cmd,
+            contribution.map(|c| c.args.as_slice()).unwrap_or(&[]),
+        ),
+        None => {
+            let Some(ref top_cmd) = plugin.command else {
+                anyhow::bail!("Plugin {} has no executable command in plugin.json", plugin.id);
+            };
+            (top_cmd.as_str(), plugin.args.as_slice())
+        }
     };
+
     let mut cmd = Command::new(cmd_str);
-    cmd.args(&plugin.args);
+    cmd.args(args);
+    cmd.env("HYPERSHELL_PLUGIN_ID", &plugin.id);
+    cmd.env("HYPERSHELL_PLUGIN_VERSION", &plugin.version);
+    if let Some(ref hid) = inv_ctx.host_id {
+        cmd.env("HYPERSHELL_HOST_ID", hid);
+    }
+    if let Some(ref hname) = inv_ctx.host_name {
+        cmd.env("HYPERSHELL_HOST_NAME", hname);
+    }
+    if let Some(ref tab) = inv_ctx.active_tab_title {
+        cmd.env("HYPERSHELL_ACTIVE_TAB", tab);
+    }
     if let Some(ref root) = plugin.root_dir {
         cmd.current_dir(root);
     }
@@ -398,4 +502,8 @@ pub fn run_external_plugin(plugin: &PluginDescriptor) -> Result<String> {
     } else {
         anyhow::bail!("{}", if stderr.is_empty() { stdout } else { stderr })
     }
+}
+
+pub fn run_external_plugin(plugin: &PluginDescriptor) -> Result<String> {
+    run_plugin_contribution(plugin, None, &PluginInvocationContext::default())
 }

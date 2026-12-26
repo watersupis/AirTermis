@@ -1,31 +1,30 @@
-# 配置与环境变量
+# 配置与数据目录
 
-用户偏好保存在应用设置仓储中；插件配置应使用插件自己的设置/API，不要把旧键名当成新功能契约。桌面数据目录可通过 `HYPERSHELL_DATA_DIR` 指向隔离目录。
+HyperShell v0.4.0 将所有本地配置、数据库、书签、工作区与外置插件统一存放在用户主目录下的 `~/.hypershell/`（为保持存量配置向后兼容，目录名保持稳定）。
 
-## 运行时变量
+## 目录结构
 
-| 变量 | 用途 |
-| --- | --- |
-| `HYPERSHELL_DATA_DIR` | 将应用数据定向到指定目录；适用于隔离开发和 Electron E2E。目录应由测试/开发者专用，不要指向真实用户数据。 |
-| `SSHTERM_RENDERER_URL` | 指定开发 renderer 地址；启动代码会校验 URL，不应在生产环境指向任意站点。 |
-| `SSHTERM_ENABLE_LOCAL_FS` / `HYPERSHELL_ENABLE_LOCAL_FS` | 启用或禁用本地文件 API。 |
-| `SSHTERM_ENABLE_SSH_KEY_DISCOVERY` / `HYPERSHELL_ENABLE_SSH_KEY_DISCOVERY` | 控制 SSH 私钥发现能力。 |
-| `SSHTERM_FS_ALLOW_SYSTEM_ROOTS` / `HYPERSHELL_FS_ALLOW_SYSTEM_ROOTS` | 控制本地文件 API 是否可浏览系统根目录。 |
-| `SSHTERM_FS_ALLOWED_ROOTS` / `HYPERSHELL_FS_ALLOWED_ROOTS` | 限制本地文件访问的允许根目录；格式以 `fsIpc.ts` 的解析实现为准。 |
-| `SSH_AUTH_SOCK` | Unix 环境 SSH agent socket 的常用环境约定；具体支持点以连接实现为准。 |
-| `CI` | CI 工具链环境标志，可影响 Playwright 重试和服务器复用。 |
+```text
+~/.hypershell/
+├── hypershell.db          # SQLite 数据库（主机、连接历史、主机系统属性缓存、系统审计日志、隧道）
+├── settings.json          # AppSettings JSON（主题、终端、SFTP、MCP、插件启停/卸载列表、多行快捷指令）
+├── sftp_bookmarks.json    # SFTP 本地与远程收藏书签
+├── workspaces.json        # 已保存的多会话分屏工作区预设
+├── plugins/               # 用户安装或新建的外置 .hsplugin 解压目录（<plugin-id>/plugin.json）
+├── packages/              # 应用内打包生成的 .hsplugin 归档输出目录
+├── backups/               # 数据库备份与 SFTP 删除前自动备份压缩包
+├── transcripts/           # 终端文本记录文件
+└── recordings/            # 终端会话录制文件
+```
 
-布尔值默认值和主/别名优先顺序以 `apps/desktop/src/main/platform/ipc/fsIpc.ts` 当前 `envEnabled` / `readEnv` 实现为准，不从旧表格推断。主机认证解析优先级以 `apps/desktop/src/main/platform/security/credentialResolver.ts` 为准。
+## `AppSettings` 关键字段（`crates/core/src/config.rs`）
 
-## 测试与打包变量
+- **外观与终端**：`theme`、`preferred_dark_theme`、`preferred_light_theme`、`locale`、`font_size`、`font_family`、`line_height`、`cursor_blink`、`scrollback_lines`、`copy_on_select`、`sync_terminal_theme`。
+- **SFTP 配置（`sftp`）**：`default_local_dir`、`default_remote_dir`、`max_concurrent_transfers`、`enable_resume`、`chunk_size_kb`、`backup_dir`、`file_type_mappings`（支持中英文双语 `label_zh` / `label_en`）。
+- **MCP 配置（`mcp`）**：`enabled`、`host`（默认 `127.0.0.1`，可选 `0.0.0.0`）、`port`（默认 `17891`）、`token`、`allow_local_exec`、`allow_remote_exec`、`allow_file_read`、`allow_file_write`、`timeout_secs`。
+- **插件与快捷指令**：
+  - `disabled_plugins: Vec<String>`：已禁用的内置/外置插件 ID 列表。
+  - `uninstalled_plugins: Vec<String>`：已卸载的外置插件 ID 列表。
+  - `quick_snippets: Option<Vec<QuickCommandSnippet>>`：用户自定义多行快捷指令列表（`\n` 分隔多行）。
 
-| 变量 | 用途 |
-| --- | --- |
-| `PLAYWRIGHT_BASE_URL` | UI Browser E2E 的基础 URL。 |
-| `PLAYWRIGHT_START_SERVER` | 控制 Playwright 是否启动 UI 开发服务器。 |
-| `PLAYWRIGHT_CHROMIUM_EXECUTABLE` | 指定可选 Chromium 可执行文件路径。 |
-| `CSC_LINK`、`CSC_KEY_PASSWORD` | Windows 桌面包代码签名证书来源和口令。仅在受控发布环境配置，不写入仓库或日志。 |
-
-## 验证与事实来源
-
-配置可能由 Electron 主进程、Vite、Playwright 或发布脚本各自解析。改动时用 `rg` 检查变量的读取点和测试，不要仅根据变量名假设其作用范围。可用 [开发环境与启动](./getting-started) 和[构建、测试与打包](./build-test) 查看操作流程。
+> **兼容性约定**：在 `AppSettings` 中新增字段时必须添加 `#[serde(default)]`，确保老版本 `settings.json` 可无损反序列化。

@@ -47,6 +47,8 @@ pub const ICON_RESTORE: &str = "icons/restore.svg";
 pub const ICON_FOLDER_SOLID: &str = "icons/folder-solid.svg";
 pub const ICON_ARROW_LEFT: &str = "icons/arrow-left.svg";
 pub const ICON_ARROW_RIGHT: &str = "icons/arrow-right.svg";
+pub const ICON_TRIANGLE_LEFT: &str = "icons/triangle-left.svg";
+pub const ICON_TRIANGLE_RIGHT: &str = "icons/triangle-right.svg";
 pub const ICON_ARROW_UP: &str = "icons/arrow-up.svg";
 pub const ICON_SCISSORS: &str = "icons/scissors.svg";
 pub const ICON_CLIPBOARD: &str = "icons/clipboard.svg";
@@ -57,6 +59,7 @@ pub const ICON_EYE_OFF: &str = "icons/eye-off.svg";
 pub const ICON_MORE_HORIZONTAL: &str = "icons/more-horizontal.svg";
 pub const ICON_UNDO: &str = "icons/undo.svg";
 pub const ICON_COLUMNS: &str = "icons/columns.svg";
+pub const ICON_PANEL_SINGLE: &str = "icons/panel-single.svg";
 pub const ICON_BOOKMARK: &str = "icons/bookmark.svg";
 pub const ICON_TRANSFER: &str = "icons/transfer.svg";
 pub const ICON_DISCONNECT: &str = "icons/disconnect.svg";
@@ -64,6 +67,9 @@ pub const ICON_ARCHIVE: &str = "icons/archive.svg";
 pub const ICON_LINK: &str = "icons/link.svg";
 pub const ICON_CLOCK: &str = "icons/clock.svg";
 pub const ICON_HISTORY: &str = "icons/history.svg";
+pub const ICON_CHECK_ALL: &str = "icons/check-all.svg";
+pub const ICON_GITHUB: &str = "icons/github.svg";
+pub const ICON_INFO: &str = "icons/info.svg";
 
 pub struct EmbeddedAssets;
 
@@ -82,6 +88,8 @@ impl AssetSource for EmbeddedAssets {
             ICON_PALETTE => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>"##),
             ICON_GLOBE => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>"##),
             ICON_PLUS => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>"##),
+            ICON_CHECK_ALL => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/></svg>"##),
+            ICON_GITHUB => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></svg>"##),
             ICON_CLOSE => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>"##),
             ICON_REFRESH => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>"##),
             ICON_CHEVRON_DOWN => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>"##),
@@ -115,6 +123,8 @@ impl AssetSource for EmbeddedAssets {
             ICON_FOLDER_SOLID => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M2 6a2 2 0 0 1 2-2h5.2a2 2 0 0 1 1.56.75L12 6.25h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6z"/></svg>"##),
             ICON_ARROW_LEFT => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>"##),
             ICON_ARROW_RIGHT => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>"##),
+            ICON_TRIANGLE_LEFT => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="16 5 6 12 16 19"/></svg>"##),
+            ICON_TRIANGLE_RIGHT => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="8 5 18 12 8 19"/></svg>"##),
             ICON_ARROW_UP => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>"##),
             ICON_PAUSE => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="9" y1="5" x2="9" y2="19"/><line x1="15" y1="5" x2="15" y2="19"/></svg>"##),
             ICON_SCISSORS => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>"##),
@@ -126,6 +136,7 @@ impl AssetSource for EmbeddedAssets {
             ICON_MORE_HORIZONTAL => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>"##),
             ICON_UNDO => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>"##),
             ICON_COLUMNS => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/></svg>"##),
+            ICON_PANEL_SINGLE => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="7" y1="9" x2="17" y2="9"/><line x1="7" y1="14" x2="13" y2="14"/></svg>"##),
             ICON_BOOKMARK => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>"##),
             ICON_TRANSFER => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3v18"/><path d="m13 7 4-4 4 4"/><path d="M7 21V3"/><path d="m3 17 4 4 4-4"/></svg>"##),
             ICON_DISCONNECT => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>"##),
@@ -133,6 +144,7 @@ impl AssetSource for EmbeddedAssets {
             ICON_LINK => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>"##),
             ICON_CLOCK => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>"##),
             ICON_HISTORY => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><polyline points="12 7 12 12 15.5 14"/></svg>"##),
+            ICON_INFO => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>"##),
             _ => None,
         };
         Ok(data.map(Cow::Borrowed))
@@ -186,6 +198,8 @@ impl AssetSource for EmbeddedAssets {
             ICON_FOLDER_SOLID.into(),
             ICON_ARROW_LEFT.into(),
             ICON_ARROW_RIGHT.into(),
+            ICON_TRIANGLE_LEFT.into(),
+            ICON_TRIANGLE_RIGHT.into(),
             ICON_ARROW_UP.into(),
             ICON_SCISSORS.into(),
             ICON_CLIPBOARD.into(),
@@ -196,6 +210,7 @@ impl AssetSource for EmbeddedAssets {
             ICON_MORE_HORIZONTAL.into(),
             ICON_UNDO.into(),
             ICON_COLUMNS.into(),
+            ICON_PANEL_SINGLE.into(),
             ICON_BOOKMARK.into(),
             ICON_TRANSFER.into(),
             ICON_DISCONNECT.into(),
@@ -203,6 +218,7 @@ impl AssetSource for EmbeddedAssets {
             ICON_LINK.into(),
             ICON_CLOCK.into(),
             ICON_HISTORY.into(),
+            ICON_INFO.into(),
         ])
     }
 }

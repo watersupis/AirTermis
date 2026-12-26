@@ -1,33 +1,33 @@
 # Troubleshooting
 
-## A feature entry is missing
+## A Feature Button or Panel Is Missing
 
-Open **Settings > Plugins**, enable the built-in plugin, and restart when requested. External plugins require a valid `.hspkg` installation and appropriate permission grants. An installable package is not proof that its features are implemented.
+Open **Plugins** from the left activity bar and verify that the plugin providing that capability is enabled. After enabling, disabling, installing, updating, or uninstalling any plugin, **restart HyperShell** so all permissions and UI slots take full effect.
 
-## SSH hangs while connecting
+## Quick Commands Shows a Frosted-Glass Overlay
 
-Check the address, port, username, and authentication method. Then use `ssh -v user@host` from a system terminal to inspect network access, SSH configuration, and ProxyJump. Verify the host fingerprint on first connection. Never share passwords, private keys, or raw credentials in logs.
+Quick Commands and Command Broadcast enforce a **Host Terminal Focus Guard**:
+- When Broadcast is OFF, switch to an active **SSH host terminal tab** and the overlay clears automatically.
+- To send commands to multiple hosts at once, focus an SSH host terminal tab and toggle **Broadcast**.
 
-If system `ssh` works but HyperShell does not, compare the saved host's authentication method, identity file, and target parameters, and check which app build is running. For agent authentication, confirm the agent is running and has the required key loaded.
+## SSH Connection Fails or Hangs
 
-## The host fingerprint changed
+1. Verify hostname, port, username, and authentication method (key file / password / SSH agent), and test with `ssh -v user@host` in your system shell to confirm network and `ProxyJump` reachability.
+2. Check the reachability dot next to each host in the sidebar (green = TCP reachable, red = unreachable).
+3. Strip passwords, private keys, and sensitive hostnames before sharing logs.
 
-A changed fingerprint can follow a server rebuild or key rotation, result from connecting to the wrong target, or indicate a man-in-the-middle risk. Verify the new fingerprint with the server administrator through an independent trusted channel. Do not approve replacement before verification, and do not reuse trust records across unrelated hosts or ports.
+## SFTP Remote Delete Fails or Directory Loads Slowly
 
-## SFTP is empty or local directories fail to load
+- HyperShell uses a persistent `russh-sftp` connection pool and isolates protocol errors (`Permission denied`, `No such file`) from transport drops so healthy connections are never evicted. Non-empty remote directory deletion safely falls back to recursive cleanup while blocking root `/` deletion.
+- High-latency hosts display a centered loading spinner while remote directory listings load.
 
-Confirm the SFTP plugin is enabled and the SSH session is healthy. If local home/drive enumeration reports `No handler registered for 'fs:get-home'` or `fs:get-drives`, the running main process may not have registered the local filesystem IPC. Fully quit and restart the latest build, and verify Electron is not loading stale `dist` output. If it persists, capture the startup log and build version. If directories load but transfers fail, inspect the queue error and destination path; check remote permissions, free space, and network state.
+## Inline Rename or CJK IME Input
 
-## Electron reports a native module ABI error
+- Single-click a selected filename in SFTP to enter inline rename; press `Enter`, click any blank area (including the blank space on the same row), or click Refresh to auto-save and close (`Esc` cancels).
+- Both the terminal and all inputs implement GPUI's native `EntityInputHandler` for CJK IME composition and `CapsLock` + `Shift` uppercase handling.
 
-Rebuild native dependencies for the current Electron runtime:
+## MCP Clients Cannot Reach HyperShell
 
-```powershell
-pnpm --filter @hypershell/desktop rebuild:native
-```
-
-If regular Node tests cannot load the SQLite native module after Electron E2E, rebuild it for the Node runtime used by those tests. Distinguish ABI loading errors from application assertion failures.
-
-## A plugin view is blank
-
-Check its package version, permission grants, API compatibility, and actual implementation status. Source edits do not update an installed `.hspkg`; rebuild, repackage, install/update, and restart if requested. Remove secrets and sensitive host data from logs before sharing them.
+1. Ensure the built-in `mcp` plugin is enabled and **Settings → MCP** has the server turned on.
+2. For WSL2 or LAN clients connecting to a Windows host, enable **Allow WSL / LAN (`0.0.0.0`)** and pass `Authorization: Bearer <token>`.
+3. Open **System Logs** and filter by `MCP` to inspect timestamps, tool names, arguments, and error responses.

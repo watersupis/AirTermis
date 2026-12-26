@@ -1,0 +1,45 @@
+use crate::Locale;
+
+/// Format Linux uptime output compactly, including values from older cached snapshots.
+pub fn format_uptime(raw: &str, locale: Locale) -> String {
+    let text = raw.trim().strip_prefix("up ").unwrap_or(raw.trim());
+    let tokens: Vec<_> = text.split(|c: char| c == ',' || c.is_whitespace()).filter(|s| !s.is_empty()).collect();
+    let mut minutes = 0u64;
+    let mut matched = false;
+    for pair in tokens.windows(2) {
+        let Ok(value) = pair[0].parse::<u64>() else { continue };
+        let factor = match pair[1] {
+            "week" | "weeks" => 7 * 24 * 60,
+            "day" | "days" => 24 * 60,
+            "hour" | "hours" => 60,
+            "minute" | "minutes" | "min" | "mins" => 1,
+            _ => continue,
+        };
+        minutes = minutes.saturating_add(value.saturating_mul(factor));
+        matched = true;
+    }
+    if !matched { return if text.is_empty() { "—".into() } else { text.into() }; }
+    let days = minutes / 1440;
+    let hours = minutes % 1440 / 60;
+    let mins = minutes % 60;
+    let units = if locale == Locale::ZhCn { ["天", "小时", "分"] } else { ["d", "h", "m"] };
+    let mut parts = Vec::new();
+    for (value, unit) in [(days, units[0]), (hours, units[1]), (mins, units[2])] {
+        if value > 0 { parts.push(format!("{value}{unit}")); }
+    }
+    if parts.is_empty() { format!("0{}", units[2]) } else { parts.join(" ") }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn formats_cached_uptime_in_both_languages() {
+        assert_eq!(format_uptime("up 8 weeks, 4 days, 7 hours, 34 minutes", Locale::ZhCn), "60天 7小时 34分");
+        assert_eq!(format_uptime("up 3 weeks, 6 days, 22 hours, 57 minutes", Locale::En), "27d 22h 57m");
+        assert_eq!(format_uptime("up 1 minute", Locale::ZhCn), "1分");
+        assert_eq!(format_uptime("up 0 minutes", Locale::ZhCn), "0分");
+        assert_eq!(format_uptime("—", Locale::En), "—");
+        assert_eq!(format_uptime("", Locale::ZhCn), "—");
+    }
+}

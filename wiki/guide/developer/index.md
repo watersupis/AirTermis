@@ -1,20 +1,20 @@
 # 开发者指南
 
-本指南面向 HyperShell 贡献者和插件作者。代码、manifest、schema、workspace scripts 和测试是当前行为的事实来源；文档负责说明如何理解和验证它们。
+本指南面向 HyperShell 贡献者与插件作者。仓库内的 Cargo Workspace 源码、`plugin.json` 清单与自动化检查是当前行为的权威事实来源。
 
 ## 开发路径
 
-- [环境搭建与启动](./getting-started)：安装 workspace、运行开发版、处理原生模块 ABI。
-- [架构与代码地图](./architecture)：理解 Electron、Workbench、平台能力和插件边界。
-- [IPC 与进程边界](./ipc-reference)、[数据模型与迁移](./data-model)：定位跨进程契约和持久化事实来源。
-- [配置与环境变量](./configuration)：查找开发、测试和打包变量。
-- [外置插件开发](./plugins/)：从模板创建、声明权限、注册视图、打包和安装。
-- [插件 API 与插槽参考](./plugin-api)：查看 manifest 权限和可用 UI 贡献位置。
-- [构建、测试与打包](./build-test)：运行验证门禁及桌面应用/插件构建。
-- [历史决策摘要](./decision-history)：了解仍有参考价值的设计取舍，不作为当前计划。
+- [环境搭建与启动](./getting-started)：安装 Rust 工具链、运行桌面端、`--sftp-only` 与 `--mcp-only` 模式。
+- [架构与代码地图](./architecture)：理解 Cargo Workspace 分层、GPUI 0.3 渲染与零耦合插件槽位体系。
+- [MCP 与 CLI 接口参考](./ipc-reference)、[数据模型与存储](./data-model)：定位原生 HTTP MCP 协议、CLI 参数与 SQLite 表结构。
+- [配置与数据目录](./configuration)：查看 `~/.hypershell/` 文件布局与 `AppSettings` 字段约定。
+- [外置插件开发](./plugins/)：一键脚手架、声明 `PluginSlot` 贡献项、打包 `.hsplugin` 与批量安装更新。
+- [插件 API 与扩展槽位参考](./plugin-api)：查看 `crates/plugin-api` 权限模型、槽位协议与安全边界。
+- [构建、测试与打包](./build-test)：运行 `cargo check` / `cargo test` / Release 构建与发布流程。
+- [历史决策摘要](./decision-history)：了解从 Electron 迁移至 Rust + GPUI 及插件零耦合演进的关键取舍。
 
-## 基本约定
+## 工程红线
 
-- 单插件业务、UI、状态和测试归该插件目录；宿主提供通用受控能力，不按插件 ID 添加业务特例。
-- 新增宿主 API 时同步定义类型、schema、授权检查、生命周期清理和测试。
-- 避免把历史计划、设计稿或过去测试数字当成当前实现事实。
+- **独立插件版本**：所有内置/外置插件从 `0.1.0` 起步，每更新一次某插件功能自动递增该插件版本号（`Cargo.toml` + `plugin.json` 同步）。
+- **零耦合与最小权限**：主框架不得硬编码具体插件 ID，插件之间不得相互依赖；UI 入口通过 `PluginSlot` 动态注册，执行经权限网关校验。
+- **向后兼容存储**：`AppSettings` 新增字段必须加 `#[serde(default)]`，保持 `~/.hypershell/` 存量用户配置平滑升级。

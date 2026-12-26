@@ -53,6 +53,64 @@ pub enum PluginCapability {
     DockerManager,
 }
 
+/// Generic UI extension slots that any external or built-in plugin can contribute to
+/// via `plugin.json` without hardcoding anything in the host UI framework.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PluginSlot {
+    /// Left activity bar icon button.
+    ActivityBar,
+    /// Floating toolbar button inside an SSH host terminal.
+    TerminalToolbar,
+    /// Item in the SSH host right-click context menu.
+    HostContextMenu,
+    /// Action button in the Host Properties modal footer.
+    HostPropertiesAction,
+    /// Navigation tab in the Settings modal sidebar.
+    SettingsTab,
+    /// Sub-tab in the Ops management panel.
+    OpsTab,
+    /// Right-side action button on the main tab bar.
+    TabBarAction,
+    /// Header strip mounted above the main tab bar (e.g., command broadcast bar).
+    WorkspaceHeader,
+    /// Action button inside the Plugins management panel.
+    PluginAction,
+}
+
+/// A declarative UI contribution registered by a plugin in `plugin.json`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PluginContribution {
+    pub id: String,
+    pub slot: PluginSlot,
+    pub label: String,
+    #[serde(default)]
+    pub icon: Option<String>,
+    #[serde(default)]
+    pub tooltip: Option<String>,
+    #[serde(default)]
+    pub required_permissions: Vec<PluginPermission>,
+    /// Optional command override; falls back to the plugin's top-level `command`/`args`.
+    #[serde(default)]
+    pub command: Option<String>,
+    #[serde(default)]
+    pub args: Vec<String>,
+}
+
+/// Safe, non-secret runtime context passed to a plugin invocation (never contains credentials).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct PluginInvocationContext {
+    pub host_id: Option<String>,
+    pub host_name: Option<String>,
+    pub active_tab_title: Option<String>,
+}
+
+/// Permission-checked gateway through which plugins request host services.
+pub trait HostContext: Send + Sync {
+    fn check_permission(&self, plugin_id: &str, perm: PluginPermission) -> Result<(), String>;
+    fn append_audit_log(&self, plugin_id: &str, level: &str, message: &str, detail: Option<&str>);
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PluginDescriptor {
     pub id: String,
@@ -65,6 +123,8 @@ pub struct PluginDescriptor {
     pub permissions: Vec<PluginPermission>,
     #[serde(default)]
     pub capabilities: Vec<PluginCapability>,
+    #[serde(default)]
+    pub contributions: Vec<PluginContribution>,
     #[serde(default)]
     pub command: Option<String>,
     #[serde(default)]

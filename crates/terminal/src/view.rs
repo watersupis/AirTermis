@@ -5,19 +5,23 @@ use alacritty_terminal::index::{Column, Line, Point, Side};
 use alacritty_terminal::selection::{Selection, SelectionType};
 use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::term::{Config as AlacrittyConfig, Term, TermMode};
-use alacritty_terminal::vte::ansi::{Color as AnsiColor, NamedColor, Processor, StdSyncHandler};
+use alacritty_terminal::vte::ansi::{
+    Color as AnsiColor, CursorShape, NamedColor, Processor, StdSyncHandler,
+};
 use gpui::{
-    App, AsyncApp, Bounds, Context, Edges, ElementInputHandler, EntityInputHandler, FocusHandle,
-    Font, FontFallbacks, FontFeatures, FontStyle, FontWeight, Hsla, InteractiveElement,
+    Animation, AnimationExt, App, AsyncApp, Bounds, Context, Edges, ElementInputHandler,
+    EntityInputHandler, FocusHandle, Font, FontFallbacks, FontFeatures, FontStyle, FontWeight, Hsla, InteractiveElement,
     IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
     ParentElement, Pixels, Render, ScrollEvent, SharedString, Styled, Task, TextAlign, TextRun,
     UTF16Selection, WeakEntity, Window, canvas, div, fill, point, px, rgb, size,
+    transparent_black,
 };
 use hypershell_core::theme::{RgbColor, TerminalPalette};
 use parking_lot::Mutex;
 use std::io::{Read, Write};
 use std::sync::Arc;
 use std::thread;
+use std::time::Duration;
 
 #[derive(Clone, Copy)]
 struct TermSize {
@@ -55,6 +59,7 @@ impl Dimensions for TermSize {
 struct TermEventProxy {
     stdin_writer: Arc<Mutex<Box<dyn Write + Send>>>,
     title_tx: flume::Sender<String>,
+    last_title: Arc<Mutex<String>>,
 }
 
 impl EventListener for TermEventProxy {
@@ -66,6 +71,7 @@ impl EventListener for TermEventProxy {
                 let _ = writer.flush();
             }
             Event::Title(title) => {
+                *self.last_title.lock() = title.clone();
                 let _ = self.title_tx.send(title);
             }
             Event::ClipboardStore(_, text) => {
@@ -88,6 +94,8 @@ pub struct TerminalOptions {
     pub scrollback: usize,
     pub padding: Edges<Pixels>,
     pub palette: TerminalPalette,
+    pub cursor_blink: bool,
+    pub auto_highlight: bool,
 }
 
 impl TerminalOptions {
@@ -101,6 +109,8 @@ impl TerminalOptions {
             scrollback: 10_000,
             padding: Edges::all(px(10.0)),
             palette,
+            cursor_blink: true,
+            auto_highlight: true,
         }
     }
 }
@@ -122,8 +132,10 @@ pub struct NativeTerminalView {
     selecting: bool,
     ime_marked: Option<String>,
     resize_callback: Option<Arc<dyn Fn(usize, usize) + Send + Sync>>,
+    input_callback: Option<Arc<dyn Fn(&[u8]) + Send + Sync>>,
     title_callback: Option<Box<dyn Fn(String, &mut Window, &mut Context<Self>)>>,
     title_rx: flume::Receiver<String>,
+    last_title: Arc<Mutex<String>>,
     transcript_file: Arc<Mutex<Option<std::fs::File>>>,
     recording_file: Arc<Mutex<Option<std::fs::File>>>,
     _reader_task: Task<()>,
@@ -263,9 +275,11 @@ impl NativeTerminalView {
     {
         let stdin_writer = Arc::new(Mutex::new(Box::new(writer) as Box<dyn Write + Send>));
         let (title_tx, title_rx) = flume::unbounded::<String>();
+        let last_title = Arc::new(Mutex::new(String::new()));
         let event_proxy = TermEventProxy {
             stdin_writer: stdin_writer.clone(),
             title_tx,
+            last_title: last_title.clone(),
         };
 
         let mut alacritty_cfg = AlacrittyConfig::default();
@@ -353,8 +367,10 @@ impl NativeTerminalView {
             selecting: false,
             ime_marked: None,
             resize_callback: None,
+            input_callback: None,
             title_callback: None,
             title_rx,
+            last_title,
             transcript_file,
             recording_file,
             _reader_task: reader_task,
@@ -367,6 +383,23 @@ impl NativeTerminalView {
     ) -> Self {
         self.resize_callback = Some(Arc::new(callback));
         self
+    }
+
+    pub fn with_input_callback(
+        mut self,
+        callback: impl Fn(&[u8]) + Send + Sync + 'static,
+    ) -> Self {
+        self.input_callback = Some(Arc::new(callback));
+        self
+    }
+
+    pub fn clone_writer(&self) -> Arc<dyn Fn(&[u8]) + Send + Sync> {
+        let writer = self.stdin_writer.clone();
+        Arc::new(move |bytes: &[u8]| {
+            let mut lock = writer.lock();
+            let _ = lock.write_all(bytes);
+            let _ = lock.flush();
+        })
     }
 
     pub fn with_title_callback(
@@ -386,6 +419,16 @@ impl NativeTerminalView {
         cx.notify();
     }
 
+    pub fn set_cursor_blink(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        self.options.cursor_blink = enabled;
+        cx.notify();
+    }
+
+    pub fn set_auto_highlight(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        self.options.auto_highlight = enabled;
+        cx.notify();
+    }
+
     pub fn set_font_size(&mut self, font_size: f32, cx: &mut Context<Self>) {
         self.options.font_size = font_size.clamp(10.0, 28.0);
         cx.notify();
@@ -396,7 +439,13 @@ impl NativeTerminalView {
     }
 
     pub fn send_text(&self, text: &str) {
-        self.write_bytes(text.as_bytes());
+        self.write_raw_bytes(text.as_bytes());
+    }
+
+    pub fn write_raw_bytes(&self, bytes: &[u8]) {
+        let mut writer = self.stdin_writer.lock();
+        let _ = writer.write_all(bytes);
+        let _ = writer.flush();
     }
 
     pub fn is_logging_transcript(&self) -> bool {
@@ -415,10 +464,43 @@ impl NativeTerminalView {
         *self.recording_file.lock() = file;
     }
 
+    /// Best-effort detection of the remote shell's current working directory
+    /// from OSC title (e.g. `user@host:/path` or `file://host/path`) or the
+    /// active prompt line in the terminal grid.
+    pub fn detect_remote_cwd(&self) -> Option<String> {
+        // 1. Check latest OSC terminal title
+        let title = self.last_title.lock().trim().to_string();
+        if let Some(p) = parse_cwd_from_title(&title) {
+            return Some(p);
+        }
+
+        // 2. Fallback: scan cursor row and up to 2 rows above in the grid
+        let term = self.term.lock();
+        let grid = term.grid();
+        let cursor_line = grid.cursor.point.line.0;
+        let cols = grid.columns();
+        for delta in 0..=2i32 {
+            let line_idx = cursor_line - delta;
+            if line_idx < 0 {
+                break;
+            }
+            let mut row_text = String::with_capacity(cols);
+            for col in 0..cols {
+                let c = grid[Point::new(Line(line_idx), Column(col))].c;
+                row_text.push(c);
+            }
+            if let Some(p) = parse_cwd_from_prompt(row_text.trim()) {
+                return Some(p);
+            }
+        }
+        None
+    }
+
     fn write_bytes(&self, bytes: &[u8]) {
-        let mut writer = self.stdin_writer.lock();
-        let _ = writer.write_all(bytes);
-        let _ = writer.flush();
+        self.write_raw_bytes(bytes);
+        if let Some(ref cb) = self.input_callback {
+            cb(bytes);
+        }
     }
 
     fn copy_selection(&self) -> bool {
@@ -488,6 +570,14 @@ impl NativeTerminalView {
     fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let mods = &event.keystroke.modifiers;
         let key = event.keystroke.key.as_str();
+
+        // Let the workspace handle the global quick search shortcut.
+        if (mods.control || mods.platform)
+            && !mods.shift
+            && key.eq_ignore_ascii_case("k")
+        {
+            return;
+        }
 
         // Copy: Ctrl+Shift+C, or Ctrl+C when text is selected
         if mods.control && key.eq_ignore_ascii_case("c") {
@@ -791,7 +881,9 @@ impl EntityInputHandler for NativeTerminalView {
         let geom = self.geometry.lock();
         let cw: f32 = geom.cell_width.into();
         let ch: f32 = geom.cell_height.into();
-        let cursor = self.term.lock().renderable_content().cursor;
+        let term = self.term.lock();
+        let content = term.renderable_content();
+        let cursor = content.cursor;
         let cx_pos = element_bounds.left()
             + self.options.padding.left
             + px(cursor.point.column.0 as f32 * cw);
@@ -827,8 +919,30 @@ impl Render for NativeTerminalView {
         let focus_handle_ime = self.focus_handle.clone();
         let entity_ime = cx.entity().clone();
         let ime_marked_text = self.ime_marked.clone();
+        let cursor_blink = options.cursor_blink;
+        let cursor_focused = self.focus_handle.is_focused(window);
+        let cursor_info = {
+            let term = term_arc.lock();
+            let content = term.renderable_content();
+            (
+                content.cursor.point.column.0,
+                content.cursor.point.line.0,
+                content.cursor.shape != CursorShape::Hidden && content.display_offset == 0,
+                content.cursor.shape,
+            )
+        };
+        let cursor_geometry = geom_arc.lock();
+        let cursor_width = cursor_geometry.cell_width;
+        let cursor_left = options.padding.left
+            + px(cursor_info.0 as f32 * f32::from(cursor_width));
+        let cursor_top = options.padding.top
+            + px(cursor_info.1.max(0) as f32 * f32::from(cursor_geometry.cell_height));
+        let cursor_height = cursor_geometry.cell_height;
+        drop(cursor_geometry);
+        let cursor_color = options.palette.cursor.to_u32();
+        let cursor_shape = cursor_info.3;
 
-        div()
+        let mut terminal = div()
             .size_full()
             .bg(rgb(bg_u32))
             .track_focus(&self.focus_handle)
@@ -928,6 +1042,35 @@ impl Render for NativeTerminalView {
                         let origin_x = bounds.origin.x + options.padding.left;
                         let origin_y = bounds.origin.y + options.padding.top;
 
+                        // Optional client-side auto-highlighting for uncolored shell prompts & log keywords
+                        // (skipped in alternate screen apps like vim/htop/tmux).
+                        let auto_hl_rows: Vec<Vec<(usize, u8, bool)>> = if options.auto_highlight
+                            && !term.mode().contains(TermMode::ALT_SCREEN)
+                        {
+                            let mut row_bufs: Vec<Vec<(usize, char, bool)>> =
+                                vec![Vec::new(); rows];
+                            let hl_content = term.renderable_content();
+                            for indexed in hl_content.display_iter {
+                                let cell = indexed.cell;
+                                if cell.flags.contains(Flags::WIDE_CHAR_SPACER) {
+                                    continue;
+                                }
+                                let sr = indexed.point.line.0 + display_offset;
+                                if sr < 0 || sr >= rows as i32 {
+                                    continue;
+                                }
+                                let is_def = cell.fg == AnsiColor::Named(NamedColor::Foreground)
+                                    && cell.bg == AnsiColor::Named(NamedColor::Background);
+                                row_bufs[sr as usize].push((indexed.point.column.0, cell.c, is_def));
+                            }
+                            row_bufs
+                                .iter()
+                                .map(|buf| compute_row_highlights(buf))
+                                .collect()
+                        } else {
+                            Vec::new()
+                        };
+
                         // Paint cells
                         for indexed in content.display_iter {
                             let pt = indexed.point;
@@ -974,11 +1117,32 @@ impl Render for NativeTerminalView {
 
                             let mut fg = resolve_ansi_color(cell.fg, palette);
                             let mut bg = resolve_ansi_color(cell.bg, palette);
+                            let mut auto_bold = false;
+                            if !auto_hl_rows.is_empty()
+                                && cell.fg == AnsiColor::Named(NamedColor::Foreground)
+                                && cell.bg == AnsiColor::Named(NamedColor::Background)
+                            {
+                                if let Some(row_hl) = auto_hl_rows.get(screen_row as usize) {
+                                    if let Some(&(_, ansi_idx, is_bold)) =
+                                        row_hl.iter().find(|&&(c, _, _)| c == col_idx)
+                                    {
+                                        fg = rgb_to_hsla(palette.ansi[ansi_idx as usize]);
+                                        auto_bold = is_bold;
+                                    }
+                                }
+                            }
                             if cell.flags.contains(Flags::INVERSE) {
                                 std::mem::swap(&mut fg, &mut bg);
                             }
 
-                            if selected {
+                            let is_block_cursor_cell = display_offset == 0
+                                && cursor_focused
+                                && cursor.shape == CursorShape::Block
+                                && pt == cursor.point;
+
+                            if is_block_cursor_cell {
+                                window.paint_quad(fill(cell_rect, rgb_to_hsla(palette.cursor)));
+                            } else if selected {
                                 window.paint_quad(fill(cell_rect, sel_hsla));
                             } else if bg != bg_hsla {
                                 window.paint_quad(fill(cell_rect, bg));
@@ -999,7 +1163,7 @@ impl Render for NativeTerminalView {
                                         family: resolved_font.clone(),
                                         features: FontFeatures::default(),
                                         fallbacks: fallbacks.clone(),
-                                        weight: if cell.flags.contains(Flags::BOLD) {
+                                        weight: if cell.flags.contains(Flags::BOLD) || auto_bold {
                                             FontWeight::BOLD
                                         } else {
                                             FontWeight::NORMAL
@@ -1010,7 +1174,13 @@ impl Render for NativeTerminalView {
                                             FontStyle::Normal
                                         },
                                     },
-                                    color: fg,
+                                    color: if is_block_cursor_cell {
+                                        rgb_to_hsla(palette.cursor_accent)
+                                    } else if selected {
+                                        selection_text_color(palette.selection_bg)
+                                    } else {
+                                        fg
+                                    },
                                     background_color: None,
                                     underline: None,
                                     strikethrough: None,
@@ -1032,17 +1202,12 @@ impl Render for NativeTerminalView {
                             }
                         }
 
-                        // Paint cursor when at bottom (not scrolled back)
+                        // The cursor is rendered as an animated GPUI layer above the canvas.
                         if display_offset == 0 {
                             let cur_row = cursor.point.line.0;
                             if cur_row >= 0 && cur_row < rows as i32 {
                                 let cx_pos = origin_x + px(cursor.point.column.0 as f32 * cw_f32);
                                 let cy_pos = origin_y + px(cur_row as f32 * ch_f32);
-                                let cursor_rect = Bounds::new(
-                                    point(cx_pos, cy_pos),
-                                    size(px(2.5), cell_h),
-                                );
-                                window.paint_quad(fill(cursor_rect, rgb_to_hsla(palette.cursor)));
                                 if let Some(ref preedit) = ime_marked_text {
                                     if !preedit.is_empty() {
                                         let run = TextRun {
@@ -1078,6 +1243,272 @@ impl Render for NativeTerminalView {
                     },
                 )
                 .size_full(),
-            )
+            );
+
+        if cursor_info.2 {
+            if !cursor_focused {
+                // Unfocused hollow outline cursor
+                terminal = terminal.child(
+                    div()
+                        .absolute()
+                        .left(cursor_left)
+                        .top(cursor_top)
+                        .w(cursor_width)
+                        .h(cursor_height)
+                        .border_1()
+                        .border_color(rgb(cursor_color)),
+                );
+            } else {
+                match cursor_shape {
+                    CursorShape::Block => {
+                        // Solid block + cursor_accent text is painted directly inside the canvas
+                        // so the character under the cursor stays crisp and readable.
+                    }
+                    CursorShape::HollowBlock => {
+                        terminal = terminal.child(
+                            div()
+                                .absolute()
+                                .left(cursor_left)
+                                .top(cursor_top)
+                                .w(cursor_width)
+                                .h(cursor_height)
+                                .border_1()
+                                .border_color(rgb(cursor_color)),
+                        );
+                    }
+                    CursorShape::Underline => {
+                        let underline = div()
+                            .absolute()
+                            .left(cursor_left)
+                            .top(cursor_top + cursor_height - px(2.0))
+                            .w(cursor_width)
+                            .h(px(2.0));
+                        terminal = terminal.child(underline.with_animation(
+                            "terminal-cursor-blink",
+                            Animation::new(Duration::from_millis(1000)).repeat(),
+                            move |element, delta| {
+                                element.bg(if !cursor_blink || delta < 0.5 {
+                                    rgb(cursor_color).into()
+                                } else {
+                                    transparent_black()
+                                })
+                            },
+                        ));
+                    }
+                    CursorShape::Beam | CursorShape::Hidden => {
+                        let caret = div()
+                            .absolute()
+                            .left(cursor_left)
+                            .top(cursor_top)
+                            .w(px(2.0))
+                            .h(cursor_height);
+                        terminal = terminal.child(caret.with_animation(
+                            "terminal-cursor-blink",
+                            Animation::new(Duration::from_millis(1000)).repeat(),
+                            move |element, delta| {
+                                element.bg(if !cursor_blink || delta < 0.5 {
+                                    rgb(cursor_color).into()
+                                } else {
+                                    transparent_black()
+                                })
+                            },
+                        ));
+                    }
+                }
+            }
+        }
+
+        terminal
     }
+}
+
+fn compute_row_highlights(row_chars: &[(usize, char, bool)]) -> Vec<(usize, u8, bool)> {
+    let mut out: Vec<(usize, u8, bool)> = Vec::new();
+    if row_chars.is_empty() {
+        return out;
+    }
+
+    // 1. Shell prompt detection at column 0 (only when prompt prefix uses default colors)
+    if let Some(&(first_col, first_ch, first_def)) = row_chars.first() {
+        if first_col == 0 && first_def {
+            if first_ch == '[' {
+                // Style A: `[user@host dir]# ` or `[user@host dir]$ ` (OpenCloudOS / CentOS / RHEL / Rocky)
+                if let Some(close_pos) = row_chars.iter().position(|&(_, c, _)| c == ']') {
+                    if close_pos > 3 && close_pos + 1 < row_chars.len() {
+                        let sigil = row_chars[close_pos + 1].1;
+                        let after_ok = close_pos + 2 >= row_chars.len()
+                            || row_chars[close_pos + 2].1 == ' ';
+                        let all_default = row_chars[..=close_pos + 1].iter().all(|x| x.2);
+                        if (sigil == '#' || sigil == '$') && after_ok && all_default {
+                            if let Some(at_pos) =
+                                row_chars[1..close_pos].iter().position(|&(_, c, _)| c == '@')
+                            {
+                                let at_abs = 1 + at_pos;
+                                if let Some(sp_rel) = row_chars[at_abs + 1..close_pos]
+                                    .iter()
+                                    .position(|&(_, c, _)| c == ' ')
+                                {
+                                    let sp = at_abs + 1 + sp_rel;
+                                    for &(col, _, _) in &row_chars[1..sp] {
+                                        out.push((col, 2, true)); // Bold Green: user@host
+                                    }
+                                    for &(col, _, _) in &row_chars[sp + 1..close_pos] {
+                                        out.push((col, 4, true)); // Bold Blue: cwd
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if first_ch.is_ascii_alphanumeric() || first_ch == '_' {
+                // Style B: `user@host:dir$ ` or `user@host:dir# `
+                if let Some(colon_pos) = row_chars.iter().take(64).position(|&(_, c, _)| c == ':') {
+                    let has_at = row_chars[..colon_pos].iter().any(|&(_, c, _)| c == '@');
+                    let no_space = !row_chars[..colon_pos].iter().any(|&(_, c, _)| c == ' ');
+                    if has_at && no_space {
+                        if let Some(sig_rel) = row_chars[colon_pos + 1..]
+                            .iter()
+                            .take(64)
+                            .position(|&(_, c, _)| c == '$' || c == '#')
+                        {
+                            let sig_pos = colon_pos + 1 + sig_rel;
+                            let no_space_dir = !row_chars[colon_pos + 1..sig_pos]
+                                .iter()
+                                .any(|&(_, c, _)| c == ' ');
+                            let after_ok = sig_pos + 1 >= row_chars.len()
+                                || row_chars[sig_pos + 1].1 == ' ';
+                            let all_default = row_chars[..=sig_pos].iter().all(|x| x.2);
+                            if no_space_dir && after_ok && all_default {
+                                for &(col, _, _) in &row_chars[..colon_pos] {
+                                    out.push((col, 2, true)); // Bold Green: user@host
+                                }
+                                for &(col, _, _) in &row_chars[colon_pos + 1..sig_pos] {
+                                    out.push((col, 4, true)); // Bold Blue: cwd
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. Log level / status keyword highlighting on uncolored words
+    let mut i = 0;
+    while i < row_chars.len() {
+        let (_, ch, is_def) = row_chars[i];
+        if is_def && (ch.is_ascii_alphabetic() || ch == '_') {
+            let start = i;
+            while i < row_chars.len()
+                && row_chars[i].2
+                && (row_chars[i].1.is_ascii_alphanumeric() || row_chars[i].1 == '_')
+            {
+                i += 1;
+            }
+            let len = i - start;
+            if (2..=12).contains(&len) {
+                let mut word = String::with_capacity(len);
+                for &(_, c, _) in &row_chars[start..i] {
+                    word.push(c.to_ascii_uppercase());
+                }
+                let color_idx = match word.as_str() {
+                    "ERROR" | "ERR" | "FATAL" | "FAILED" | "FAIL" | "PANIC" | "CRITICAL"
+                    | "DENIED" => Some(1), // Red
+                    "WARN" | "WARNING" | "DEPRECATED" => Some(3), // Yellow
+                    "OK" | "SUCCESS" | "PASSED" | "CONNECTED" | "ACTIVE" | "READY" => Some(2), // Green
+                    "INFO" | "NOTICE" => Some(6), // Cyan
+                    _ => None,
+                };
+                if let Some(ci) = color_idx {
+                    for &(col, _, _) in &row_chars[start..i] {
+                        if !out.iter().any(|&(c, _, _)| c == col) {
+                            out.push((col, ci, false));
+                        }
+                    }
+                }
+            }
+        } else {
+            i += 1;
+        }
+    }
+
+    out
+}
+
+fn selection_text_color(background: RgbColor) -> Hsla {
+    let linear = |channel: u8| {
+        let value = f32::from(channel) / 255.0;
+        if value <= 0.04045 {
+            value / 12.92
+        } else {
+            ((value + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let luminance = 0.2126 * linear(background.0)
+        + 0.7152 * linear(background.1)
+        + 0.0722 * linear(background.2);
+    if luminance > 0.42 {
+        rgb(0x111827).into()
+    } else {
+        rgb(0xf8fafc).into()
+    }
+}
+
+fn parse_cwd_from_title(title: &str) -> Option<String> {
+    let t = title.trim();
+    if t.is_empty() {
+        return None;
+    }
+    // OSC 7 style: file://hostname/path/to/dir
+    if let Some(rest) = t.strip_prefix("file://") {
+        if let Some(idx) = rest.find('/') {
+            let p = rest[idx..].trim();
+            if !p.is_empty() {
+                return Some(p.to_string());
+            }
+        }
+    }
+    // Common Linux/macOS OSC 0/2 title: `user@host:/abs/path` or `user@host:~/sub`
+    if let Some((_, rhs)) = t.rsplit_once(':') {
+        let p = rhs.trim();
+        if p.starts_with('/') || p == "~" || p.starts_with("~/") {
+            return Some(p.to_string());
+        }
+    }
+    if t.starts_with('/') || t == "~" || t.starts_with("~/") {
+        return Some(t.to_string());
+    }
+    None
+}
+
+fn parse_cwd_from_prompt(line: &str) -> Option<String> {
+    let s = line.trim();
+    if s.is_empty() {
+        return None;
+    }
+    // Pattern 1: `[user@host /abs/path]#` or `[user@host ~]$`
+    if let Some(start) = s.find('[') {
+        if let Some(end_rel) = s[start + 1..].find(']') {
+            let inside = s[start + 1..start + 1 + end_rel].trim();
+            if let Some(last_tok) = inside.split_whitespace().last() {
+                if last_tok.starts_with('/') || last_tok == "~" || last_tok.starts_with("~/") {
+                    return Some(last_tok.to_string());
+                }
+            }
+        }
+    }
+    // Pattern 2: `user@host:/abs/path$` or `user@host:~/sub#`
+    let prompt_prefix = s
+        .split_once("$ ")
+        .or_else(|| s.split_once("# "))
+        .or_else(|| s.split_once("% "))
+        .map(|(p, _)| p)
+        .unwrap_or_else(|| s.trim_end_matches(['$', '#', '%', '>']).trim());
+    if let Some((_, rhs)) = prompt_prefix.rsplit_once(':') {
+        let p = rhs.trim();
+        if p.starts_with('/') || p == "~" || p.starts_with("~/") {
+            return Some(p.to_string());
+        }
+    }
+    None
 }

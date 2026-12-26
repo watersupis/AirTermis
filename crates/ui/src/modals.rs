@@ -1,21 +1,75 @@
 use crate::icons::{
     ICON_CHEVRON_DOWN, ICON_CHEVRON_RIGHT, ICON_CLOSE, ICON_CMD, ICON_COPY, ICON_DOWNLOAD,
-    ICON_FOLDER, ICON_LOGS, ICON_PALETTE, ICON_PLUS, ICON_POWERSHELL, ICON_REFRESH, ICON_RESTORE,
-    ICON_SERVER, ICON_SETTINGS, ICON_TERMINAL, ICON_UPLOAD, ICON_WSL, icon,
+    ICON_FOLDER, ICON_GITHUB, ICON_INFO, ICON_LOGS, ICON_PALETTE, ICON_PLUS, ICON_POWERSHELL,
+    ICON_REFRESH, ICON_RESTORE, ICON_SERVER, ICON_SETTINGS, ICON_TERMINAL, ICON_UPLOAD, ICON_WSL,
+    icon,
 };
-use crate::scrollbar::render_v_scrollbar;
+use crate::scrollbar::{render_v_scrollbar, wrap_v_scroll};
 use crate::workspace::{
     ActiveModal, HyperShellWorkspace, SessionKind, SettingsSection, parse_hex_color,
 };
 use gpui::{
     AppContext, Context, Div, FontWeight, InteractiveElement, MouseButton, ParentElement,
-    PathPromptOptions, StatefulInteractiveElement, Styled, div, px, rgb, rgba,
+    PathPromptOptions, StatefulInteractiveElement, Styled, Window, div, px, rgb, rgba,
 };
-use hypershell_core::{AppTheme, Locale, ThemeVariant, all_themes, config_dir, db_path, t};
+use hypershell_core::{
+    AppTheme, Locale, ThemeVariant, all_themes, builtin_terminal_themes, config_dir, db_path, t,
+};
+use hypershell_plugins::PluginSlot;
 
 const HOST_COLORS: &[&str] = &[
     "#ef4444", "#f97316", "#eab308", "#22c55e", "#0284c7", "#3b82f6", "#8b5cf6", "#ec4899",
 ];
+
+fn color_dot_ring(
+    id: impl Into<gpui::ElementId>,
+    col_u32: u32,
+    selected: bool,
+    theme: &AppTheme,
+) -> gpui::Stateful<Div> {
+    div()
+        .id(id)
+        .w(px(22.0))
+        .h(px(22.0))
+        .rounded_full()
+        .border_1()
+        .border_color(rgba(if selected {
+            (theme.accent << 8) | 0xff
+        } else {
+            (col_u32 << 8) | 0x45
+        }))
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+        .child(div().w(px(14.0)).h(px(14.0)).rounded_full().bg(rgb(col_u32)))
+}
+
+fn color_clear_ring(
+    id: impl Into<gpui::ElementId>,
+    selected: bool,
+    theme: &AppTheme,
+) -> gpui::Stateful<Div> {
+    div()
+        .id(id)
+        .w(px(22.0))
+        .h(px(22.0))
+        .rounded_full()
+        .bg(rgb(theme.bg_canvas))
+        .border_1()
+        .border_color(rgb(if selected {
+            theme.accent
+        } else {
+            theme.border
+        }))
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_size(px(11.0))
+        .text_color(rgb(theme.text_muted))
+        .cursor_pointer()
+        .child("⊘")
+}
 
 fn checkbox_box(checked: bool, theme: &AppTheme) -> Div {
     div()
@@ -219,6 +273,8 @@ fn setting_row(
         .gap(px(16.0))
         .child(
             div()
+                .flex_1()
+                .min_w_0()
                 .flex()
                 .flex_col()
                 .gap(px(2.0))
@@ -236,13 +292,30 @@ fn setting_row(
                         .child(desc.to_string()),
                 ),
         )
-        .child(control)
+        .child(div().flex_shrink_0().child(control))
 }
 
 impl HyperShellWorkspace {
-    fn render_select_dropdown<T, F>(
+    pub(crate) fn render_select_dropdown<T, F>(
         &self,
         id: &'static str,
+        current_value: T,
+        options: Vec<(T, &'static str)>,
+        theme: &AppTheme,
+        cx: &mut Context<Self>,
+        on_select: F,
+    ) -> Div
+    where
+        T: Copy + PartialEq + 'static,
+        F: Fn(&mut Self, T, &mut Context<Self>) + Clone + 'static,
+    {
+        self.render_select_dropdown_width(id, 140.0, current_value, options, theme, cx, on_select)
+    }
+
+    pub(crate) fn render_select_dropdown_width<T, F>(
+        &self,
+        id: &'static str,
+        width: f32,
         current_value: T,
         options: Vec<(T, &'static str)>,
         theme: &AppTheme,
@@ -263,7 +336,7 @@ impl HyperShellWorkspace {
 
         let trigger = div()
             .id(id)
-            .w(px(140.0))
+            .w(px(width))
             .h(px(28.0))
             .px(px(10.0))
             .rounded(px(6.0))
@@ -282,6 +355,9 @@ impl HyperShellWorkspace {
                 MouseButton::Left,
                 cx.listener(move |this, _ev, _w, cx| {
                     cx.stop_propagation();
+                    this.monitor_state.host_dropdown_open = false;
+                    this.ops_state.host_dropdown_open = false;
+                    this.container_state.host_dropdown_open = false;
                     if this.open_dropdown_id == Some(id) {
                         this.open_dropdown_id = None;
                     } else {
@@ -301,20 +377,22 @@ impl HyperShellWorkspace {
             )
             .child(icon(ICON_CHEVRON_DOWN, 12.0, theme_c.text_muted));
 
-        let mut wrapper = div().relative().w(px(140.0)).child(trigger);
+        let mut wrapper = div().relative().w(px(width)).child(trigger);
 
         if is_open {
             let mut menu = div()
                 .absolute()
                 .top(px(30.0))
                 .left_0()
-                .w(px(140.0))
+                .w(px(width))
                 .rounded(px(4.0))
                 .overflow_hidden()
                 .bg(rgb(theme_c.bg_surface))
                 .border_1()
                 .border_color(rgb(theme_c.border))
                 .shadow_md()
+                .occlude()
+                .on_scroll(|_ev: &gpui::ScrollEvent, _w, cx| cx.stop_propagation())
                 .flex()
                 .flex_col()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
@@ -418,19 +496,39 @@ impl HyperShellWorkspace {
             ActiveModal::PluginRestartRequired { force_mandatory } => {
                 self.render_plugin_restart_modal(*force_mandatory, theme, cx)
             }
+            ActiveModal::QuickCmdConfirm {
+                snippet_id,
+                title,
+                command,
+                execute_enter,
+            } => self.render_quick_cmd_confirm_modal(
+                snippet_id.as_deref(),
+                title,
+                command,
+                *execute_enter,
+                theme,
+                cx,
+            ),
+            ActiveModal::SftpHashToolConfirm { decision, message, install_failed } => {
+                self.render_sftp_hash_tool_confirm_modal(decision.clone(), message, *install_failed, theme, cx)
+            }
         };
 
         let block_backdrop_close = matches!(
             self.modal,
             ActiveModal::PluginRestartRequired {
                 force_mandatory: true
-            }
+            } | ActiveModal::SftpHashToolConfirm { .. }
         );
 
         Some(
             div()
                 .absolute()
                 .inset_0()
+                .occlude()
+                .on_scroll(|_ev: &gpui::ScrollEvent, _w, cx| {
+                    cx.stop_propagation();
+                })
                 .bg(rgba(0x00000066))
                 .flex()
                 .items_center()
@@ -572,6 +670,298 @@ impl HyperShellWorkspace {
             .child(footer)
     }
 
+    fn render_quick_cmd_confirm_modal(
+        &self,
+        snippet_id: Option<&str>,
+        title: &str,
+        command: &str,
+        execute_enter: bool,
+        theme: &AppTheme,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let is_broadcast = self.broadcast_enabled;
+        let target_desc = if is_broadcast {
+            let names: Vec<String> = self
+                .tabs
+                .iter()
+                .filter(|t| self.broadcast_target_tabs.contains(&t.id))
+                .map(|t| t.title.to_string())
+                .collect();
+            if names.is_empty() {
+                "广播模式：当前未选择任何目标终端".to_string()
+            } else {
+                format!("广播模式：将同步发送至 {} 个终端（{}）", names.len(), names.join("、"))
+            }
+        } else {
+            let active_name = self
+                .active_tab_id
+                .and_then(|aid| self.tabs.iter().find(|t| t.id == aid))
+                .map(|t| t.title.to_string())
+                .unwrap_or_else(|| "当前终端".to_string());
+            format!("目标终端：{active_name}")
+        };
+
+        let mut cmd_box = div()
+            .id("qcmd-confirm-preview")
+            .max_h(px(180.0))
+            .p(px(10.0))
+            .rounded(px(6.0))
+            .bg(rgb(theme.bg_canvas))
+            .border_1()
+            .border_color(rgb(theme.border))
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .gap(px(3.0));
+        for line in command.lines() {
+            cmd_box = cmd_box.child(
+                div()
+                    .text_xs()
+                    .text_color(rgb(theme.text_primary))
+                    .child(line.to_string()),
+            );
+        }
+
+        let sid_fill = snippet_id.map(|s| s.to_string());
+        let cmd_fill = command.to_string();
+        let sid_exec = snippet_id.map(|s| s.to_string());
+        let cmd_exec = command.to_string();
+
+        div()
+            .w(px(460.0))
+            .p(px(18.0))
+            .rounded(px(12.0))
+            .bg(rgb(theme.bg_surface))
+            .border_1()
+            .border_color(rgb(theme.border))
+            .shadow_lg()
+            .flex()
+            .flex_col()
+            .gap(px(12.0))
+            .on_mouse_down(MouseButton::Left, |_ev, _w, cx| cx.stop_propagation())
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        div()
+                            .text_sm()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(theme.text_primary))
+                            .child(format!("确认发送指令：{}", title)),
+                    )
+                    .child(
+                        div()
+                            .id("qcmd-confirm-close")
+                            .w(px(24.0))
+                            .h(px(24.0))
+                            .rounded(px(5.0))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _ev, _w, cx| {
+                                    this.modal = ActiveModal::None;
+                                    cx.notify();
+                                }),
+                            )
+                            .child(icon(ICON_CLOSE, 13.0, theme.text_secondary)),
+                    ),
+            )
+            .child(
+                div()
+                    .px(px(10.0))
+                    .py(px(6.0))
+                    .rounded(px(6.0))
+                    .bg(rgb(if is_broadcast {
+                        theme.bg_active
+                    } else {
+                        theme.bg_canvas
+                    }))
+                    .border_1()
+                    .border_color(rgb(if is_broadcast {
+                        theme.accent
+                    } else {
+                        theme.border
+                    }))
+                    .text_xs()
+                    .text_color(rgb(if is_broadcast {
+                        theme.accent
+                    } else {
+                        theme.text_secondary
+                    }))
+                    .child(target_desc),
+            )
+            .child(wrap_v_scroll(
+                cmd_box,
+                &self.scroll_handle("modal:qcmd-confirm"),
+                false,
+                theme,
+            ))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_end()
+                    .gap(px(8.0))
+                    .child(
+                        div()
+                            .id("qcmd-confirm-cancel")
+                            .px(px(12.0))
+                            .py(px(6.0))
+                            .rounded(px(6.0))
+                            .bg(rgb(theme.bg_canvas))
+                            .border_1()
+                            .border_color(rgb(theme.border))
+                            .text_xs()
+                            .text_color(rgb(theme.text_secondary))
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _ev, _w, cx| {
+                                    this.modal = ActiveModal::None;
+                                    cx.notify();
+                                }),
+                            )
+                            .child("取消"),
+                    )
+                    .child(
+                        div()
+                            .id("qcmd-confirm-fill")
+                            .px(px(12.0))
+                            .py(px(6.0))
+                            .rounded(px(6.0))
+                            .bg(rgb(theme.bg_canvas))
+                            .border_1()
+                            .border_color(rgb(theme.border))
+                            .text_xs()
+                            .text_color(rgb(theme.text_primary))
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, _ev, _w, cx| {
+                                    this.modal = ActiveModal::None;
+                                    if let Some(ref sid) = sid_fill {
+                                        this.record_quick_snippet_use(sid);
+                                    }
+                                    this.send_command_to_active_or_broadcast(&cmd_fill, false, cx);
+                                }),
+                            )
+                            .child("仅填入"),
+                    )
+                    .child(
+                        div()
+                            .id("qcmd-confirm-send")
+                            .px(px(14.0))
+                            .py(px(6.0))
+                            .rounded(px(6.0))
+                            .bg(rgb(theme.accent))
+                            .text_xs()
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(rgb(0xffffff))
+                            .cursor_pointer()
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, _ev, _w, cx| {
+                                    this.modal = ActiveModal::None;
+                                    if let Some(ref sid) = sid_exec {
+                                        this.record_quick_snippet_use(sid);
+                                    }
+                                    this.send_command_to_active_or_broadcast(
+                                        &cmd_exec,
+                                        execute_enter,
+                                        cx,
+                                    );
+                                }),
+                            )
+                            .child("确认发送"),
+                    ),
+            )
+    }
+
+    fn render_sftp_hash_tool_confirm_modal(
+        &self,
+        decision: std::sync::Arc<std::sync::atomic::AtomicU8>,
+        message: &str,
+        install_failed: bool,
+        theme: &AppTheme,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        use std::sync::atomic::Ordering;
+        let skip = decision.clone();
+        let install = decision.clone();
+        let mut actions = div().flex().justify_end().gap(px(8.0))
+            .child(div().id("sftp-hash-skip").px(px(12.0)).py(px(7.0))
+                .rounded(px(6.0)).cursor_pointer().bg(rgb(theme.bg_hover))
+                .text_color(rgb(theme.text_primary)).text_xs()
+                .on_mouse_down(MouseButton::Left, cx.listener(move |this, _ev, _w, cx| {
+                    skip.store(2, Ordering::Release);
+                    this.modal = ActiveModal::None;
+                    cx.notify();
+                })).child("暂不配置"));
+        if !install_failed {
+            actions = actions.child(div().id("sftp-hash-install").px(px(12.0)).py(px(7.0))
+                .rounded(px(6.0)).cursor_pointer().bg(rgb(theme.accent))
+                .text_color(rgb(theme.bg_canvas)).text_xs()
+                .on_mouse_down(MouseButton::Left, cx.listener(move |this, _ev, _w, cx| {
+                    install.store(1, Ordering::Release);
+                    this.modal = ActiveModal::None;
+                    cx.notify();
+                })).child("尝试安装"));
+        }
+        actions = actions.child(div().id("sftp-hash-helper").px(px(12.0)).py(px(7.0))
+            .rounded(px(6.0)).cursor_pointer().bg(rgb(theme.bg_hover))
+            .text_color(rgb(theme.text_primary)).text_xs()
+            .on_mouse_down(MouseButton::Left, cx.listener(move |this, _ev, _w, cx| {
+                if !this.settings.sftp.sha256_helper_path.trim().is_empty() {
+                    decision.store(3, Ordering::Release);
+                    this.modal = ActiveModal::None;
+                    cx.notify();
+                    return;
+                }
+                let rx = cx.prompt_for_paths(PathPromptOptions {
+                    files: true, directories: false, multiple: false,
+                    prompt: Some("选择可信、适配远端系统的 sha256sum 程序并允许临时上传".into()),
+                });
+                let decision = decision.clone();
+                cx.spawn(async move |this, cx| {
+                    if let Ok(Ok(Some(paths))) = rx.await {
+                        if let Some(path) = paths.first() {
+                            let _ = this.update(cx, |this, cx| {
+                                if !matches!(&this.modal, ActiveModal::SftpHashToolConfirm { decision: d, .. } if std::sync::Arc::ptr_eq(d, &decision)) {
+                                    return;
+                                }
+                                this.settings.sftp.sha256_helper_path = path.display().to_string();
+                                this.persist_settings();
+                                decision.store(3, Ordering::Release);
+                                this.modal = ActiveModal::None;
+                                cx.notify();
+                            });
+                        }
+                    }
+                }).detach();
+            })).child(if self.settings.sftp.sha256_helper_path.trim().is_empty() {
+                "选择并允许临时程序"
+            } else { "允许临时程序" }));
+        div().w(px(540.0)).p(px(18.0)).rounded(px(12.0))
+            .bg(rgb(theme.bg_surface)).border_1().border_color(rgb(theme.border))
+            .shadow_lg().flex().flex_col().gap(px(12.0))
+            .on_mouse_down(MouseButton::Left, |_ev, _w, cx| cx.stop_propagation())
+            .child(div().text_sm().font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(theme.text_primary)).child("远端缺少 SHA-256 校验工具"))
+            .child(div().text_xs().text_color(rgb(theme.text_secondary)).child(message.to_string()))
+            .child(div().text_xs().text_color(rgb(theme.text_muted)).child(format!(
+                "临时程序：{}", if self.settings.sftp.sha256_helper_path.is_empty() {
+                    "尚未选择" } else { &self.settings.sftp.sha256_helper_path })))
+            .child(actions)
+    }
+
     fn render_host_form_modal(
         &self,
         form: &crate::workspace::HostFormState,
@@ -634,7 +1024,7 @@ impl HyperShellWorkspace {
             "agent" => "SSH Agent",
             _ => "密钥文件",
         };
-        let cur_key_label = if cur_key.is_empty() {
+        let _cur_key_label = if cur_key.is_empty() {
             "不使用已保存密钥".to_string()
         } else {
             cur_key.clone()
@@ -877,122 +1267,7 @@ impl HyperShellWorkspace {
                             .text_xs()
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(rgb(theme.text_primary))
-                            .child("SSH 密钥"),
-                    )
-                    .child(
-                        div()
-                            .id("host-ssh-key-dd")
-                            .w_full()
-                            .h(px(32.0))
-                            .px(px(10.0))
-                            .rounded(px(6.0))
-                            .bg(rgb(theme.bg_canvas))
-                            .border_1()
-                            .border_color(rgb(if key_dd_open {
-                                theme.accent
-                            } else {
-                                theme.border
-                            }))
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .gap(px(6.0))
-                            .text_xs()
-                            .text_color(rgb(theme.text_primary))
-                            .cursor_pointer()
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|this, _ev, _w, cx| {
-                                    cx.stop_propagation();
-                                    this.open_dropdown_id =
-                                        if this.open_dropdown_id == Some("host-ssh-key-dd") {
-                                            None
-                                        } else {
-                                            Some("host-ssh-key-dd")
-                                        };
-                                    cx.notify();
-                                }),
-                            )
-                            .child(
-                                div()
-                                    .min_w_0()
-                                    .flex_1()
-                                    .whitespace_nowrap()
-                                    .overflow_hidden()
-                                    .text_ellipsis()
-                                    .child(cur_key_label),
-                            )
-                            .child(icon(ICON_CHEVRON_DOWN, 12.0, theme.text_muted)),
-                    )
-                    .children(if key_dd_open {
-                        let mut menu = div()
-                            .w_full()
-                            .p(px(4.0))
-                            .rounded(px(6.0))
-                            .bg(rgb(theme.bg_surface))
-                            .border_1()
-                            .border_color(rgb(theme.border))
-                            .shadow_md()
-                            .flex()
-                            .flex_col()
-                            .gap(px(2.0));
-                        for (idx, (val, lbl)) in key_items.into_iter().enumerate() {
-                            let sel = val == cur_key;
-                            let v_c = val.clone();
-                            menu = menu.child(
-                                div()
-                                    .id(("host-ssh-key-opt", idx))
-                                    .px(px(8.0))
-                                    .py(px(5.0))
-                                    .rounded(px(4.0))
-                                    .bg(rgb(if sel {
-                                        theme.bg_active
-                                    } else {
-                                        theme.bg_surface
-                                    }))
-                                    .text_xs()
-                                    .text_color(rgb(if sel {
-                                        theme.accent
-                                    } else {
-                                        theme.text_primary
-                                    }))
-                                    .cursor_pointer()
-                                    .hover(move |s| s.bg(rgb(theme.bg_hover)))
-                                    .on_mouse_down(
-                                        MouseButton::Left,
-                                        cx.listener(move |this, _ev, _w, cx| {
-                                            cx.stop_propagation();
-                                            this.open_dropdown_id = None;
-                                            if let ActiveModal::HostForm(ref mut f) = this.modal {
-                                                let ent = f.identity_file.clone();
-                                                ent.update(cx, |i, cx| i.set_value(v_c.clone(), cx));
-                                                if !v_c.is_empty() {
-                                                    f.auth_method = "key".to_string();
-                                                }
-                                            }
-                                            cx.notify();
-                                        }),
-                                    )
-                                    .child(lbl),
-                            );
-                        }
-                        Some(menu)
-                    } else {
-                        None
-                    }),
-            )
-            .child(
-                div()
-                    .relative()
-                    .flex()
-                    .flex_col()
-                    .gap(px(5.0))
-                    .child(
-                        div()
-                            .text_xs()
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(rgb(theme.text_primary))
-                            .child("Method"),
+                            .child("认证方式"),
                     )
                     .child(
                         div()
@@ -1103,7 +1378,7 @@ impl HyperShellWorkspace {
                                 .text_xs()
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(rgb(theme.text_primary))
-                                .child("Key File"),
+                                .child("私钥文件"),
                         )
                         .child(
                             div()
@@ -1111,6 +1386,39 @@ impl HyperShellWorkspace {
                                 .items_center()
                                 .gap(px(6.0))
                                 .child(div().flex_1().child(form.identity_file.clone()))
+                                .child(
+                                    div()
+                                        .id("host-ssh-key-dd")
+                                        .w(px(30.0))
+                                        .h(px(30.0))
+                                        .rounded(px(6.0))
+                                        .bg(rgb(theme.bg_canvas))
+                                        .border_1()
+                                        .border_color(rgb(if key_dd_open {
+                                            theme.accent
+                                        } else {
+                                            theme.border
+                                        }))
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .cursor_pointer()
+                                        .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                                        .on_mouse_down(
+                                            MouseButton::Left,
+                                            cx.listener(|this, _ev, _w, cx| {
+                                                cx.stop_propagation();
+                                                this.open_dropdown_id =
+                                                    if this.open_dropdown_id == Some("host-ssh-key-dd") {
+                                                        None
+                                                    } else {
+                                                        Some("host-ssh-key-dd")
+                                                    };
+                                                cx.notify();
+                                            }),
+                                        )
+                                        .child(icon(ICON_CHEVRON_DOWN, 12.0, theme.text_muted)),
+                                )
                                 .child(
                                     div()
                                         .id("host-browse-key-btn")
@@ -1150,11 +1458,116 @@ impl HyperShellWorkspace {
                                         )
                                         .child(icon(ICON_UPLOAD, 13.0, theme.text_secondary)),
                                 ),
-                        ),
+                        )
+                        .children(if key_dd_open {
+                            let mut menu = div()
+                                .w_full()
+                                .p(px(4.0))
+                                .rounded(px(6.0))
+                                .bg(rgb(theme.bg_surface))
+                                .border_1()
+                                .border_color(rgb(theme.border))
+                                .shadow_md()
+                                .flex()
+                                .flex_col()
+                                .gap(px(2.0));
+                            for (idx, (val, lbl)) in key_items.into_iter().enumerate() {
+                                let sel = val == cur_key;
+                                let v_c = val.clone();
+                                menu = menu.child(
+                                    div()
+                                        .id(("host-ssh-key-opt", idx))
+                                        .px(px(8.0))
+                                        .py(px(5.0))
+                                        .rounded(px(4.0))
+                                        .bg(rgb(if sel {
+                                            theme.bg_active
+                                        } else {
+                                            theme.bg_surface
+                                        }))
+                                        .text_xs()
+                                        .text_color(rgb(if sel {
+                                            theme.accent
+                                        } else {
+                                            theme.text_primary
+                                        }))
+                                        .cursor_pointer()
+                                        .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                                        .on_mouse_down(
+                                            MouseButton::Left,
+                                            cx.listener(move |this, _ev, _w, cx| {
+                                                cx.stop_propagation();
+                                                this.open_dropdown_id = None;
+                                                if let ActiveModal::HostForm(ref mut f) = this.modal {
+                                                    let ent = f.identity_file.clone();
+                                                    ent.update(cx, |i, cx| {
+                                                        i.set_value(v_c.clone(), cx)
+                                                    });
+                                                }
+                                                cx.notify();
+                                            }),
+                                        )
+                                        .child(lbl),
+                                );
+                            }
+                            Some(menu)
+                        } else {
+                            None
+                        }),
                 )
                 .child(field("私钥口令 (可选)", form.passphrase.clone()));
         } else if auth_method == "password" {
             scroll_body = scroll_body.child(field("密码", form.password.clone()));
+        } else if auth_method == "agent" {
+            let agent_detected = {
+                #[cfg(windows)]
+                {
+                    std::path::Path::new(r"\\.\pipe\openssh-ssh-agent").exists()
+                }
+                #[cfg(not(windows))]
+                {
+                    std::env::var("SSH_AUTH_SOCK")
+                        .map(|s| !s.trim().is_empty())
+                        .unwrap_or(false)
+                }
+            };
+            scroll_body = scroll_body.child(
+                div()
+                    .p(px(10.0))
+                    .rounded(px(6.0))
+                    .bg(rgb(theme.bg_canvas))
+                    .border_1()
+                    .border_color(rgb(theme.border))
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.0))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.0))
+                            .text_xs()
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(rgb(if agent_detected {
+                                theme.success
+                            } else {
+                                theme.warning
+                            }))
+                            .child(if agent_detected {
+                                "● 已检测到系统 SSH Agent 服务"
+                            } else {
+                                "● 未检测到运行中的系统 SSH Agent"
+                            }),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.0))
+                            .text_color(rgb(theme.text_muted))
+                            .child(
+                                "SSH Agent 用于委托系统密钥代理（如 Windows OpenSSH Agent / Pageant）托管私钥并自动认证，无需在此填写私钥路径或重复输入口令。当前 Rust SSH 内核尚未接入 Agent 协议，请暂用“密钥文件”或“密码”认证。",
+                            ),
+                    ),
+            );
         }
 
         // === 组织 ===
@@ -1489,7 +1902,12 @@ impl HyperShellWorkspace {
                             .child(icon(ICON_CLOSE, 14.0, theme.text_muted)),
                     ),
             )
-            .child(scroll_body)
+            .child(wrap_v_scroll(
+                scroll_body,
+                &self.scroll_handle("modal:host-editor"),
+                true,
+                theme,
+            ))
             .child(
                 div()
                     .px(px(20.0))
@@ -1619,63 +2037,34 @@ impl HyperShellWorkspace {
             );
         }
 
-        let mut color_row = div().flex().items_center().gap(px(8.0));
+        let mut color_row = div().flex().items_center().gap(px(6.0));
         for (idx, hex) in HOST_COLORS.iter().enumerate() {
-            let selected = form.color == *hex;
+            let selected = form.color.eq_ignore_ascii_case(hex);
             let hex_owned = (*hex).to_string();
             let c = parse_hex_color(hex, theme.accent);
             color_row = color_row.child(
-                div()
-                    .id(("lp-color", idx))
-                    .w(px(18.0))
-                    .h(px(18.0))
-                    .rounded_full()
-                    .bg(rgb(c))
-                    .border_2()
-                    .border_color(if selected {
-                        rgb(theme.text_primary)
-                    } else {
-                        rgb(theme.bg_surface)
-                    })
-                    .cursor_pointer()
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, _ev, _w, cx| {
-                            if let ActiveModal::LocalProfileForm(ref mut f) = this.modal {
-                                f.color = hex_owned.clone();
-                                cx.notify();
-                            }
-                        }),
-                    ),
-            );
-        }
-        // None / clear color dot
-        let none_sel = form.color.is_empty();
-        color_row = color_row.child(
-            div()
-                .id("lp-color-none")
-                .w(px(18.0))
-                .h(px(18.0))
-                .rounded_full()
-                .bg(rgb(theme.bg_canvas))
-                .border_1()
-                .border_color(rgb(if none_sel { theme.accent } else { theme.border }))
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_size(px(10.0))
-                .text_color(rgb(theme.text_muted))
-                .cursor_pointer()
-                .on_mouse_down(
+                color_dot_ring(("lp-color", idx), c, selected, theme).on_mouse_down(
                     MouseButton::Left,
-                    cx.listener(|this, _ev, _w, cx| {
+                    cx.listener(move |this, _ev, _w, cx| {
                         if let ActiveModal::LocalProfileForm(ref mut f) = this.modal {
-                            f.color.clear();
+                            f.color = hex_owned.clone();
                             cx.notify();
                         }
                     }),
-                )
-                .child("⊘"),
+                ),
+            );
+        }
+        let none_sel = form.color.is_empty();
+        color_row = color_row.child(
+            color_clear_ring("lp-color-none", none_sel, theme).on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _ev, _w, cx| {
+                    if let ActiveModal::LocalProfileForm(ref mut f) = this.modal {
+                        f.color.clear();
+                        cx.notify();
+                    }
+                }),
+            ),
         );
 
         let mut env_body = div().flex().flex_col().gap(px(6.0));
@@ -1805,7 +2194,7 @@ impl HyperShellWorkspace {
                             .child(icon(ICON_CLOSE, 14.0, theme.text_muted)),
                     ),
             )
-            .child(
+            .child(wrap_v_scroll(
                 div()
                     .id("lp-form-scroll")
                     .flex_1()
@@ -1970,46 +2359,6 @@ impl HyperShellWorkspace {
                     )
                     .child(
                         div()
-                            .id("lp-chk-claude")
-                            .flex()
-                            .items_start()
-                            .gap(px(8.0))
-                            .cursor_pointer()
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|this, _ev, _w, cx| {
-                                    if let ActiveModal::LocalProfileForm(ref mut f) = this.modal {
-                                        f.claude_code_session = !f.claude_code_session;
-                                        cx.notify();
-                                    }
-                                }),
-                            )
-                            .child(
-                                div()
-                                    .pt(px(2.0))
-                                    .child(checkbox_box(form.claude_code_session, theme)),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .gap(px(2.0))
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .text_color(rgb(theme.text_primary))
-                                            .child("Claude Code 会话"),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_size(px(11.0))
-                                            .text_color(rgb(theme.text_muted))
-                                            .child("重新打开上次对话，而不是冷启动。"),
-                                    ),
-                            ),
-                    )
-                    .child(
-                        div()
                             .flex()
                             .flex_col()
                             .gap(px(6.0))
@@ -2079,7 +2428,10 @@ impl HyperShellWorkspace {
                             )
                             .child(env_body),
                     ),
-            )
+                &self.scroll_handle("modal:local-term-editor"),
+                true,
+                theme,
+            ))
             .child(
                 div()
                     .px(px(20.0))
@@ -2180,6 +2532,7 @@ impl HyperShellWorkspace {
             SettingsSection::Mcp => self.render_settings_mcp(theme, locale, cx),
             SettingsSection::Backup => self.render_settings_backup(theme, cx),
             SettingsSection::Updates => self.render_settings_updates(theme, cx),
+            SettingsSection::About => self.render_settings_about(theme, cx),
         };
 
         let nav_item = |id: &'static str,
@@ -2212,6 +2565,9 @@ impl HyperShellWorkspace {
                     MouseButton::Left,
                     cx.listener(move |this, _ev, _window, cx| {
                         this.modal = ActiveModal::Settings(target);
+                        if target == SettingsSection::SshKeys {
+                            this.refresh_ssh_keys_cache(cx);
+                        }
                         cx.notify();
                     }),
                 )
@@ -2288,37 +2644,154 @@ impl HyperShellWorkspace {
                     .min_h_0()
                     .flex()
                     .flex_row()
-                    .child(
+                    .child({
+                        let nav_scroll = self.scroll_handle("modal:settings-nav");
                         div()
-                            .id("settings-nav-scroll")
+                            .relative()
                             .w(px(176.0))
-                            .p(px(12.0))
+                            .flex_shrink_0()
                             .border_r_1()
                             .border_color(rgb(theme.border))
                             .flex()
                             .flex_col()
-                            .gap(px(3.0))
-                            .overflow_y_scroll()
+                            .child(
+                                div()
+                                    .id("settings-nav-scroll")
+                                    .flex_1()
+                                    .min_h_0()
+                                    .p(px(12.0))
+                                    .flex()
+                                    .flex_col()
+                                    .gap(px(3.0))
+                                    .overflow_y_scroll()
+                                    .track_scroll(&nav_scroll)
                             .child(nav_item("set-gen", "General", SettingsSection::General, ICON_SETTINGS))
                             .child(nav_item("set-sec", "Security", SettingsSection::Security, ICON_LOGS))
                             .child(nav_item("set-term", "Terminal", SettingsSection::Terminal, ICON_TERMINAL))
                             .child(nav_item("set-app", "Appearance", SettingsSection::Appearance, ICON_PALETTE))
                             .child(nav_item("set-keys", "SSH Keys", SettingsSection::SshKeys, ICON_SERVER))
                             .child(nav_item("set-imp", "Host Import", SettingsSection::HostImport, ICON_DOWNLOAD))
-                            .child(nav_item("set-sftp", "SFTP", SettingsSection::Sftp, ICON_FOLDER))
-                            .child(nav_item("set-mcp", "MCP", SettingsSection::Mcp, ICON_SERVER))
+                            .children(
+                                self.slot_contributions(PluginSlot::SettingsTab)
+                                    .into_iter()
+                                    .enumerate()
+                                    .map(|(idx, (plg, contrib))| {
+                                        let icon_path =
+                                            HyperShellWorkspace::plugin_icon_asset(contrib.icon.as_deref());
+                                        let label = contrib.label.clone();
+                                        let mapped_sec = match contrib.id.as_str() {
+                                            "settings.sftp" => Some(SettingsSection::Sftp),
+                                            "settings.mcp" => Some(SettingsSection::Mcp),
+                                            _ => None,
+                                        };
+                                        if let Some(sec) = mapped_sec {
+                                            let active = section == sec;
+                                            div()
+                                                .id(("set-plg-tab", idx))
+                                                .px(px(10.0))
+                                                .py(px(7.0))
+                                                .rounded(px(6.0))
+                                                .border_l_2()
+                                                .border_color(if active {
+                                                    rgb(theme.accent)
+                                                } else {
+                                                    rgb(theme.bg_canvas)
+                                                })
+                                                .flex()
+                                                .items_center()
+                                                .gap(px(9.0))
+                                                .cursor_pointer()
+                                                .bg(if active {
+                                                    rgb(theme.bg_active)
+                                                } else {
+                                                    rgb(theme.bg_canvas)
+                                                })
+                                                .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                                                .on_mouse_down(
+                                                    MouseButton::Left,
+                                                    cx.listener(move |this, _ev, _window, cx| {
+                                                        this.modal = ActiveModal::Settings(sec);
+                                                        cx.notify();
+                                                    }),
+                                                )
+                                                .child(icon(
+                                                    icon_path,
+                                                    14.0,
+                                                    if active {
+                                                        theme.accent
+                                                    } else {
+                                                        theme.text_muted
+                                                    },
+                                                ))
+                                                .child(
+                                                    div()
+                                                        .text_xs()
+                                                        .font_weight(if active {
+                                                            FontWeight::SEMIBOLD
+                                                        } else {
+                                                            FontWeight::NORMAL
+                                                        })
+                                                        .text_color(rgb(if active {
+                                                            theme.accent
+                                                        } else {
+                                                            theme.text_secondary
+                                                        }))
+                                                        .child(label),
+                                                )
+                                        } else {
+                                            let pid = plg.id.clone();
+                                            let cid = contrib.id.clone();
+                                            div()
+                                                .id(("set-plg-tab", idx))
+                                                .px(px(10.0))
+                                                .py(px(7.0))
+                                                .rounded(px(6.0))
+                                                .border_l_2()
+                                                .border_color(rgb(theme.bg_canvas))
+                                                .flex()
+                                                .items_center()
+                                                .gap(px(9.0))
+                                                .cursor_pointer()
+                                                .bg(rgb(theme.bg_canvas))
+                                                .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                                                .on_mouse_down(
+                                                    MouseButton::Left,
+                                                    cx.listener(move |this, _ev, _window, cx| {
+                                                        this.invoke_plugin_contribution(
+                                                            &pid, &cid, None, cx,
+                                                        );
+                                                    }),
+                                                )
+                                                .child(icon(icon_path, 14.0, theme.text_muted))
+                                                .child(
+                                                    div()
+                                                        .text_xs()
+                                                        .text_color(rgb(theme.text_secondary))
+                                                        .child(label),
+                                                )
+                                        }
+                                    }),
+                            )
                             .child(nav_item("set-bak", "Backup", SettingsSection::Backup, ICON_LOGS))
-                            .child(nav_item("set-upd", "Updates", SettingsSection::Updates, ICON_REFRESH)),
-                    )
-                    .child(
+                            .child(nav_item("set-upd", "Updates", SettingsSection::Updates, ICON_REFRESH))
+                            .child(nav_item("set-about", "About", SettingsSection::About, ICON_INFO)),
+                            )
+                            .children(render_v_scrollbar(&nav_scroll, theme))
+                    })
+                    .child(wrap_v_scroll(
                         div()
                             .id("settings-body-scroll")
+                            .min_w_0()
+                            .w_full()
                             .flex_1()
                             .min_h_0()
                             .p(px(20.0))
                             .overflow_y_scroll()
                             .child(right_pane),
-                    ),
+                        &self.scroll_handle("modal:settings-body"),
+                        true,
+                        theme,
+                    )),
             )
     }
 
@@ -2341,6 +2814,48 @@ impl HyperShellWorkspace {
             .py(px(4.0));
 
         let mut flat_idx: usize = 0;
+
+        for tab in self.tabs.iter().filter(|tab| {
+            matches!(tab.kind, SessionKind::Local | SessionKind::Ssh)
+                && (query.is_empty() || tab.title.to_ascii_lowercase().contains(&query))
+        }) {
+            let is_sel = flat_idx == selected_idx;
+            let tab_id = tab.id;
+            let title = tab.title.clone();
+            let row_idx = flat_idx;
+            flat_idx += 1;
+            results = results.child(
+                div()
+                    .id(("qs-item", row_idx))
+                    .mx(px(6.0))
+                    .px(px(10.0))
+                    .py(px(8.0))
+                    .rounded(px(6.0))
+                    .bg(rgb(if is_sel { theme.bg_active } else { theme.bg_surface }))
+                    .flex()
+                    .items_center()
+                    .gap(px(10.0))
+                    .cursor_pointer()
+                    .hover(move |st| st.bg(rgb(theme.bg_hover)))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _ev, window, cx| {
+                            this.select_tab(tab_id, window, cx);
+                            this.modal = ActiveModal::None;
+                            cx.notify();
+                        }),
+                    )
+                    .child(icon(ICON_TERMINAL, 14.0, theme.text_secondary))
+                    .child(div().text_xs().text_color(rgb(theme.text_primary)).child(title))
+                    .child(
+                        div()
+                            .ml_auto()
+                            .text_size(px(10.0))
+                            .text_color(rgb(theme.text_muted))
+                            .child("已打开"),
+                    ),
+            );
+        }
 
         for host in &self.ssh_hosts {
             if !query.is_empty()
@@ -2403,22 +2918,10 @@ impl HyperShellWorkspace {
                                 div()
                                     .min_w_0()
                                     .flex_1()
-                                    .flex()
-                                    .flex_col()
-                                    .gap(px(2.0))
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(rgb(theme.text_primary))
-                                            .child(host.name.clone()),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_size(px(11.0))
-                                            .text_color(rgb(theme.text_muted))
-                                            .child(host.hostname.clone()),
-                                    ),
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(theme.text_primary))
+                                    .child(host.name.clone()),
                             ),
                     )
                     .child(
@@ -2437,7 +2940,7 @@ impl HyperShellWorkspace {
             );
         }
 
-        if !query.is_empty() || self.ssh_hosts.is_empty() {
+        {
             for shell in &self.local_shells {
                 if !query.is_empty() && !shell.label.to_ascii_lowercase().contains(&query) {
                     continue;
@@ -2521,7 +3024,7 @@ impl HyperShellWorkspace {
                     .justify_center()
                     .text_xs()
                     .text_color(rgb(theme.text_muted))
-                    .child("未找到匹配的主机或终端"),
+                    .child("未找到匹配的终端或主机"),
             );
         }
 
@@ -2569,7 +3072,12 @@ impl HyperShellWorkspace {
                             .child("ESC"),
                     ),
             )
-            .child(results)
+            .child(wrap_v_scroll(
+                results,
+                &self.scroll_handle("modal:quick-search"),
+                false,
+                theme,
+            ))
             .child(
                 div()
                     .px(px(14.0))
@@ -2770,24 +3278,26 @@ impl HyperShellWorkspace {
     }
 
     fn render_settings_appearance(&self, theme: &AppTheme, cx: &mut Context<Self>) -> Div {
+        // 1. Compact App UI Theme pills (图 4)
         let mut dark_grid = div().flex().flex_wrap().gap(px(8.0));
         let mut light_grid = div().flex().flex_wrap().gap(px(8.0));
         for (idx, item) in all_themes().iter().enumerate() {
             let tid = item.id;
             let selected = self.settings.theme == item.id;
-            let card = div()
-                .id(("theme-card", idx))
-                .w(px(236.0))
-                .px(px(12.0))
-                .py(px(9.0))
+            let pill = div()
+                .id(("ui-theme-pill", idx))
+                .w(px(218.0))
+                .h(px(36.0))
+                .px(px(10.0))
                 .rounded(px(7.0))
                 .border_1()
                 .border_color(rgb(if selected { theme.accent } else { theme.border }))
                 .bg(rgb(if selected { theme.bg_active } else { theme.bg_surface }))
                 .flex()
                 .items_center()
-                .gap(px(8.0))
+                .justify_between()
                 .cursor_pointer()
+                .hover(move |s| s.bg(rgb(theme.bg_hover)))
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, _ev, _window, cx| {
@@ -2796,23 +3306,633 @@ impl HyperShellWorkspace {
                 )
                 .child(
                     div()
-                        .w(px(14.0))
-                        .h(px(14.0))
+                        .flex()
+                        .items_center()
+                        .gap(px(8.0))
+                        .child(
+                            div()
+                                .w(px(24.0))
+                                .h(px(16.0))
+                                .rounded(px(4.0))
+                                .bg(rgb(item.bg_canvas))
+                                .border_1()
+                                .border_color(rgb(item.border))
+                                .flex()
+                                .items_center()
+                                .justify_end()
+                                .pr(px(3.0))
+                                .child(
+                                    div()
+                                        .w(px(6.0))
+                                        .h(px(6.0))
+                                        .rounded_full()
+                                        .bg(rgb(item.accent)),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(if selected {
+                                    FontWeight::SEMIBOLD
+                                } else {
+                                    FontWeight::NORMAL
+                                })
+                                .text_color(rgb(theme.text_primary))
+                                .child(item.label),
+                        ),
+                )
+                .children(selected.then(|| {
+                    div()
+                        .w(px(6.0))
+                        .h(px(6.0))
                         .rounded_full()
-                        .bg(rgb(item.bg_canvas))
-                        .border_1()
-                        .border_color(rgb(item.accent)),
+                        .bg(rgb(theme.accent))
+                }));
+            match item.variant {
+                ThemeVariant::Dark => dark_grid = dark_grid.child(pill),
+                ThemeVariant::Light => light_grid = light_grid.child(pill),
+            }
+        }
+
+        // 2. Independent Terminal Theme preview cards with real distinct 6 ANSI swatches (图 5 & 图 6)
+        let mut term_grid = div().flex().flex_wrap().gap(px(8.0));
+        for (idx, bt) in builtin_terminal_themes().iter().enumerate() {
+            let tid = bt.id.to_string();
+            let selected = self.settings.terminal_theme == bt.id;
+            let p = bt.palette;
+            let mut swatches = div().flex().gap(px(3.0));
+            // Real 6 distinct ANSI colors: red, green, yellow, blue, magenta, cyan
+            for color in &p.ansi[1..7] {
+                swatches = swatches.child(
+                    div()
+                        .flex_1()
+                        .h(px(7.0))
+                        .rounded(px(4.0))
+                        .bg(rgb(color.to_u32())),
+                );
+            }
+            term_grid = term_grid.child(
+                div()
+                    .id(("term-theme-card", idx))
+                    .w(px(218.0))
+                    .p(px(10.0))
+                    .rounded(px(8.0))
+                    .border_1()
+                    .border_color(rgb(if selected { theme.accent } else { theme.border }))
+                    .bg(rgb(if selected { theme.bg_active } else { theme.bg_surface }))
+                    .flex()
+                    .flex_col()
+                    .gap(px(7.0))
+                    .cursor_pointer()
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _ev, _window, cx| {
+                            cx.stop_propagation();
+                            this.set_terminal_theme(tid.clone(), cx);
+                        }),
+                    )
+                    .child(swatches)
+                    .child(
+                        div()
+                            .w_full()
+                            .px(px(8.0))
+                            .py(px(7.0))
+                            .rounded(px(5.0))
+                            .bg(rgb(p.background.to_u32()))
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.0))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(4.0))
+                                    .text_size(px(10.0))
+                                    .font_family("Consolas")
+                                    .child(
+                                        div()
+                                            .text_color(rgb(p.ansi[2].to_u32()))
+                                            .child("[user@host ~]$"),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_color(rgb(p.foreground.to_u32()))
+                                            .child("ls -la"),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(6.0))
+                                    .text_size(px(10.0))
+                                    .font_family("Consolas")
+                                    .child(div().text_color(rgb(p.ansi[4].to_u32())).child("src/"))
+                                    .child(div().text_color(rgb(p.ansi[2].to_u32())).child("run.sh"))
+                                    .child(
+                                        div()
+                                            .text_color(rgb(p.foreground.to_u32()))
+                                            .child("README.md"),
+                                    ),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(if selected {
+                                        FontWeight::SEMIBOLD
+                                    } else {
+                                        FontWeight::NORMAL
+                                    })
+                                    .text_color(rgb(theme.text_primary))
+                                    .child(bt.label),
+                            )
+                            .children(selected.then(|| {
+                                div()
+                                    .w(px(6.0))
+                                    .h(px(6.0))
+                                    .rounded_full()
+                                    .bg(rgb(theme.accent))
+                            })),
+                    ),
+            );
+        }
+
+        // User-created custom terminal themes
+        for (cidx, ct) in self.settings.custom_terminal_themes.iter().enumerate() {
+            let tid = ct.id.clone();
+            let tid_del = ct.id.clone();
+            let selected = self.settings.terminal_theme == ct.id;
+            let p = ct.to_palette();
+            let mut swatches = div().flex().gap(px(3.0));
+            for color in &p.ansi[1..7] {
+                swatches = swatches.child(
+                    div()
+                        .flex_1()
+                        .h(px(7.0))
+                        .rounded(px(4.0))
+                        .bg(rgb(color.to_u32())),
+                );
+            }
+            term_grid = term_grid.child(
+                div()
+                    .id(("custom-term-card", cidx))
+                    .w(px(218.0))
+                    .p(px(10.0))
+                    .rounded(px(8.0))
+                    .border_1()
+                    .border_color(rgb(if selected { theme.accent } else { theme.border }))
+                    .bg(rgb(if selected { theme.bg_active } else { theme.bg_surface }))
+                    .flex()
+                    .flex_col()
+                    .gap(px(7.0))
+                    .cursor_pointer()
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _ev, _window, cx| {
+                            cx.stop_propagation();
+                            this.set_terminal_theme(tid.clone(), cx);
+                        }),
+                    )
+                    .child(swatches)
+                    .child(
+                        div()
+                            .w_full()
+                            .px(px(8.0))
+                            .py(px(7.0))
+                            .rounded(px(5.0))
+                            .bg(rgb(p.background.to_u32()))
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.0))
+                            .child(
+                                div()
+                                    .text_size(px(10.0))
+                                    .font_family("Consolas")
+                                    .text_color(rgb(p.ansi[2].to_u32()))
+                                    .child("[user@host ~]$ ls -la"),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(10.0))
+                                    .font_family("Consolas")
+                                    .text_color(rgb(p.foreground.to_u32()))
+                                    .child("src/  run.sh  README.md"),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(if selected {
+                                        FontWeight::SEMIBOLD
+                                    } else {
+                                        FontWeight::NORMAL
+                                    })
+                                    .text_color(rgb(theme.text_primary))
+                                    .child(ct.name.clone()),
+                            )
+                            .child(
+                                div()
+                                    .id(("del-custom-theme", cidx))
+                                    .px(px(4.0))
+                                    .rounded(px(4.0))
+                                    .text_xs()
+                                    .text_color(rgb(theme.text_muted))
+                                    .hover(move |s| s.text_color(rgb(theme.danger)))
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(move |this, _ev, _w, cx| {
+                                            cx.stop_propagation();
+                                            this.delete_custom_terminal_theme(&tid_del, cx);
+                                        }),
+                                    )
+                                    .child("×"),
+                            ),
+                    ),
+            );
+        }
+
+        // 3. Inline "+ 创建自定义主题" editor (图 7)
+        let custom_section = if let Some(ref draft) = self.custom_theme_draft {
+            let bg_val = parse_hex_color(draft.background.read(cx).value(), 0x07111f);
+            let fg_val = parse_hex_color(draft.foreground.read(cx).value(), 0xe2e8f0);
+            let green_val = parse_hex_color(draft.green.read(cx).value(), 0x34d399);
+            let blue_val = parse_hex_color(draft.blue.read(cx).value(), 0x60a5fa);
+            let yellow_val = parse_hex_color(draft.yellow.read(cx).value(), 0xfbbf24);
+            let cur_base_label = builtin_terminal_themes()
+                .iter()
+                .find(|t| t.id == draft.base_id)
+                .map(|t| t.label)
+                .unwrap_or("Default");
+            let next_base_id = {
+                let all = builtin_terminal_themes();
+                let pos = all.iter().position(|t| t.id == draft.base_id).unwrap_or(0);
+                all[(pos + 1) % all.len()].id.to_string()
+            };
+
+            let color_field = |label: &'static str, ent: &gpui::Entity<crate::text_input::TextInput>, fallback: u32, cx: &Context<Self>| {
+                let swatch_hex = parse_hex_color(ent.read(cx).value(), fallback);
+                div()
+                    .w(px(218.0))
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .child(
+                        div()
+                            .w(px(18.0))
+                            .h(px(18.0))
+                            .flex_shrink_0()
+                            .rounded(px(4.0))
+                            .border_1()
+                            .border_color(rgb(theme.border))
+                            .bg(rgb(swatch_hex)),
+                    )
+                    .child(
+                        div()
+                            .w(px(82.0))
+                            .flex_shrink_0()
+                            .whitespace_nowrap()
+                            .text_size(px(11.0))
+                            .text_color(rgb(theme.text_secondary))
+                            .child(label),
+                    )
+                    .child(div().flex_1().child(ent.clone()))
+            };
+
+            div()
+                .id("custom-theme-editor")
+                .p(px(12.0))
+                .rounded(px(8.0))
+                .bg(rgb(theme.bg_surface))
+                .border_1()
+                .border_color(rgb(theme.border))
+                .flex()
+                .flex_col()
+                .gap(px(10.0))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(theme.text_primary))
+                                .child("创建自定义终端主题"),
+                        )
+                        .child(
+                            div()
+                                .id("cancel-custom-theme")
+                                .text_xs()
+                                .text_color(rgb(theme.text_muted))
+                                .cursor_pointer()
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _ev, _w, cx| {
+                                        this.custom_theme_draft = None;
+                                        cx.notify();
+                                    }),
+                                )
+                                .child("取消"),
+                        ),
                 )
                 .child(
                     div()
-                        .text_xs()
-                        .text_color(rgb(theme.text_primary))
-                        .child(item.label),
-                );
-            match item.variant {
-                ThemeVariant::Dark => dark_grid = dark_grid.child(card),
-                ThemeVariant::Light => light_grid = light_grid.child(card),
+                        .flex()
+                        .items_center()
+                        .gap(px(8.0))
+                        .child(div().flex_1().child(draft.name.clone()))
+                        .child(
+                            div()
+                                .id("cycle-base-theme")
+                                .h(px(28.0))
+                                .px(px(10.0))
+                                .rounded(px(6.0))
+                                .bg(rgb(theme.bg_canvas))
+                                .border_1()
+                                .border_color(rgb(theme.border))
+                                .flex()
+                                .items_center()
+                                .gap(px(6.0))
+                                .text_xs()
+                                .text_color(rgb(theme.text_primary))
+                                .cursor_pointer()
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(move |this, _ev, _w, cx| {
+                                        this.open_custom_theme_draft(&next_base_id, cx);
+                                    }),
+                                )
+                                .child(format!("基于: {cur_base_label}"))
+                                .child(icon(ICON_CHEVRON_DOWN, 11.0, theme.text_muted)),
+                        ),
+                )
+                .child(
+                    div()
+                        .w_full()
+                        .px(px(10.0))
+                        .py(px(8.0))
+                        .rounded(px(6.0))
+                        .bg(rgb(bg_val))
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.0))
+                        .font_family("Consolas")
+                        .text_size(px(11.0))
+                        .child(
+                            div()
+                                .flex()
+                                .gap(px(4.0))
+                                .child(div().text_color(rgb(green_val)).child("user@host:"))
+                                .child(div().text_color(rgb(blue_val)).child("~/project$"))
+                                .child(div().text_color(rgb(yellow_val)).child("echo"))
+                                .child(div().text_color(rgb(fg_val)).child("\"hello\"")),
+                        )
+                        .child(div().text_color(rgb(green_val)).child("hello")),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap(px(8.0))
+                        .child(color_field("Background", &draft.background, 0x07111f, cx))
+                        .child(color_field("Foreground", &draft.foreground, 0xe2e8f0, cx))
+                        .child(color_field("Cursor", &draft.cursor, 0x38bdf8, cx))
+                        .child(color_field("Cursor Accent", &draft.cursor_accent, 0x07111f, cx))
+                        .child(color_field("Selection", &draft.selection_bg, 0x1e3a5f, cx))
+                        .child(color_field("Black", &draft.black, 0x0f172a, cx))
+                        .child(color_field("Red", &draft.red, 0xf87171, cx))
+                        .child(color_field("Green", &draft.green, 0x34d399, cx))
+                        .child(color_field("Yellow", &draft.yellow, 0xfbbf24, cx))
+                        .child(color_field("Blue", &draft.blue, 0x60a5fa, cx))
+                        .child(color_field("Magenta", &draft.magenta, 0xc084fc, cx))
+                        .child(color_field("Cyan", &draft.cyan, 0x22d3ee, cx))
+                        .child(color_field("White", &draft.white, 0xe2e8f0, cx))
+                        .child(color_field("Bright Black", &draft.bright_black, 0x475569, cx))
+                        .child(color_field("Bright Red", &draft.bright_red, 0xfca5a5, cx))
+                        .child(color_field("Bright Green", &draft.bright_green, 0x6ee7b7, cx))
+                        .child(color_field("Bright Yellow", &draft.bright_yellow, 0xfde047, cx))
+                        .child(color_field("Bright Blue", &draft.bright_blue, 0x93c5fd, cx))
+                        .child(color_field("Bright Magenta", &draft.bright_magenta, 0xd8b4fe, cx))
+                        .child(color_field("Bright Cyan", &draft.bright_cyan, 0x67e8f9, cx))
+                        .child(color_field("Bright White", &draft.bright_white, 0xf8fafc, cx)),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .justify_end()
+                        .gap(px(8.0))
+                        .child(
+                            div()
+                                .id("save-custom-theme")
+                                .px(px(14.0))
+                                .py(px(5.0))
+                                .rounded(px(6.0))
+                                .bg(rgb(theme.accent))
+                                .text_xs()
+                                .text_color(rgb(0xffffff))
+                                .cursor_pointer()
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _ev, _w, cx| {
+                                        this.save_custom_theme_draft(cx);
+                                    }),
+                                )
+                                .child("保存并应用"),
+                        ),
+                )
+        } else {
+            let cur_term = self.settings.terminal_theme.clone();
+            div()
+                .id("open-custom-theme-btn")
+                .w_full()
+                .py(px(8.0))
+                .rounded(px(7.0))
+                .border_1()
+                .border_color(rgb(theme.border))
+                .bg(rgb(theme.bg_surface))
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_xs()
+                .text_color(rgb(theme.text_secondary))
+                .cursor_pointer()
+                .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _ev, _w, cx| {
+                        this.open_custom_theme_draft(&cur_term, cx);
+                    }),
+                )
+                .child("+ 创建自定义主题")
+        };
+
+        // 4. Tag color markers: ONLY show hosts & local profiles that have a color set (图 3 & 图 7)
+        let mut color_rows = div().flex().flex_col().gap(px(6.0));
+        let mut marked_count = 0usize;
+
+        for (hidx, host) in self.ssh_hosts.iter().enumerate() {
+            if host.color.trim().is_empty() {
+                continue;
             }
+            marked_count += 1;
+            let hid_clear = host.id.clone();
+            let mut dots = div().flex().items_center().gap(px(4.0));
+            for (cidx, &hex) in HOST_COLORS.iter().enumerate() {
+                let hid_c = host.id.clone();
+                let is_sel = host.color.eq_ignore_ascii_case(hex);
+                let col_u32 = parse_hex_color(hex, 0x3b82f6);
+                dots = dots.child(
+                    color_dot_ring(("app-hcol", hidx * 16 + cidx), col_u32, is_sel, theme)
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _ev, _w, cx| {
+                                if let Some(h) = this.ssh_hosts.iter_mut().find(|h| h.id == hid_c) {
+                                    h.color = hex.to_string();
+                                    let _ = this.storage.upsert_host(h);
+                                }
+                                cx.notify();
+                            }),
+                        ),
+                );
+            }
+            dots = dots.child(
+                color_clear_ring(("app-hcol-clr", hidx), false, theme).on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _ev, _w, cx| {
+                        if let Some(h) = this.ssh_hosts.iter_mut().find(|h| h.id == hid_clear) {
+                            h.color.clear();
+                            let _ = this.storage.upsert_host(h);
+                        }
+                        cx.notify();
+                    }),
+                ),
+            );
+            color_rows = color_rows.child(
+                div()
+                    .px(px(10.0))
+                    .py(px(7.0))
+                    .rounded(px(7.0))
+                    .bg(rgb(theme.bg_surface))
+                    .border_1()
+                    .border_color(rgb(theme.border))
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(8.0))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_1()
+                            .whitespace_nowrap()
+                            .overflow_hidden()
+                            .text_ellipsis()
+                            .text_xs()
+                            .text_color(rgb(theme.text_primary))
+                            .child(format!("{}@{}", host.username, host.name)),
+                    )
+                    .child(dots),
+            );
+        }
+
+        for (lidx, lp) in self.settings.custom_local_profiles.iter().enumerate() {
+            if lp.color.trim().is_empty() {
+                continue;
+            }
+            marked_count += 1;
+            let lpid_clear = lp.id.clone();
+            let mut dots = div().flex().items_center().gap(px(4.0));
+            for (cidx, &hex) in HOST_COLORS.iter().enumerate() {
+                let lpid_c = lp.id.clone();
+                let is_sel = lp.color.eq_ignore_ascii_case(hex);
+                let col_u32 = parse_hex_color(hex, 0x3b82f6);
+                dots = dots.child(
+                    color_dot_ring(("app-lcol", lidx * 16 + cidx), col_u32, is_sel, theme)
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _ev, _w, cx| {
+                                if let Some(p) = this
+                                    .settings
+                                    .custom_local_profiles
+                                    .iter_mut()
+                                    .find(|p| p.id == lpid_c)
+                                {
+                                    p.color = hex.to_string();
+                                    this.persist_settings();
+                                }
+                                cx.notify();
+                            }),
+                        ),
+                );
+            }
+            dots = dots.child(
+                color_clear_ring(("app-lcol-clr", lidx), false, theme).on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _ev, _w, cx| {
+                        if let Some(p) = this
+                            .settings
+                            .custom_local_profiles
+                            .iter_mut()
+                            .find(|p| p.id == lpid_clear)
+                        {
+                            p.color.clear();
+                            this.persist_settings();
+                        }
+                        cx.notify();
+                    }),
+                ),
+            );
+            color_rows = color_rows.child(
+                div()
+                    .px(px(10.0))
+                    .py(px(7.0))
+                    .rounded(px(7.0))
+                    .bg(rgb(theme.bg_surface))
+                    .border_1()
+                    .border_color(rgb(theme.border))
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(8.0))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_1()
+                            .whitespace_nowrap()
+                            .overflow_hidden()
+                            .text_ellipsis()
+                            .text_xs()
+                            .text_color(rgb(theme.text_primary))
+                            .child(format!("{} (本地)", lp.name)),
+                    )
+                    .child(dots),
+            );
+        }
+
+        if marked_count == 0 {
+            color_rows = color_rows.child(
+                div()
+                    .px(px(10.0))
+                    .py(px(10.0))
+                    .rounded(px(7.0))
+                    .bg(rgb(theme.bg_surface))
+                    .border_1()
+                    .border_color(rgb(theme.border))
+                    .text_xs()
+                    .text_color(rgb(theme.text_muted))
+                    .child("暂无已标记颜色的终端，可在左侧主机/本地配置或右键菜单中设置颜色标记。"),
+            );
         }
 
         let is_dark = theme.variant == ThemeVariant::Dark;
@@ -2841,6 +3961,7 @@ impl HyperShellWorkspace {
                             .items_center()
                             .justify_center()
                             .text_xs()
+                            .text_color(rgb(theme.text_primary))
                             .cursor_pointer()
                             .on_mouse_down(
                                 MouseButton::Left,
@@ -2863,6 +3984,7 @@ impl HyperShellWorkspace {
                             .items_center()
                             .justify_center()
                             .text_xs()
+                            .text_color(rgb(theme.text_primary))
                             .cursor_pointer()
                             .on_mouse_down(
                                 MouseButton::Left,
@@ -2873,24 +3995,76 @@ impl HyperShellWorkspace {
                             .child("浅色"),
                     ),
             )
+            .child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(rgb(theme.text_muted))
+                    .child("标题栏右上角的明暗切换按钮会在下方你偏好的深色与浅色界面主题之间切换。"),
+            )
             .child(div().text_size(px(11.0)).text_color(rgb(theme.text_muted)).child("深色"))
             .child(dark_grid)
             .child(div().text_size(px(11.0)).text_color(rgb(theme.text_muted)).child("浅色"))
             .child(light_grid)
-            .child(setting_row(
-                "同步终端主题",
-                "关闭时浅色界面下仍保持深色终端画布（与原版默认一致）",
-                theme,
-                toggle_switch("sw-syncterm", self.settings.sync_terminal_theme, theme)
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _ev, _window, cx| {
-                            this.settings.sync_terminal_theme = !this.settings.sync_terminal_theme;
-                            this.persist_settings();
-                            cx.notify();
-                        }),
+            .child(div().h(px(1.0)).w_full().bg(rgb(theme.border)))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        div()
+                            .text_size(px(11.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(theme.text_muted))
+                            .child("终端主题"),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(10.5))
+                            .text_color(rgb(theme.text_muted))
+                            .child("顶部色条为该主题的 ANSI 配色预览，点击立即作用于所有终端"),
                     ),
-            ))
+            )
+            .child(term_grid)
+            .child(custom_section)
+            .child(div().h(px(1.0)).w_full().bg(rgb(theme.border)))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        div()
+                            .text_size(px(11.0))
+                            .text_color(rgb(theme.text_muted))
+                            .child("标签颜色标记"),
+                    )
+                    .child(
+                        div()
+                            .id("reset-all-host-colors")
+                            .text_size(px(11.0))
+                            .text_color(rgb(theme.accent))
+                            .cursor_pointer()
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _ev, _w, cx| {
+                                    for h in &mut this.ssh_hosts {
+                                        if !h.color.is_empty() {
+                                            h.color.clear();
+                                            let _ = this.storage.upsert_host(h);
+                                        }
+                                    }
+                                    for lp in &mut this.settings.custom_local_profiles {
+                                        lp.color.clear();
+                                    }
+                                    this.persist_settings();
+                                    cx.notify();
+                                }),
+                            )
+                            .child("全部重置"),
+                    ),
+            )
+            .child(color_rows)
     }
 
     fn render_settings_terminal(&self, theme: &AppTheme, cx: &mut Context<Self>) -> Div {
@@ -2994,6 +4168,37 @@ impl HyperShellWorkspace {
                     MouseButton::Left,
                     cx.listener(|this, _ev, _window, cx| {
                         this.settings.cursor_blink = !this.settings.cursor_blink;
+                        let enabled = this.settings.cursor_blink;
+                        for tab in &this.tabs {
+                            if let crate::workspace::TabBody::Terminal { view, .. } = &tab.body {
+                                view.update(cx, |view, cx| view.set_cursor_blink(enabled, cx));
+                            }
+                        }
+                        this.persist_settings();
+                        cx.notify();
+                    }),
+                ),
+            ))
+            .child(setting_row(
+                "自动提示符与日志高亮",
+                "为未着色的 Shell 提示符及 ERROR/WARN/OK 等关键词按当前终端主题自动上色（不影响 vim/htop）",
+                theme,
+                toggle_switch(
+                    "sw-auto-hl",
+                    self.settings.terminal_auto_highlight,
+                    theme,
+                )
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _ev, _window, cx| {
+                        this.settings.terminal_auto_highlight =
+                            !this.settings.terminal_auto_highlight;
+                        let enabled = this.settings.terminal_auto_highlight;
+                        for tab in &this.tabs {
+                            if let crate::workspace::TabBody::Terminal { view, .. } = &tab.body {
+                                view.update(cx, |view, cx| view.set_auto_highlight(enabled, cx));
+                            }
+                        }
                         this.persist_settings();
                         cx.notify();
                     }),
@@ -3040,25 +4245,17 @@ impl HyperShellWorkspace {
         let ssh_dir = dirs::home_dir()
             .unwrap_or_else(|| std::path::PathBuf::from("."))
             .join(".ssh");
-        let mut keys = Vec::new();
-        if let Ok(rd) = std::fs::read_dir(&ssh_dir) {
-            for entry in rd.flatten() {
-                let path = entry.path();
-                if path.is_file() {
-                    let name = entry.file_name().to_string_lossy().into_owned();
-                    if !name.ends_with(".pub")
-                        && name != "known_hosts"
-                        && name != "known_hosts.old"
-                        && name != "config"
-                    {
-                        keys.push((name, path.display().to_string()));
-                    }
-                }
-            }
-        }
+        let keys = &self.ssh_keys_cache;
 
         let mut list = div().flex().flex_col().gap(px(6.0));
-        if keys.is_empty() {
+        if self.ssh_keys_loading && keys.is_empty() {
+            list = list.child(
+                div()
+                    .text_xs()
+                    .text_color(rgb(theme.text_muted))
+                    .child("正在读取 SSH 密钥与指纹..."),
+            );
+        } else if keys.is_empty() {
             list = list.child(
                 div()
                     .text_xs()
@@ -3066,8 +4263,14 @@ impl HyperShellWorkspace {
                     .child(format!("未在 {} 中检测到私钥文件", ssh_dir.display())),
             );
         } else {
-            for (idx, (name, full_path)) in keys.into_iter().enumerate() {
+            for (idx, item) in keys.iter().enumerate() {
+                let name = item.name.clone();
+                let full_path = item.full_path.clone();
+                let has_public = item.has_public;
+                let fingerprint = item.fingerprint.clone();
                 let copy_p = full_path.clone();
+                let public_copy_path = format!("{full_path}.pub");
+                let private_key_path = full_path.clone();
                 list = list.child(
                     div()
                         .id(("ssh-key-row", idx))
@@ -3080,17 +4283,51 @@ impl HyperShellWorkspace {
                         .flex()
                         .items_center()
                         .justify_between()
+                        .gap(px(10.0))
                         .child(
                             div()
+                                .flex_1()
+                                .min_w_0()
+                                .overflow_hidden()
                                 .flex()
                                 .flex_col()
                                 .gap(px(2.0))
-                                .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).child(name))
                                 .child(
                                     div()
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(6.0))
+                                        .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).child(name))
+                                        .child(
+                                            div()
+                                                .px(px(5.0))
+                                                .py(px(1.0))
+                                                .rounded(px(4.0))
+                                                .bg(rgb(theme.bg_active))
+                                                .text_size(px(9.0))
+                                                .text_color(rgb(theme.accent))
+                                                .child("SSH"),
+                                        )
+                                        .child(
+                                            div()
+                                                .px(px(5.0))
+                                                .py(px(1.0))
+                                                .rounded(px(4.0))
+                                                .bg(rgb(theme.bg_canvas))
+                                                .text_size(px(9.0))
+                                                .text_color(rgb(theme.text_muted))
+                                                .child(if has_public { ".pub" } else { "无公钥" }),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .w_full()
+                                        .whitespace_nowrap()
+                                        .overflow_hidden()
+                                        .text_ellipsis()
                                         .text_size(px(11.0))
                                         .text_color(rgb(theme.text_muted))
-                                        .child(full_path),
+                                        .child(fingerprint),
                                 ),
                         )
                         .child(
@@ -3118,7 +4355,33 @@ impl HyperShellWorkspace {
                                 )
                                 .child(icon(ICON_COPY, 11.5, theme.text_secondary))
                                 .child("复制路径"),
-                        ),
+                        )
+                        .children(has_public.then(|| {
+                            div()
+                                .id(("copy-public-key", idx))
+                                .ml(px(6.0))
+                                .px(px(8.0))
+                                .py(px(3.0))
+                                .rounded(px(4.0))
+                                .border_1()
+                                .border_color(rgb(theme.border))
+                                .text_xs()
+                                .flex()
+                                .items_center()
+                                .gap(px(4.0))
+                                .cursor_pointer()
+                                .on_mouse_down(MouseButton::Left, cx.listener(move |this, _ev, _window, cx| {
+                                    let public_key = std::fs::read_to_string(&public_copy_path)
+                                        .unwrap_or_else(|_| "无法读取公钥文件".into());
+                                    if let Ok(mut clipboard) = arboard::Clipboard::new() {
+                                        let _ = clipboard.set_text(public_key);
+                                        this.status_message = format!("已复制 {} 的公钥", std::path::Path::new(&private_key_path).file_name().and_then(|name| name.to_str()).unwrap_or("SSH 密钥")).into();
+                                        cx.notify();
+                                    }
+                                }))
+                                .child(icon(ICON_COPY, 11.5, theme.text_secondary))
+                                .child("复制公钥")
+                        })),
                 );
             }
         }
@@ -3128,52 +4391,258 @@ impl HyperShellWorkspace {
             .gap(px(10.0))
             .child(
                 div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(8.0))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_1()
                     .text_xs()
                     .text_color(rgb(theme.text_muted))
-                    .child(format!("已发现的本地 SSH 私钥（{}）", ssh_dir.display())),
+                            .child(format!("管理 {} 中的 OpenSSH 私钥；指纹由 ssh-keygen 读取", ssh_dir.display())),
+                    )
+                    .child(
+                        div()
+                            .id("ssh-key-import-ppk")
+                            .px(px(9.0))
+                            .py(px(5.0))
+                            .rounded(px(5.0))
+                            .bg(rgb(theme.bg_active))
+                            .text_xs()
+                            .text_color(rgb(theme.warning))
+                            .cursor_pointer()
+                                    .on_mouse_down(MouseButton::Left, cx.listener(|_this, _ev, _window, cx| {
+                                let rx = cx.prompt_for_paths(PathPromptOptions {
+                                    files: true,
+                                    directories: false,
+                                    multiple: false,
+                                    prompt: Some("选择 PuTTY .ppk 私钥文件（需要安装 puttygen）".into()),
+                                });
+                                cx.spawn(async move |this, cx| {
+                                    let path = match rx.await {
+                                        Ok(Ok(Some(mut paths))) => paths.pop(),
+                                        _ => None,
+                                    };
+                                    let Some(path) = path else { return; };
+                                    let result = (|| -> std::io::Result<std::path::PathBuf> {
+                                        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("imported-key");
+                                        let dest_dir = dirs::home_dir().unwrap_or_default().join(".ssh");
+                                        std::fs::create_dir_all(&dest_dir)?;
+                                        let mut dest = dest_dir.join(stem);
+                                        if dest.exists() {
+                                            dest = dest_dir.join(format!("{stem}-imported-{}", std::process::id()));
+                                        }
+                                        let output = std::process::Command::new("puttygen")
+                                            .arg(&path)
+                                            .args(["-O", "private-openssh", "-o"])
+                                            .arg(&dest)
+                                            .output()?;
+                                        if !output.status.success() {
+                                            return Err(std::io::Error::other(String::from_utf8_lossy(&output.stderr).trim().to_string()));
+                                        }
+                                        Ok(dest)
+                                    })();
+                                    let _ = this.update(cx, |this, cx| {
+                                        match result {
+                                            Ok(dest) => this.push_toast(crate::toast::ToastLevel::Success, "已导入 SSH 密钥", format!("已转换为 OpenSSH 私钥：{}", dest.display()), cx),
+                                            Err(err) => this.push_toast(crate::toast::ToastLevel::Error, "导入 PPK 失败", format!("请确认 puttygen 已加入 PATH。{err}"), cx),
+                                        }
+                                        cx.notify();
+                                    });
+                                }).detach();
+                            }))
+                            .child("导入 PPK"),
+                    )
+                    .child(
+                        div()
+                            .id("ssh-key-generate-ed25519")
+                            .px(px(9.0))
+                            .py(px(5.0))
+                            .rounded(px(5.0))
+                            .bg(rgb(theme.accent))
+                            .text_xs()
+                            .text_color(rgb(0xffffff))
+                            .cursor_pointer()
+                            .on_mouse_down(MouseButton::Left, cx.listener(|this, _ev, _window, cx| {
+                                let result = (|| -> std::io::Result<std::path::PathBuf> {
+                                    let dir = dirs::home_dir().unwrap_or_default().join(".ssh");
+                                    std::fs::create_dir_all(&dir)?;
+                                    let base = dir.join("id_ed25519_hypershell");
+                                    let path = if base.exists() {
+                                        dir.join(format!("id_ed25519_hypershell-{}", chrono::Local::now().format("%Y%m%d-%H%M%S")))
+                                    } else { base };
+                                    let mut cmd = std::process::Command::new("ssh-keygen");
+                                    cmd.args(["-q", "-t", "ed25519", "-N", ""])
+                                        .arg("-C")
+                                        .arg("HyperShell")
+                                        .arg("-f")
+                                        .arg(&path);
+                                    #[cfg(windows)]
+                                    {
+                                        use std::os::windows::process::CommandExt;
+                                        cmd.creation_flags(0x0800_0000);
+                                    }
+                                    let output = cmd.output()?;
+                                    if !output.status.success() {
+                                        return Err(std::io::Error::other(String::from_utf8_lossy(&output.stderr).trim().to_string()));
+                                    }
+                                    Ok(path)
+                                })();
+                                match result {
+                                    Ok(path) => {
+                                        this.push_toast(crate::toast::ToastLevel::Success, "SSH 密钥已生成", format!("{}（未设置口令）", path.display()), cx);
+                                        this.refresh_ssh_keys_cache(cx);
+                                    }
+                                    Err(err) => this.push_toast(crate::toast::ToastLevel::Error, "生成 SSH 密钥失败", format!("请确认 OpenSSH ssh-keygen 已安装。{err}"), cx),
+                                }
+                                cx.notify();
+                            }))
+                            .child("生成密钥"),
+                    ),
             )
             .child(list)
     }
 
     fn render_settings_host_import(&self, theme: &AppTheme, cx: &mut Context<Self>) -> Div {
+        let import_action = |id: &'static str,
+                             title: &'static str,
+                             description: &'static str,
+                             label: &'static str,
+                             icon_path: &'static str,
+                             action: Box<dyn Fn(&mut HyperShellWorkspace, &mut Window, &mut Context<HyperShellWorkspace>) + 'static>,
+                             _this: &HyperShellWorkspace,
+                             cx: &mut Context<HyperShellWorkspace>| {
+            let action = std::rc::Rc::new(action);
+            div()
+                .id(id)
+                .py(px(10.0))
+                .border_b_1()
+                .border_color(rgb(theme.border))
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(10.0))
+                .child(
+                    div()
+                        .min_w_0()
+                        .flex_1()
+                        .flex()
+                        .flex_col()
+                        .gap(px(3.0))
+                        .child(div().text_xs().text_color(rgb(theme.text_primary)).child(title))
+                        .child(div().text_size(px(11.0)).text_color(rgb(theme.text_muted)).child(description)),
+                )
+                .child(
+                    div()
+                        .px(px(10.0))
+                        .py(px(5.0))
+                        .rounded(px(5.0))
+                        .bg(rgb(theme.bg_surface))
+                        .border_1()
+                        .border_color(rgb(theme.border))
+                        .text_xs()
+                        .text_color(rgb(theme.text_primary))
+                        .flex()
+                        .items_center()
+                        .gap(px(5.0))
+                        .cursor_pointer()
+                        .hover(move |style| style.bg(rgb(theme.bg_hover)))
+                        .on_mouse_down(MouseButton::Left, cx.listener(move |this, _ev, window, cx| {
+                            action(this, window, cx);
+                        }))
+                        .child(icon(icon_path, 12.0, theme.text_secondary))
+                        .child(label),
+                )
+        };
+
+        let ssh_config_action: Box<dyn Fn(&mut HyperShellWorkspace, &mut Window, &mut Context<HyperShellWorkspace>) + 'static> = Box::new(|this, _window, cx| {
+            this.import_ssh_hosts_from_dialog(cx);
+        });
+        let putty_action: Box<dyn Fn(&mut HyperShellWorkspace, &mut Window, &mut Context<HyperShellWorkspace>) + 'static> = Box::new(|this, _window, cx| {
+            #[cfg(windows)]
+            {
+                let output = std::process::Command::new("reg")
+                    .args(["query", "HKCU\\Software\\SimonTatham\\PuTTY\\Sessions", "/s"])
+                    .output();
+                let parsed = output.ok().filter(|result| result.status.success()).map(|result| {
+                    let text = String::from_utf8_lossy(&result.stdout);
+                    let mut hosts = Vec::new();
+                    let mut name = None;
+                    let mut hostname = String::new();
+                    let mut username = "root".to_string();
+                    let mut port = 22u16;
+                    let flush = |name: &mut Option<String>, hostname: &mut String, username: &mut String, port: &mut u16, hosts: &mut Vec<hypershell_core::SshHostEntry>| {
+                        if let Some(name) = name.take() {
+                            if !hostname.trim().is_empty() {
+                                hosts.push(hypershell_core::SshHostEntry { id: uuid::Uuid::new_v4().to_string(), name: name.replace("%20", " "), hostname: std::mem::take(hostname), port: *port, username: std::mem::replace(username, "root".into()), group_name: "UNGROUPED".into(), color: String::new(), password: None, identity_file: None, passphrase: None });
+                            }
+                            *port = 22;
+                        }
+                    };
+                    for line in text.lines() {
+                        let line = line.trim();
+                        if line.starts_with("HKEY_CURRENT_USER\\") {
+                            flush(&mut name, &mut hostname, &mut username, &mut port, &mut hosts);
+                            name = line.rsplit('\\').next().map(str::to_string);
+                        } else {
+                            let mut parts = line.split_whitespace();
+                            let Some(key) = parts.next() else { continue; };
+                            let _kind = parts.next();
+                            let value = parts.collect::<Vec<_>>().join(" ");
+                            match key.to_ascii_lowercase().as_str() {
+                                "hostname" => hostname = value,
+                                "username" => username = value,
+                                "portnumber" => port = value.strip_prefix("0x").and_then(|v| u16::from_str_radix(v, 16).ok()).or_else(|| value.parse().ok()).unwrap_or(22),
+                                _ => {}
+                            }
+                        }
+                    }
+                    flush(&mut name, &mut hostname, &mut username, &mut port, &mut hosts);
+                    hosts
+                }).unwrap_or_default();
+                if parsed.is_empty() {
+                    this.push_toast(crate::toast::ToastLevel::Warning, "未找到 PuTTY 会话", "请确认当前 Windows 用户的 PuTTY 会话注册表存在。", cx);
+                } else {
+                    let count = parsed.len();
+                    for host in parsed { let _ = this.storage.upsert_host(&host); }
+                    this.ssh_hosts = this.storage.list_hosts().unwrap_or_default();
+                    this.probe_all_hosts_reachability(cx);
+                    this.push_toast(crate::toast::ToastLevel::Success, "PuTTY 导入完成", format!("已导入 {count} 个会话"), cx);
+                }
+            }
+            #[cfg(not(windows))]
+            this.push_toast(crate::toast::ToastLevel::Warning, "当前平台不支持", "PuTTY 会话注册表导入仅适用于 Windows。", cx);
+            cx.notify();
+        });
+        let sshmanager_action: Box<dyn Fn(&mut HyperShellWorkspace, &mut Window, &mut Context<HyperShellWorkspace>) + 'static> = Box::new(|_this, _window, cx| {
+            let rx = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some("选择 SshManager SQLite 数据库".into()) });
+            cx.spawn(async move |this, cx| {
+                let path = match rx.await { Ok(Ok(Some(mut paths))) => paths.pop(), _ => None };
+                let Some(path) = path else { return; };
+                let _ = this.update(cx, |this, cx| {
+                    match this.storage.import_sshmanager_database(&path) {
+                        Ok(count) if count > 0 => {
+                            this.ssh_hosts = this.storage.list_hosts().unwrap_or_default();
+                            this.probe_all_hosts_reachability(cx);
+                            this.push_toast(crate::toast::ToastLevel::Success, "SshManager 导入完成", format!("已导入 {count} 台主机"), cx);
+                        }
+                        Ok(_) => this.push_toast(crate::toast::ToastLevel::Warning, "未找到主机数据", "数据库中没有可识别的主机表或地址字段。", cx),
+                        Err(err) => this.push_toast(crate::toast::ToastLevel::Error, "SshManager 导入失败", format!("{err:#}"), cx),
+                    }
+                    cx.notify();
+                });
+            }).detach();
+        });
         div()
             .flex()
             .flex_col()
-            .gap(px(12.0))
-            .child(setting_row(
-                "从原版 Electron HyperShell 导入",
-                "只读同步 %APPDATA%\\HyperShell\\hypershell.db 中的全部主机、分组与颜色标记",
-                theme,
-                div()
-                    .id("btn-reimport-electron")
-                    .px(px(12.0))
-                    .py(px(6.0))
-                    .rounded(px(6.0))
-                    .bg(rgb(theme.accent))
-                    .text_xs()
-                    .text_color(rgb(0xffffff))
-                    .flex()
-                    .items_center()
-                    .gap(px(5.0))
-                    .cursor_pointer()
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _ev, _window, cx| {
-                            match this.storage.import_from_electron_hypershell() {
-                                Ok(n) => {
-                                    this.ssh_hosts = this.storage.list_hosts().unwrap_or_default();
-                                    this.status_message = format!("已同步 {n} 台主机").into();
-                                }
-                                Err(e) => {
-                                    this.status_message = format!("导入失败: {e:#}").into();
-                                }
-                            }
-                            cx.notify();
-                        }),
-                    )
-                    .child(icon(ICON_DOWNLOAD, 12.0, 0xffffff))
-                    .child("立即导入"),
-            ))
+            .gap(px(4.0))
+            .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(theme.text_primary)).child("主机导入"))
+            .child(import_action("import-ssh-config", "导入 SSH 配置", "读取 ~/.ssh/config 中的 Host、HostName、User、Port 与 IdentityFile。", "打开", ICON_FOLDER, ssh_config_action, self, cx))
+            .child(import_action("import-putty", "从 PuTTY 导入", "从当前 Windows 用户的 PuTTY 会话注册表读取连接信息。", "导入", ICON_DOWNLOAD, putty_action, self, cx))
+            .child(import_action("import-sshmanager", "从 SshManager 导入", "选择 SshManager SQLite 数据库并识别主机、分组与密钥字段。", "打开", ICON_FOLDER, sshmanager_action, self, cx))
     }
 
     fn render_settings_sftp(&self, theme: &AppTheme, cx: &mut Context<Self>) -> Div {
@@ -3395,6 +4864,54 @@ impl HyperShellWorkspace {
                     },
                 ),
             ))
+            .child(setting_row(
+                "上传后 SHA-256 校验",
+                "启用后首次打开主机 SFTP 时检查工具；上传完成后比对本地与远端 SHA-256，不再弹出安装提示",
+                theme,
+                toggle_switch("sw-sftp-sha256", self.settings.sftp.verify_upload_sha256, theme)
+                    .on_mouse_down(MouseButton::Left, cx.listener(|this, _ev, _w, cx| {
+                        this.settings.sftp.verify_upload_sha256 = !this.settings.sftp.verify_upload_sha256;
+                        this.persist_settings();
+                        cx.notify();
+                    })),
+            ))
+            .child(setting_row(
+                "临时 SHA-256 程序",
+                "选择可信且适配远端系统/CPU 的 sha256sum 兼容程序；首次提示中授权后临时上传，用后删除",
+                theme,
+                div().flex().gap(px(6.0))
+                    .child(div().id("sftp-sha256-browse").px(px(9.0)).py(px(5.0))
+                        .rounded(px(5.0)).cursor_pointer().bg(rgb(theme.bg_hover))
+                        .text_xs().text_color(rgb(theme.text_primary))
+                        .on_mouse_down(MouseButton::Left, cx.listener(|_this, _ev, _w, cx| {
+                            let rx = cx.prompt_for_paths(PathPromptOptions {
+                                files: true, directories: false, multiple: false,
+                                prompt: Some("选择适配远端系统的 sha256sum 程序".into()),
+                            });
+                            cx.spawn(async move |this, cx| {
+                                if let Ok(Ok(Some(paths))) = rx.await {
+                                    if let Some(path) = paths.first() {
+                                        let _ = this.update(cx, |this, cx| {
+                                            this.settings.sftp.sha256_helper_path = path.display().to_string();
+                                            this.persist_settings();
+                                            cx.notify();
+                                        });
+                                    }
+                                }
+                            }).detach();
+                        })).child(if self.settings.sftp.sha256_helper_path.is_empty() { "选择程序" } else { "更换程序" }))
+                    .child(div().id("sftp-sha256-clear").px(px(9.0)).py(px(5.0))
+                        .rounded(px(5.0)).cursor_pointer().bg(rgb(theme.bg_hover))
+                        .text_xs().text_color(rgb(theme.text_primary))
+                        .on_mouse_down(MouseButton::Left, cx.listener(|this, _ev, _w, cx| {
+                            this.settings.sftp.sha256_helper_path.clear();
+                            this.sftp_hash_helpers.clear();
+                            this.persist_settings();
+                            cx.notify();
+                        })).child("清除")),
+            ))
+            .child(div().text_xs().text_color(rgb(theme.text_muted))
+                .child(self.settings.sftp.sha256_helper_path.clone()))
             .child(setting_row(
                 "断点续传",
                 "上传或下载中断后自动从已传输字节偏移量继续",
@@ -4126,36 +5643,6 @@ impl HyperShellWorkspace {
                             )
                             .child(icon(ICON_COPY, 12.0, 0xffffff))
                             .child(t(locale, "Copy Config")),
-                    )
-                    .child(
-                        div()
-                            .id("mcp-open-logs")
-                            .px(px(10.0))
-                            .py(px(5.0))
-                            .rounded(px(5.0))
-                            .bg(rgb(theme.bg_surface))
-                            .border_1()
-                            .border_color(rgb(theme.border))
-                            .text_xs()
-                            .text_color(rgb(theme.text_primary))
-                            .flex()
-                            .items_center()
-                            .gap(px(5.0))
-                            .cursor_pointer()
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|this, _ev, _window, cx| {
-                                    this.modal = ActiveModal::None;
-                                    this.open_singleton_tab(
-                                        SessionKind::Logs,
-                                        "System Logs",
-                                        ICON_LOGS,
-                                        cx,
-                                    );
-                                }),
-                            )
-                            .child(icon(ICON_LOGS, 12.0, theme.text_secondary))
-                            .child(t(locale, "System Logs")),
                     ),
             )
     }
@@ -4163,14 +5650,15 @@ impl HyperShellWorkspace {
     fn render_settings_backup(&self, theme: &AppTheme, cx: &mut Context<Self>) -> Div {
         let bak_dir = config_dir().join("backups");
         let bak_dir_btn = bak_dir.clone();
-        let mut backups: Vec<(String, std::path::PathBuf, u64)> = Vec::new();
+        let mut backups: Vec<(String, std::path::PathBuf, u64, Option<std::time::SystemTime>)> = Vec::new();
         if let Ok(rd) = std::fs::read_dir(&bak_dir) {
             for entry in rd.flatten() {
                 let p = entry.path();
                 if p.extension().and_then(|e| e.to_str()) == Some("db") {
                     let name = entry.file_name().to_string_lossy().into_owned();
                     let size = entry.metadata().map(|m| m.len()).unwrap_or(0);
-                    backups.push((name, p, size));
+                    let modified = entry.metadata().ok().and_then(|metadata| metadata.modified().ok());
+                    backups.push((name, p, size, modified));
                 }
             }
         }
@@ -4185,8 +5673,12 @@ impl HyperShellWorkspace {
                     .child("暂无历史备份文件。"),
             );
         } else {
-            for (idx, (name, path, size)) in backups.into_iter().take(10).enumerate() {
+            for (idx, (name, path, size, modified)) in backups.into_iter().take(10).enumerate() {
                 let restore_path = path.clone();
+                let restore_backup_dir = bak_dir.clone();
+                let modified_label = modified
+                    .map(|time| chrono::DateTime::<chrono::Local>::from(time).format("%Y/%m/%d %H:%M:%S").to_string())
+                    .unwrap_or_else(|| "时间未知".into());
                 list = list.child(
                     div()
                         .id(("bak-row", idx))
@@ -4210,8 +5702,9 @@ impl HyperShellWorkspace {
                                         .text_size(px(10.0))
                                         .text_color(rgb(theme.text_muted))
                                         .child(format!(
-                                            "{:.1} KB{}",
-                                            size as f64 / 1024.0,
+                                            "{} · {:.1} MB{}",
+                                            modified_label,
+                                            size as f64 / (1024.0 * 1024.0),
                                             if idx == 0 { "  ·  最新" } else { "" }
                                         )),
                                 ),
@@ -4232,10 +5725,19 @@ impl HyperShellWorkspace {
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(move |this, _ev, _window, cx| {
-                                        match std::fs::copy(&restore_path, db_path()) {
+                                        let pre_restore = restore_backup_dir.join(format!(
+                                            "hypershell-before-restore-{}.db",
+                                            chrono::Local::now().format("%Y%m%d-%H%M%S")
+                                        ));
+                                        let backup_result = this.storage.backup_to(&pre_restore);
+                                        match backup_result.and_then(|_| this.storage.restore_from(&restore_path)) {
                                             Ok(_) => {
-                                                this.status_message =
-                                                    "数据库已恢复，重启后生效".into();
+                                                this.ssh_hosts = this.storage.list_hosts().unwrap_or_default();
+                                                this.probe_all_hosts_reachability(cx);
+                                                this.status_message = format!(
+                                                    "数据库已恢复；恢复前数据已保存到 {}",
+                                                    pre_restore.display()
+                                                ).into();
                                             }
                                             Err(e) => {
                                                 this.status_message =
@@ -4276,13 +5778,11 @@ impl HyperShellWorkspace {
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, _ev, _window, cx| {
-                            let _ = std::fs::create_dir_all(&bak_dir_btn);
-                            let ts = std::time::SystemTime::now()
-                                .duration_since(std::time::UNIX_EPOCH)
-                                .map(|d| d.as_secs())
-                                .unwrap_or(0);
-                            let dest = bak_dir_btn.join(format!("hypershell-backup-{ts}.db"));
-                            match std::fs::copy(db_path(), &dest) {
+                            let dest = bak_dir_btn.join(format!(
+                                "hypershell-backup-{}.db",
+                                chrono::Local::now().format("%Y-%m-%dT%H-%M-%S")
+                            ));
+                            match this.storage.backup_to(&dest) {
                                 Ok(_) => {
                                     this.status_message =
                                         format!("已备份至 {}", dest.display()).into();
@@ -4302,6 +5802,14 @@ impl HyperShellWorkspace {
     }
 
     fn render_settings_updates(&self, theme: &AppTheme, cx: &mut Context<Self>) -> Div {
+        let current_ver = env!("CARGO_PKG_VERSION");
+        let avail_ver = self.update_available_version.clone();
+        let release_url = self
+            .update_release_url
+            .clone()
+            .unwrap_or_else(|| "https://github.com/watersupis/HyperShell/releases".to_string());
+        let checking = self.update_checking;
+
         div()
             .flex()
             .flex_col()
@@ -4309,30 +5817,58 @@ impl HyperShellWorkspace {
             .child(div().text_size(px(11.0)).text_color(rgb(theme.text_muted)).child("应用更新"))
             .child(setting_row(
                 "当前版本",
-                "v0.4.0 (Native Rust + GPUI)",
+                &format!("v{current_ver} (Native Rust + GPUI)"),
                 theme,
                 div()
-                    .id("btn-check-upd")
-                    .px(px(12.0))
-                    .py(px(5.0))
-                    .rounded(px(6.0))
-                    .bg(rgb(theme.bg_surface))
-                    .border_1()
-                    .border_color(rgb(theme.border))
-                    .text_xs()
                     .flex()
                     .items_center()
-                    .gap(px(5.0))
-                    .cursor_pointer()
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _ev, _window, cx| {
-                            this.status_message = "当前已是最新开发版本 v0.4.0".into();
-                            cx.notify();
-                        }),
-                    )
-                    .child(icon(ICON_REFRESH, 12.0, theme.text_secondary))
-                    .child("检查更新"),
+                    .gap(px(8.0))
+                    .children(avail_ver.map(|ver| {
+                        let url_c = release_url.clone();
+                        div()
+                            .id("btn-open-release")
+                            .px(px(12.0))
+                            .py(px(5.0))
+                            .rounded(px(6.0))
+                            .bg(rgb(theme.accent))
+                            .text_xs()
+                            .text_color(rgb(0xffffff))
+                            .flex()
+                            .items_center()
+                            .gap(px(5.0))
+                            .cursor_pointer()
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, _ev, _window, _cx| {
+                                    this.open_external_url(&url_c);
+                                }),
+                            )
+                            .child(icon(ICON_DOWNLOAD, 12.0, 0xffffff))
+                            .child(format!("下载 {ver}"))
+                    }))
+                    .child(
+                        div()
+                            .id("btn-check-upd")
+                            .px(px(12.0))
+                            .py(px(5.0))
+                            .rounded(px(6.0))
+                            .bg(rgb(theme.bg_surface))
+                            .border_1()
+                            .border_color(rgb(theme.border))
+                            .text_xs()
+                            .flex()
+                            .items_center()
+                            .gap(px(5.0))
+                            .cursor_pointer()
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _ev, _window, cx| {
+                                    this.check_for_updates(false, cx);
+                                }),
+                            )
+                            .child(icon(ICON_REFRESH, 12.0, theme.text_secondary))
+                            .child(if checking { "检查中..." } else { "检查更新" }),
+                    ),
             ))
             .child(
                 div()
@@ -4347,7 +5883,7 @@ impl HyperShellWorkspace {
                     .text_xs()
                     .child(div().font_weight(FontWeight::SEMIBOLD).child("开源 Rust 组件栈"))
                     .child(div().text_color(rgb(theme.text_secondary)).child(
-                        "gpui 0.2.2 · alacritty_terminal · portable-pty · russh · russh-sftp · rusqlite · axum · clap",
+                        "gpui 0.3 · alacritty_terminal · portable-pty · russh · russh-sftp · rusqlite · axum · clap",
                     ))
                     .child(
                         div()
@@ -4355,6 +5891,212 @@ impl HyperShellWorkspace {
                             .child("支持无界面后台 MCP 模式 (--mcp-only) 与独立 SFTP 窗口模式 (--sftp-only)"),
                     ),
             )
+    }
+
+    fn render_settings_about(&self, theme: &AppTheme, cx: &mut Context<Self>) -> Div {
+        let current_ver = env!("CARGO_PKG_VERSION");
+        let oss_items: &[(&str, &str, &str, &str)] = &[
+            ("gpui / gpui_platform", "0.3", "Apache-2.0", "Zed 高性能 GPU 加速原生桌面 UI 框架"),
+            ("alacritty_terminal", "0.26", "Apache-2.0 / MIT", "VT100 / ANSI 终端模拟器内核"),
+            ("portable-pty", "0.9", "MIT", "跨平台本地伪终端 ConPTY / Unix PTY（源自 WezTerm）"),
+            ("russh", "0.66", "Apache-2.0", "纯 Rust 异步 SSH2 客户端与端口转发协议栈"),
+            ("russh-sftp", "4", "Apache-2.0", "纯 Rust 异步 SFTP 文件传输协议客户端"),
+            ("tokio", "1", "MIT", "Rust 异步多线程运行时与网络 I/O 引擎"),
+            ("axum", "0.8", "MIT", "轻量级 HTTP/JSON 服务框架（内置 MCP 服务）"),
+            ("rusqlite (SQLite)", "0.44", "MIT / Public Domain", "嵌入式本地关系数据库（主机、配置与日志存储）"),
+            ("serde / serde_json", "1", "MIT / Apache-2.0", "高性能序列化与 JSON 编解码框架"),
+            ("clap", "4", "MIT / Apache-2.0", "命令行参数解析（--mcp-only / --sftp-only）"),
+            ("arboard", "3", "MIT / Apache-2.0", "跨平台系统剪贴板读写"),
+            ("zip", "9", "MIT", "ZIP 压缩与归档打包（备份与删前本地归档）"),
+            ("chrono", "0.4", "MIT / Apache-2.0", "日期与时间处理"),
+            ("anyhow", "1", "MIT / Apache-2.0", "错误链与上下文封装"),
+            ("parking_lot", "0.13", "MIT / Apache-2.0", "高性能同步互斥锁原语"),
+            ("flume", "0.12", "Apache-2.0 / MIT", "多生产者/多消费者异步通道"),
+            ("dirs", "7", "MIT / Apache-2.0", "跨平台用户目录与配置路径解析"),
+            ("sha2", "0.11", "MIT / Apache-2.0", "SHA-2 哈希与指纹计算"),
+            ("uuid", "1", "Apache-2.0 / MIT", "唯一标识符（UUID v4）生成"),
+            ("windows-sys", "0.61", "MIT / Apache-2.0", "Windows 原生 Win32 API 绑定"),
+            ("Lucide Icons", "SVG", "ISC", "界面线性矢量图标风格参考"),
+        ];
+
+        let mut list = div()
+            .rounded(px(8.0))
+            .bg(rgb(theme.bg_surface))
+            .border_1()
+            .border_color(rgb(theme.border))
+            .flex()
+            .flex_col();
+
+        for (idx, (name, ver, license, desc)) in oss_items.iter().enumerate() {
+            let mut row = div()
+                .px(px(12.0))
+                .py(px(8.0))
+                .flex()
+                .flex_col()
+                .gap(px(3.0))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(8.0))
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(6.0))
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(rgb(theme.text_primary))
+                                        .child(*name),
+                                )
+                                .child(
+                                    div()
+                                        .px(px(5.0))
+                                        .py(px(1.0))
+                                        .rounded(px(4.0))
+                                        .bg(rgb(theme.bg_canvas))
+                                        .text_size(px(10.0))
+                                        .text_color(rgb(theme.text_muted))
+                                        .child(format!("v{ver}")),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .px(px(6.0))
+                                .py(px(1.5))
+                                .rounded(px(4.0))
+                                .bg(rgb(theme.bg_active))
+                                .text_size(px(10.0))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(rgb(theme.accent))
+                                .child(*license),
+                        ),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.0))
+                        .text_color(rgb(theme.text_secondary))
+                        .child(*desc),
+                );
+            if idx + 1 < oss_items.len() {
+                row = row.border_b_1().border_color(rgb(theme.border));
+            }
+            list = list.child(row);
+        }
+
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(12.0))
+            .child(
+                div()
+                    .p(px(14.0))
+                    .rounded(px(8.0))
+                    .bg(rgb(theme.bg_surface))
+                    .border_1()
+                    .border_color(rgb(theme.border))
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(12.0))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(4.0))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(8.0))
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .items_center()
+                                            .text_base()
+                                            .font_weight(FontWeight::BOLD)
+                                            .child(
+                                                div()
+                                                    .text_color(rgb(theme.text_primary))
+                                                    .child("HyperShell"),
+                                            )
+                                            .child(
+                                                div()
+                                                    .text_color(rgb(theme.accent))
+                                                    .child(">_"),
+                                            ),
+                                    )
+                                    .child(
+                                        div()
+                                            .px(px(6.0))
+                                            .py(px(1.5))
+                                            .rounded(px(4.0))
+                                            .bg(rgb(theme.bg_canvas))
+                                            .text_size(px(10.0))
+                                            .text_color(rgb(theme.text_secondary))
+                                            .child(format!("v{current_ver}")),
+                                    )
+                                    .child(
+                                        div()
+                                            .px(px(6.0))
+                                            .py(px(1.5))
+                                            .rounded(px(4.0))
+                                            .bg(rgb(theme.bg_active))
+                                            .text_size(px(10.0))
+                                            .text_color(rgb(theme.accent))
+                                            .child("MIT License"),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(11.0))
+                                    .text_color(rgb(theme.text_muted))
+                                    .child("原生 Rust + GPUI 桌面端 SSH / SFTP / MCP 终端工作台"),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .id("about-github-btn")
+                            .px(px(10.0))
+                            .py(px(5.0))
+                            .rounded(px(6.0))
+                            .bg(rgb(theme.bg_canvas))
+                            .border_1()
+                            .border_color(rgb(theme.border))
+                            .flex()
+                            .items_center()
+                            .gap(px(5.0))
+                            .text_xs()
+                            .text_color(rgb(theme.text_primary))
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _ev, _window, _cx| {
+                                    this.open_external_url("https://github.com/watersupis/HyperShell");
+                                }),
+                            )
+                            .child(icon(ICON_GITHUB, 13.0, theme.text_primary))
+                            .child("GitHub"),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        div()
+                            .text_size(px(11.0))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(rgb(theme.text_muted))
+                            .child(format!("开源框架与第三方组件协议（共 {} 项）", oss_items.len())),
+                    ),
+            )
+            .child(list)
     }
 
     fn render_host_properties_modal(
@@ -4499,8 +6241,6 @@ impl HyperShellWorkspace {
 
             scroll_content = scroll_content
                 .child(prop_row("主机名", h.name.clone(), false))
-                .child(prop_row("主机地址", h.hostname.clone(), true))
-                .child(prop_row("端口", h.port.to_string(), true))
                 .child(prop_row("用户名", h.username.clone(), true))
                 .child(prop_row("分组", h.group_name.clone(), false))
                 .child(prop_row("认证方式", auth_desc, false))
@@ -4520,7 +6260,12 @@ impl HyperShellWorkspace {
                                 .text_color(rgb(theme.text_muted))
                                 .child("颜色标记"),
                         )
-                        .child(
+                        .child(if h.color.trim().is_empty() {
+                            div()
+                                .text_xs()
+                                .text_color(rgb(theme.text_muted))
+                                .child("未设置")
+                        } else {
                             div()
                                 .flex()
                                 .items_center()
@@ -4538,8 +6283,8 @@ impl HyperShellWorkspace {
                                         .font_family("Consolas")
                                         .text_color(rgb(theme.text_primary))
                                         .child(color_hex),
-                                ),
-                        ),
+                                )
+                        }),
                 )
                 .child(prop_row("累计连接次数", format!("{conn_count} 次"), false))
                 .child(prop_row("最近连接时间", last_connected, true));
@@ -4568,7 +6313,7 @@ impl HyperShellWorkspace {
                     .child(prop_row("系统架构", p.arch.clone(), true))
                     .child(prop_row("处理器", p.cpu.clone(), false))
                     .child(prop_row("内存", p.memory.clone(), true))
-                    .child(prop_row("运行时间", p.uptime.clone(), true))
+                    .child(prop_row("运行时间", hypershell_core::format_uptime(&p.uptime, self.settings.locale), true))
                     .child(
                         div()
                             .pt(px(8.0))
@@ -4683,26 +6428,39 @@ impl HyperShellWorkspace {
                                 )
                                 .child("编辑主机"),
                         )
-                        .child(
-                            div()
-                                .id("props-open-sftp")
-                                .px(px(11.0))
-                                .py(px(5.0))
-                                .rounded(px(6.0))
-                                .border_1()
-                                .border_color(rgb(theme.border))
-                                .text_xs()
-                                .text_color(rgb(theme.text_primary))
-                                .cursor_pointer()
-                                .hover(move |s| s.bg(rgb(theme.bg_hover)))
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(move |this, _ev, _window, cx| {
-                                        this.modal = ActiveModal::None;
-                                        this.open_sftp_tab(Some(h_sftp_id.clone()), cx);
-                                    }),
-                                )
-                                .child("打开 SFTP"),
+                        .children(
+                            self.slot_contributions(PluginSlot::HostPropertiesAction)
+                                .into_iter()
+                                .enumerate()
+                                .map(|(idx, (plg, contrib))| {
+                                    let pid = plg.id.clone();
+                                    let cid = contrib.id.clone();
+                                    let hid = h_sftp_id.clone();
+                                    let label = contrib.label.clone();
+                                    div()
+                                        .id(("props-plg-action", idx))
+                                        .px(px(11.0))
+                                        .py(px(5.0))
+                                        .rounded(px(6.0))
+                                        .border_1()
+                                        .border_color(rgb(theme.border))
+                                        .text_xs()
+                                        .text_color(rgb(theme.text_primary))
+                                        .cursor_pointer()
+                                        .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                                        .on_mouse_down(
+                                            MouseButton::Left,
+                                            cx.listener(move |this, _ev, _window, cx| {
+                                                this.dispatch_host_properties_contribution(
+                                                    &pid,
+                                                    &cid,
+                                                    hid.clone(),
+                                                    cx,
+                                                );
+                                            }),
+                                        )
+                                        .child(label)
+                                }),
                         )
                         .child(
                             div()
@@ -4854,7 +6612,12 @@ impl HyperShellWorkspace {
                             .child(icon(ICON_CLOSE, 13.0, theme.text_muted)),
                     ),
             )
-            .child(list)
+            .child(wrap_v_scroll(
+                list,
+                &self.scroll_handle("modal:ops-detail"),
+                false,
+                theme,
+            ))
     }
 
     fn render_connection_history_modal(
@@ -5049,7 +6812,12 @@ impl HyperShellWorkspace {
                             .child(icon(ICON_CLOSE, 14.0, theme.text_muted)),
                     ),
             )
-            .child(list)
+            .child(wrap_v_scroll(
+                list,
+                &self.scroll_handle("modal:conn-history"),
+                false,
+                theme,
+            ))
             .child(footer)
     }
 
@@ -5787,7 +7555,12 @@ impl HyperShellWorkspace {
                     .text_color(rgb(theme.text_muted))
                     .child("请分别选择如何处理每个冲突文件。"),
             )
-            .child(list)
+            .child(wrap_v_scroll(
+                list,
+                &self.scroll_handle("modal:conflict-each"),
+                false,
+                theme,
+            ))
             .child(
                 div()
                     .px(px(18.0))

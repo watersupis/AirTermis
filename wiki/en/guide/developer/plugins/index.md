@@ -1,38 +1,73 @@
-# External Plugin Development
+# External Plugin Development Guide
 
-HyperShell external plugins are installed as `.hspkg` packages. They use `@hypershell/plugin-api` to register views and commands and request controlled host capabilities. They are not arbitrary Node.js plugins and do not run in a separate OS process.
+HyperShell external plugins are packaged as standard ZIP archives with the **`.hsplugin`** extension, installed under `~/.hypershell/plugins/<plugin-id>/`. By declaring permissions and UI slots in `plugin.json`, any external plugin can attach buttons and menu items to the workbench without modifying host code.
 
-## Quick start
+## 1. Quick Start (In-App Scaffold)
 
-1. Copy `plugins/templates/external-plugin/` to `plugins/external/<plugin-folder>/`.
-2. Set a unique workspace package name and a stable reverse-domain manifest ID.
-3. Declare the plugin version, API version, entry point, minimum permissions, contributions, and UI slots in `plugin.json`.
-4. Implement `plugin.activate(context)` in `src/index.ts`, using registration APIs and typed `context.host` capabilities.
-5. Dispose every registration, event listener, timer, and asynchronous resource on deactivation.
+1. Open **Plugins** from the left activity bar.
+2. Click **`+ New External Plugin Template`** to scaffold a runnable plugin under `~/.hypershell/plugins/org.hypershell.custom-plugin-N/`.
+3. Customize `plugin.json` (`name`, `version`, `permissions`, `contributions`, `command`, `args`).
+4. Refresh and restart HyperShell to see your new slot entries in the host context menu and SSH terminal toolbar.
 
-```powershell
-pnpm install
-pnpm plugin:pack -- plugins/external/my-tool
-# Or rebuild and package all external plugins (skips unchanged versions)
-pnpm plugin:pack:all
-pnpm --filter @hypershell/desktop dev
+## 2. Example `plugin.json`
+
+```json
+{
+  "id": "org.example.health-check",
+  "name": "Host Health Check",
+  "version": "0.1.0",
+  "description": "Runs a custom local diagnostic script for the selected host",
+  "builtin": false,
+  "permissions": ["local_exec", "ui_panel"],
+  "capabilities": [],
+  "contributions": [
+    {
+      "id": "health-check.host-menu",
+      "slot": "host_context_menu",
+      "label": "Run Health Check",
+      "icon": "activity",
+      "tooltip": "Execute diagnostic script via host gateway",
+      "required_permissions": ["local_exec"]
+    },
+    {
+      "id": "health-check.term-btn",
+      "slot": "terminal_toolbar",
+      "label": "Health Check",
+      "icon": "activity",
+      "required_permissions": ["local_exec"]
+    }
+  ],
+  "command": "pwsh.exe",
+  "args": [
+    "-NoLogo",
+    "-NoProfile",
+    "-Command",
+    "Write-Output \"Checked host: $env:HYPERSHELL_HOST_NAME ($env:HYPERSHELL_HOST_ID)\""
+  ]
+}
 ```
 
-Packages are written to the unified `plugins/.packages/<id>-<version>.hspkg` directory. Install the generated `.hspkg`, review permissions in **Settings > Plugins**, and verify the actual view. Source edits do not hot-reload the installed package; bump the version (or pass `-- --force`) and rebuild, package, and install/update it.
+## 3. Packaging, Batch Install & Uninstall
 
-## Implementation and acceptance
+### In-App UI
+- **Package**: Click **Pack** on any directory-based external plugin to generate `~/.hypershell/packages/<id>-<version>.hsplugin`.
+- **Multi-Select Install / Update**: Click **Install / Update Plugins (Multi-select)** to pick one or more `.hsplugin` / `.zip` files at once (existing IDs are updated; new IDs are installed).
+- **Uninstall**: Every external plugin can be uninstalled from the Plugins panel.
 
-Keep the stable plugin ID, release version, host API version, entry point, minimum permissions, and contributions consistent between `plugin.json` and runtime registration. `version` identifies installable plugin updates; `apiVersion` identifies the host API contract and does not change with every plugin release. Test the packaged plugin in the desktop app, including denied permissions, view closure, invalid input, and cleanup after disable/uninstall.
+### CLI Commands
+```powershell
+# Package a plugin directory into .hsplugin
+cargo run --bin hypershell -- --pack-plugin path/to/my-plugin --out my-plugin-0.1.0.hsplugin
 
-## Required boundaries
+# Install or update a .hsplugin package
+cargo run --bin hypershell -- --install-plugin my-plugin-0.1.0.hsplugin
 
-- Do not import Electron, Node.js, host-private source, or another plugin's private source.
-- Do not access the database, arbitrary IPC, shell, filesystem, or unrestricted network directly.
-- Request least privilege and handle denied permissions and host errors on every API path.
-- `sidebar.navigation` and `terminal.toolbar` are host-generated launch entries, not view slots for `registerView()`.
-- `workspace.tab`, `workspace.secondarySidebar`, `workspace.panel`, and `workspace.header` are view areas, subject to host contribution rules.
-- The manifest plugin version is for installable updates; `apiVersion` identifies the host API contract.
+# Uninstall an external plugin
+cargo run --bin hypershell -- --uninstall-plugin org.example.health-check
+```
 
-The packer validates the manifest and package contents and writes a `.hspkg` with a SHA-256 checksum list. A checksum is not a publisher signature.
+## 4. Versioning & Decoupling Rules
 
-For manifest fields, permissions, lifecycle, and supported UI slots, see the [plugin API reference](../plugin-api) and `packages/plugin-api/` source. The [feature catalog](../../user/features) describes shipped user-facing status; it does not replace plugin-specific tests.
+- **Independent Semver**: Every plugin starts at `0.1.0` and increments its own version (`0.1.1`, etc.) on each update. Workspace Rust plugin crates keep `Cargo.toml` and `plugin.json` in sync.
+- **Zero Coupling**: Plugins must not depend on each other or private host UI state; all UI entries and host interactions go through [`crates/plugin-api`](../plugin-api).
+- **No Credential Leakage**: Only non-secret metadata (`HYPERSHELL_HOST_ID`, `HYPERSHELL_HOST_NAME`) is injected into external plugin processes.

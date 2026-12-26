@@ -217,7 +217,7 @@ fn tool_definitions() -> Value {
     json!([
         {
             "name": "list_hosts",
-            "description": "List saved SSH hosts in HyperShell without exposing passwords or private keys.",
+            "description": "List saved SSH host aliases in HyperShell (id, name, and group only; never exposes IPs, ports, usernames, passwords, or private keys).",
             "inputSchema": { "type": "object", "properties": {} }
         },
         {
@@ -352,9 +352,6 @@ async fn handle_tool_call(
                     json!({
                         "id": h.id,
                         "name": h.name,
-                        "hostname": h.hostname,
-                        "port": h.port,
-                        "username": h.username,
                         "group": h.group_name
                     })
                 })

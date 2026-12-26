@@ -48,7 +48,6 @@ pub(crate) enum ContextAction {
     // Host actions
     OpenSshHost(String),
     OpenSftpHost(String),
-    OpenOpsHost(String, crate::workspace::OpsSubTab),
     #[allow(dead_code)]
     AddMonitorHost(String),
     EditHost(String),
@@ -72,6 +71,7 @@ pub(crate) enum ContextAction {
     CloseTab(usize),
     CloseOtherTabs(usize),
     CloseTabsRight(usize),
+    CloseOtherPaneTabs(usize),
     SplitTabRight(usize),
     SplitTabDown(usize),
     MoveTabToPane(usize, usize),
@@ -119,6 +119,12 @@ pub(crate) enum ContextAction {
     },
     OpsJumpToPid(u32),
     OpsKillPid(u32, bool),
+    // Dynamic plugin slot contribution action
+    RunPluginContribution {
+        plugin_id: String,
+        contribution_id: String,
+        host_id: Option<String>,
+    },
 }
 
 #[derive(Clone)]
@@ -216,17 +222,6 @@ impl HyperShellWorkspace {
             ContextAction::OpenSftpHost(host_id) => {
                 self.open_sftp_tab(Some(host_id), cx);
             }
-            ContextAction::OpenOpsHost(host_id, sub_tab) => {
-                self.ops_state.host_id = Some(host_id);
-                self.ops_state.sub_tab = sub_tab;
-                self.open_singleton_tab(
-                    crate::workspace::SessionKind::Ops,
-                    "Ops Center",
-                    crate::icons::ICON_BOX,
-                    cx,
-                );
-                self.ops_refresh(cx);
-            }
             ContextAction::AddMonitorHost(host_id) => {
                 if !self.monitor_state.watched_host_ids.contains(&host_id) {
                     self.monitor_state.watched_host_ids.push(host_id);
@@ -316,23 +311,18 @@ impl HyperShellWorkspace {
             ContextAction::CloseTab(tab_id) => {
                 self.close_tab(tab_id, window, cx);
             }
-            ContextAction::CloseOtherTabs(keep_id) => {
-                let ids: Vec<usize> = self
-                    .tabs
-                    .iter()
-                    .map(|t| t.id)
-                    .filter(|&id| id != keep_id)
-                    .collect();
+            ContextAction::CloseOtherTabs(pivot)
+            | ContextAction::CloseTabsRight(pivot)
+            | ContextAction::CloseOtherPaneTabs(pivot) => {
+                use crate::workspace::{TabCloseScope, tab_close_targets};
+                let scope = match action {
+                    ContextAction::CloseOtherTabs(_) => TabCloseScope::Others,
+                    ContextAction::CloseTabsRight(_) => TabCloseScope::Right,
+                    _ => TabCloseScope::OtherPanes,
+                };
+                let ids = tab_close_targets(&self.panes, pivot, scope);
                 for id in ids {
                     self.close_tab(id, window, cx);
-                }
-            }
-            ContextAction::CloseTabsRight(pivot_id) => {
-                if let Some(pos) = self.tabs.iter().position(|t| t.id == pivot_id) {
-                    let ids: Vec<usize> = self.tabs[pos + 1..].iter().map(|t| t.id).collect();
-                    for id in ids {
-                        self.close_tab(id, window, cx);
-                    }
                 }
             }
             ContextAction::SplitTabRight(tab_id) => {
@@ -558,6 +548,13 @@ impl HyperShellWorkspace {
             ContextAction::OpsKillPid(pid, force) => {
                 self.ops_kill_pid(pid, force, cx);
             }
+            ContextAction::RunPluginContribution {
+                plugin_id,
+                contribution_id,
+                host_id,
+            } => {
+                self.dispatch_host_plugin_contribution(&plugin_id, &contribution_id, host_id, cx);
+            }
         }
         cx.notify();
     }
@@ -618,18 +615,33 @@ impl HyperShellWorkspace {
             {
                 if let Some(ref hid) = menu.color_picker_host_id {
                     host_color_rendered = true;
-                    let mut dots = div().flex().items_center().gap(px(6.0)).px(px(12.0)).pb(px(4.0));
+                    let cur_hex = self
+                        .ssh_hosts
+                        .iter()
+                        .find(|h| &h.id == hid)
+                        .map(|h| h.color.as_str())
+                        .unwrap_or("");
+                    let mut dots = div().flex().items_center().gap(px(5.0)).px(px(10.0)).pb(px(4.0));
                     for (c_idx, hex) in MENU_COLORS.iter().enumerate() {
                         let c = parse_hex_color(hex, theme.success);
+                        let is_sel = cur_hex.eq_ignore_ascii_case(hex);
                         let host_id_c = hid.clone();
                         let hex_owned = (*hex).to_string();
                         dots = dots.child(
                             div()
                                 .id(("ctx-color", c_idx))
-                                .w(px(15.0))
-                                .h(px(15.0))
+                                .w(px(20.0))
+                                .h(px(20.0))
                                 .rounded_full()
-                                .bg(rgb(c))
+                                .border_1()
+                                .border_color(gpui::rgba(if is_sel {
+                                    (theme.accent << 8) | 0xff
+                                } else {
+                                    (c << 8) | 0x44
+                                }))
+                                .flex()
+                                .items_center()
+                                .justify_center()
                                 .cursor_pointer()
                                 .on_mouse_down(
                                     MouseButton::Left,
@@ -644,22 +656,29 @@ impl HyperShellWorkspace {
                                             cx,
                                         );
                                     }),
-                                ),
+                                )
+                                .child(div().w(px(13.0)).h(px(13.0)).rounded_full().bg(rgb(c))),
                         );
                     }
                     let host_id_clear = hid.clone();
+                    let is_none = cur_hex.trim().is_empty();
                     dots = dots.child(
                         div()
                             .id("ctx-color-clear")
-                            .w(px(16.0))
-                            .h(px(16.0))
+                            .w(px(20.0))
+                            .h(px(20.0))
                             .rounded_full()
                             .border_1()
-                            .border_color(rgb(theme.text_muted))
+                            .border_color(rgb(if is_none {
+                                theme.accent
+                            } else {
+                                theme.border
+                            }))
+                            .bg(rgb(theme.bg_canvas))
                             .flex()
                             .items_center()
                             .justify_center()
-                            .text_size(px(10.0))
+                            .text_size(px(11.0))
                             .text_color(rgb(theme.text_muted))
                             .cursor_pointer()
                             .on_mouse_down(
@@ -676,7 +695,7 @@ impl HyperShellWorkspace {
                                     );
                                 }),
                             )
-                            .child("×"),
+                            .child("⊘"),
                     );
                     list = list
                         .child(div().my(px(3.0)).h(px(1.0)).w_full().bg(rgb(theme.border)))
@@ -891,6 +910,9 @@ impl HyperShellWorkspace {
                 .absolute()
                 .inset_0()
                 .occlude()
+                .on_scroll(|_ev: &gpui::ScrollEvent, _w, cx| {
+                    cx.stop_propagation();
+                })
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _ev, _window, cx| {

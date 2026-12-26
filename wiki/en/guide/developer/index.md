@@ -1,20 +1,20 @@
 # Developer Guide
 
-This guide is for HyperShell contributors and plugin authors. Source code, manifests, schemas, workspace scripts, and tests define current behavior; the guide explains how to understand and verify them.
+This guide is for HyperShell contributors and plugin authors. The Cargo workspace source, `plugin.json` manifests, and automated checks are the source of truth for current behavior.
 
-## Development paths
+## Developer Paths
 
-- [Environment and startup](./getting-started): install the workspace, run the app, and rebuild native modules for Electron.
-- [Architecture and code map](./architecture): understand Electron, Workbench, platform services, and plugin boundaries.
-- [IPC and process boundaries](./ipc-reference) and [data model and migrations](./data-model): locate cross-process contracts and persistence sources of truth.
-- [Configuration and environment](./configuration): find development, test, and packaging variables.
-- [External plugin development](./plugins/): create, authorize, package, and install a plugin from the template.
-- [Plugin API and slots](./plugin-api): review manifest permissions and supported UI contributions.
-- [Build, test, and package](./build-test): run validation and build the desktop app or plugin packages.
-- [Decision history](./decision-history): review useful design context, not a current roadmap.
+- [Getting Started](./getting-started): Install the Rust toolchain and launch the desktop app, `--sftp-only`, or `--mcp-only`.
+- [Architecture & Code Map](./architecture): Cargo workspace crates, GPUI 0.3 rendering, and zero-coupling plugin slots.
+- [MCP & CLI Reference](./ipc-reference) and [Data Model & Storage](./data-model): Native HTTP MCP API, CLI flags, and SQLite schema.
+- [Configuration & Data Directory](./configuration): `~/.hypershell/` layout and `AppSettings` conventions.
+- [External Plugin Development](./plugins/): In-app scaffolding, `PluginSlot` declarations, `.hsplugin` packaging, and batch install/update.
+- [Plugin API & Extension Slots](./plugin-api): `crates/plugin-api` permission model, slots, and security boundaries.
+- [Build, Test & Release](./build-test): `cargo check`, `cargo test`, and release packaging.
+- [Decision History](./decision-history): Architectural rationale behind the Rust + GPUI rewrite and plugin decoupling.
 
-## Core conventions
+## Engineering Rules
 
-- Keep plugin-specific behavior, UI, state, and tests in the owning plugin directory. The host provides generic capabilities and must not add plugin-ID business branches.
-- When adding a host API, update its types, schema, authorization, lifecycle cleanup, and tests together.
-- Do not treat historical plans, design files, or old test counts as current implementation facts.
+- **Independent Plugin Versioning**: Every plugin starts at `0.1.0` and increments its own version (`Cargo.toml` + `plugin.json`) on each change.
+- **Zero Coupling & Least Privilege**: Never hardcode plugin IDs in `crates/ui` and never couple plugins directly to each other; register UI entries via `PluginSlot` and guard execution via `PluginPermission`.
+- **Backward-Compatible Settings**: Always annotate new `AppSettings` fields with `#[serde(default)]`.

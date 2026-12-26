@@ -1,4 +1,6 @@
 pub mod config;
+pub mod duration;
+pub use duration::format_uptime;
 pub mod i18n;
 pub mod theme;
 
@@ -9,4 +11,7 @@ pub use config::{
     load_settings, load_ssh_hosts, resolve_file_type_label, save_settings,
 };
 pub use i18n::{Locale, t};
-pub use theme::{AppTheme, TerminalPalette, ThemeId, ThemeVariant, all_themes, theme_by_id};
+pub use theme::{
+    AppTheme, BuiltinTerminalTheme, CustomTerminalTheme, TerminalPalette, ThemeId, ThemeVariant,
+    all_themes, builtin_terminal_themes, resolve_terminal_palette, theme_by_id,
+};

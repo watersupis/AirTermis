@@ -28,6 +28,21 @@ pub struct Storage {
 }
 
 impl Storage {
+    pub fn backup_to(&self, path: &Path) -> Result<()> {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let conn = self.conn.lock();
+        conn.backup(rusqlite::MAIN_DB, path, None::<fn(rusqlite::backup::Progress)>)
+            .with_context(|| format!("Failed to back up database to {:?}", path))
+    }
+
+    pub fn restore_from(&self, path: &Path) -> Result<()> {
+        let mut conn = self.conn.lock();
+        conn.restore(rusqlite::MAIN_DB, path, None::<fn(rusqlite::backup::Progress)>)
+            .with_context(|| format!("Failed to restore database from {:?}", path))
+    }
+
     pub fn open_default() -> Result<Self> {
         let path = db_path();
         if let Some(parent) = path.parent() {
@@ -55,7 +70,7 @@ impl Storage {
                 port INTEGER NOT NULL DEFAULT 22,
                 username TEXT NOT NULL,
                 group_name TEXT NOT NULL DEFAULT 'UNGROUPED',
-                color TEXT NOT NULL DEFAULT '#059669',
+                color TEXT NOT NULL DEFAULT '',
                 password TEXT,
                 identity_file TEXT,
                 passphrase TEXT,
@@ -126,7 +141,7 @@ impl Storage {
             "purple" => "#7c3aed",
             "pink" => "#db2777",
             hex if hex.starts_with('#') => return hex.to_string(),
-            _ => "#059669",
+            _ => "",
         }
         .to_string()
     }
@@ -193,6 +208,87 @@ impl Storage {
                 &format!("Imported {imported} host(s) from Electron HyperShell DB"),
                 Some(&src_path.display().to_string()),
             );
+        }
+        Ok(imported)
+    }
+
+    pub fn import_sshmanager_database(&self, path: &Path) -> Result<usize> {
+        let source = Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        let mut table_stmt = source.prepare(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+        )?;
+        let tables = table_stmt
+            .query_map([], |row| row.get::<_, String>(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        drop(table_stmt);
+
+        let mut imported = 0;
+        for table in tables {
+            let escaped = table.replace('"', "\"\"");
+            let pragma = format!("PRAGMA table_info(\"{escaped}\")");
+            let mut columns_stmt = source.prepare(&pragma)?;
+            let columns = columns_stmt
+                .query_map([], |row| row.get::<_, String>(1))?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            drop(columns_stmt);
+            let normalized: Vec<String> = columns
+                .iter()
+                .map(|name| name.to_ascii_lowercase().replace(['_', '-', ' '], ""))
+                .collect();
+            let find = |candidates: &[&str]| {
+                normalized
+                    .iter()
+                    .position(|name| candidates.iter().any(|candidate| name == candidate))
+            };
+            let Some(host_col) = find(&["hostname", "host", "address", "ip", "serveraddress"]) else {
+                continue;
+            };
+            let name_col = find(&["name", "title", "alias", "servername"]);
+            let port_col = find(&["port", "portnumber"]);
+            let user_col = find(&["username", "user", "login"]);
+            let group_col = find(&["group", "groupname", "folder"]);
+            let key_col = find(&["identityfile", "privatekey", "keyfile"]);
+            let query = format!("SELECT * FROM \"{escaped}\"");
+            let mut stmt = source.prepare(&query)?;
+            let mut rows = stmt.query([])?;
+            while let Some(row) = rows.next()? {
+                let read = |index: Option<usize>| -> Option<String> {
+                    let value = row.get_ref(index?).ok()?;
+                    match value {
+                        rusqlite::types::ValueRef::Null => None,
+                        rusqlite::types::ValueRef::Text(text) => Some(String::from_utf8_lossy(text).trim().to_string()),
+                        rusqlite::types::ValueRef::Integer(number) => Some(number.to_string()),
+                        rusqlite::types::ValueRef::Real(number) => Some(number.to_string()),
+                        rusqlite::types::ValueRef::Blob(_) => None,
+                    }
+                };
+                let Some(hostname) = read(Some(host_col)).filter(|value| !value.is_empty()) else {
+                    continue;
+                };
+                let name = read(name_col).filter(|value| !value.is_empty()).unwrap_or_else(|| hostname.clone());
+                let port = read(port_col).and_then(|value| value.parse().ok()).unwrap_or(22);
+                let username = read(user_col).filter(|value| !value.is_empty()).unwrap_or_else(|| "root".into());
+                let host = SshHostEntry {
+                    id: Uuid::new_v4().to_string(),
+                    name,
+                    hostname,
+                    port,
+                    username,
+                    group_name: read(group_col).filter(|value| !value.is_empty()).unwrap_or_else(|| "UNGROUPED".into()),
+                    color: String::new(),
+                    password: None,
+                    identity_file: read(key_col).filter(|value| !value.is_empty()),
+                    passphrase: None,
+                };
+                self.upsert_host(&host)?;
+                imported += 1;
+            }
+            if imported > 0 {
+                break;
+            }
         }
         Ok(imported)
     }
@@ -314,11 +410,7 @@ impl Storage {
         } else {
             host.group_name.trim()
         };
-        let color = if host.color.trim().is_empty() {
-            "#059669"
-        } else {
-            host.color.trim()
-        };
+        let color = host.color.trim();
         self.conn.lock().execute(
             "INSERT INTO hosts (id, name, hostname, port, username, group_name, color, password, identity_file, passphrase, created_at, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11)
