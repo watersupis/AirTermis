@@ -15,7 +15,7 @@ use std::path::PathBuf;
 
 impl OxTermisWorkspace {
     pub(crate) fn open_sftp_tab(&mut self, host_id: Option<String>, cx: &mut Context<Self>) {
-        self.open_sftp_tab_at(host_id, None, cx);
+        self.open_sftp_tab_with_dirs(host_id, None, None, cx);
     }
 
     pub(crate) fn open_sftp_tab_at(
@@ -24,12 +24,18 @@ impl OxTermisWorkspace {
         remote_dir_override: Option<String>,
         cx: &mut Context<Self>,
     ) {
+        self.open_sftp_tab_with_dirs(host_id, None, remote_dir_override, cx);
+    }
+
+    pub(crate) fn open_sftp_tab_with_dirs(
+        &mut self,
+        host_id: Option<String>,
+        local_dir_override: Option<String>,
+        remote_dir_override: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
         let resolved_host = host_id
             .or_else(|| self.ssh_hosts.first().map(|h| h.id.clone()));
-
-        if let Some(id) = resolved_host.as_deref() {
-            self.sftp_check_hash_tool_once(id, cx);
-        }
 
         // Normalize optional remote_dir_override (expand ~ using host username)
         let resolved_override = remote_dir_override.and_then(|raw| {
@@ -99,7 +105,15 @@ impl OxTermisWorkspace {
             .map(|h| format!("SFTP · {}", h.name))
             .unwrap_or_else(|| t(self.settings.locale, "SFTP File Manager").to_string());
 
-        let home_dir = {
+        let home_dir = if let Some(ov_local) = local_dir_override
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(PathBuf::from)
+            .filter(|p| p.is_dir())
+        {
+            ov_local
+        } else {
             let cfg_local = self.settings.sftp.default_local_dir.trim();
             if !cfg_local.is_empty() {
                 let candidate = if let Some(rest) = cfg_local
@@ -437,28 +451,20 @@ impl OxTermisWorkspace {
                     cx.notify();
                     return;
                 }
-                let raw = if bytes.len() > 65_536 {
+                let raw = if bytes.len() > 512 * 1024 {
                     format!(
-                        "{}\n\n... [已截断，共 {} B]",
-                        String::from_utf8_lossy(&bytes[..65_536]),
+                        "{}\n\n... [文件过大，仅加载前 512 KB，共 {} B]",
+                        String::from_utf8_lossy(&bytes[..512 * 1024]),
                         bytes.len()
                     )
                 } else {
                     String::from_utf8_lossy(&bytes).into_owned()
                 };
                 let text = raw.replace('\0', "");
-                let can_inline_edit = !text.contains('\n') && text.chars().count() <= 4096;
                 if let Some(s) = self.sftp_state_mut(tab_id) {
-                    if can_inline_edit {
-                        let inp = s.preview_edit_input.clone();
-                        let t_c = text.clone();
-                        inp.update(cx, |i, cx| i.set_value(t_c, cx));
-                    }
-                    s.preview_file = Some((path_str.clone(), text));
-                    s.preview_is_local = true;
-                    s.preview_editing = can_inline_edit;
-                    s.status = format!("预览本地文件: {path_str} ({} B)", bytes.len());
+                    s.status = format!("编辑本地文件: {path_str} ({} B)", bytes.len());
                 }
+                self.open_sftp_file_editor_modal(tab_id, path_str, true, text, cx);
             }
             Err(e) => {
                 self.push_toast(
@@ -905,6 +911,74 @@ impl OxTermisWorkspace {
                 s.selected_remote_set.clear();
                 self.sftp_refresh_remote(tab_id, cx);
                 return;
+            }
+        }
+        cx.notify();
+    }
+
+    /// 将主窗口中的 SFTP 标签页拆出到独立 `oxtermis-sftp` 窗口并关闭主窗口中的该标签页。
+    pub(crate) fn detach_sftp_tab_to_standalone(
+        &mut self,
+        tab_id: usize,
+        window: &mut gpui::Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(state) = self.sftp_state(tab_id) else {
+            return;
+        };
+        let payload = crate::workspace::SftpTabHandoff {
+            host_id: state.host_id.clone(),
+            local_dir: state.local_dir.display().to_string(),
+            remote_dir: state.remote_dir.clone(),
+        };
+        match crate::workspace::send_handoff_to_sftp(&payload) {
+            Ok(()) => {
+                self.close_tab(tab_id, window, cx);
+                self.push_toast(
+                    ToastLevel::Success,
+                    "已拆出到独立 SFTP 窗口",
+                    "标签页已转移至 OxTermis SFTP",
+                    cx,
+                );
+            }
+            Err(err) => {
+                self.push_toast(ToastLevel::Error, "拆出 SFTP 标签页失败", err, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    /// 将独立 `oxtermis-sftp` 中的 SFTP 标签页移回 `OxTermis` 主窗口；若无剩余标签页则自动关闭独立窗口。
+    pub(crate) fn dock_sftp_tab_to_main(
+        &mut self,
+        tab_id: usize,
+        window: &mut gpui::Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(state) = self.sftp_state(tab_id) else {
+            return;
+        };
+        let payload = crate::workspace::SftpTabHandoff {
+            host_id: state.host_id.clone(),
+            local_dir: state.local_dir.display().to_string(),
+            remote_dir: state.remote_dir.clone(),
+        };
+        match crate::workspace::send_handoff_to_main(&payload) {
+            Ok(()) => {
+                self.close_tab(tab_id, window, cx);
+                if self.sftp_only && self.tabs.is_empty() {
+                    cx.quit();
+                    return;
+                }
+                self.push_toast(
+                    ToastLevel::Success,
+                    "已移回 OxTermis 主窗口",
+                    "标签页已转移至主程序",
+                    cx,
+                );
+            }
+            Err(err) => {
+                self.push_toast(ToastLevel::Error, "移回主窗口失败", err, cx);
             }
         }
         cx.notify();

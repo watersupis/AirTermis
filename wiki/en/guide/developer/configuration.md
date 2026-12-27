@@ -1,6 +1,6 @@
 # Configuration & Data Directory
 
-OxTermis v0.4.0 stores all local settings, SQLite databases, bookmarks, workspace presets, and installed external plugins under `~/.oxtermis/` (retained for backward compatibility with existing installations).
+OxTermis v1.0.0 stores all local settings, SQLite databases, bookmarks, workspace presets, and installed external plugins under `~/.oxtermis/` (retained for backward compatibility with existing installations).
 
 ## Directory Layout
 

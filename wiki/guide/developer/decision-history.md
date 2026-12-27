@@ -2,12 +2,12 @@
 
 本页记录影响当前 OxTermis 架构的关键演进决策，帮助贡献者理解设计取舍。
 
-## 1. 从 Electron / TypeScript 迁移至原生 Rust + GPUI（v0.4.0）
+## 1. 从 Electron / TypeScript 迁移至原生 Rust + GPUI（v1.0.0）
 - **背景**：旧版 v0.3.3 基于 Electron + React + xterm.js + Node.js，存在较高常驻内存占用、原生模块 ABI 重建复杂及多进程 IPC 序列化开销。
 - **决策**：采用纯 Rust Workspace + `gpui 0.3` + `alacritty_terminal 0.26` + `russh 0.66` + `russh-sftp 4.0` + `rusqlite 0.44` 重构；旧版 v0.3.3 完整归档于 `legacy/electron` 分支与 `v0.3.3-electron-archive` 标签。
 - **收益**：单原生二进制启动、无 Chromium 开销、无黑窗运行，且保持 `~/.oxtermis/` 数据向后兼容。
 
-## 2. 零耦合插件槽位与独立版本体系（v0.4.0）
+## 2. 零耦合插件槽位与独立版本体系（v1.0.0）
 - **背景**：早期版本存在主 UI 硬编码插件 ID、跨插件按钮耦合及所有插件共享主工程版本号的问题。
 - **决策**：
   - 在 `crates/plugin-api` 中确立 `PluginPermission`、`PluginCapability`、`PluginSlot`、`PluginContribution` 与 `HostContext` 权限网关。

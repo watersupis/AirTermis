@@ -44,3 +44,6 @@ desktop.ini
 .worktrees/
 docs/plans/
 docs/_archive/
+AGENTS.md
+CHANGELOG.md
+CONTEXT.md

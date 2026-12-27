@@ -1,6 +1,6 @@
 # User Guide
 
-OxTermis v0.4.0 is a native desktop SSH operations workbench built with **Rust + GPUI**. Manage SSH hosts, local shells, and WSL distros alongside dual-pane SFTP, SSH tunnels, a native HTTP MCP server, multiline Quick Commands with Broadcast, and modular `.hsplugin` extensions.
+OxTermis v1.0.0 is a native desktop SSH operations workbench built with **Rust + GPUI**. Manage SSH hosts, local shells, and WSL distros alongside dual-pane SFTP, SSH tunnels, a native HTTP MCP server, multiline Quick Commands with Broadcast, and modular `.hsplugin` extensions.
 
 ## Getting Started
 
@@ -8,7 +8,7 @@ OxTermis v0.4.0 is a native desktop SSH operations workbench built with **Rust +
 - [Local Shells & Serial](./local-and-serial): Auto-detect PowerShell / CMD / WSL and configure custom local profiles.
 - [Settings & Data](./settings): Configure themes, terminal options, SFTP transfer policies, MCP server, and SQLite backups.
 - [Features & Plugin Catalog](./features): Full feature matrix, built-in/external plugin list, and versioning rules.
-- [Releases](./releases): Highlights of the v0.4.0 Rust + GPUI rewrite and legacy archive info.
+- [Releases](./releases): Highlights of the v1.0.0 Rust + GPUI rewrite and legacy archive info.
 - [Troubleshooting](./troubleshooting): Diagnose SSH/SFTP, IME input, MCP auth, and plugin lifecycle issues.
 
 ## Common Workflows

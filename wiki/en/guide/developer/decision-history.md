@@ -1,12 +1,12 @@
 # Decision History
 
-Key architectural decisions shaping OxTermis v0.4.0.
+Key architectural decisions shaping OxTermis v1.0.0.
 
-## 1. Native Rust + GPUI Rewrite (v0.4.0)
+## 1. Native Rust + GPUI Rewrite (v1.0.0)
 - **Context**: Legacy v0.3.3 (Electron + React + xterm.js) incurred high memory overhead, native Node ABI rebuild friction, and cross-process IPC serialization costs.
 - **Decision**: Rebuilt on a pure Rust workspace (`gpui 0.3`, `alacritty_terminal 0.26`, `russh 0.66`, `russh-sftp 4.0`, `rusqlite 0.44`), archiving v0.3.3 on branch `legacy/electron` and tag `v0.3.3-electron-archive`.
 
-## 2. Zero-Coupling Plugin Slots & Independent Semver (v0.4.0)
+## 2. Zero-Coupling Plugin Slots & Independent Semver (v1.0.0)
 - **Context**: Earlier builds hardcoded plugin IDs in the host UI, allowed cross-plugin buttons, and coupled all plugin versions to the main app version.
 - **Decision**:
   - Defined `PluginPermission`, `PluginCapability`, `PluginSlot`, `PluginContribution`, and `HostContext` in `crates/plugin-api`.

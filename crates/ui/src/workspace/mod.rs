@@ -1,6 +1,10 @@
 //! 主工作区核心结构体 `OxTermisWorkspace`、初始化构造（含 `SftpOnly` 隔离）与单元测试。
 
 mod actions;
+mod handoff;
+pub(crate) use handoff::{
+    DragSftpTab, SftpTabHandoff, send_handoff_to_main, send_handoff_to_sftp,
+};
 #[cfg(feature = "full")]
 mod ops_actions;
 #[cfg(feature = "full")]
@@ -21,7 +25,7 @@ use crate::icons::{
     ICON_GITHUB, ICON_GLOBE, ICON_GRID, ICON_LIST, ICON_LOGS, ICON_MAXIMIZE, ICON_MINIMIZE,
     ICON_MOON, ICON_MORE_HORIZONTAL, ICON_NETWORK, ICON_PLUS, ICON_POWERSHELL, ICON_PUZZLE,
     ICON_RECORD, ICON_RESTORE, ICON_SEARCH, ICON_SERVER, ICON_SETTINGS, ICON_SUN, ICON_TERMINAL,
-    ICON_TEXT_LOG, ICON_TRIANGLE_LEFT, ICON_TRIANGLE_RIGHT, ICON_WSL, icon,
+    ICON_TEXT_LOG, ICON_TRIANGLE_LEFT, ICON_TRIANGLE_RIGHT, ICON_WSL, icon, oxtermis_logo_badge,
 };
 #[cfg(feature = "full")]
 use crate::right_sidebar::{
@@ -78,7 +82,7 @@ use oxtermis_ssh::spawn_ssh_session;
 use oxtermis_storage::Storage;
 #[cfg(feature = "full")]
 use oxtermis_terminal::{
-    LocalShellProfile, NativeTerminalView, TerminalOptions, detect_local_shells, spawn_local_pty,
+    LocalShellProfile, NativeTerminalView, TerminalOptions, detect_local_shells,
 };
 #[cfg(feature = "full")]
 use portable_pty::{Child, PtySize};
@@ -119,6 +123,7 @@ pub struct OxTermisWorkspace {
     pub(crate) active_tunnels: HashMap<String, TunnelHandle>,
     pub(crate) logs: Vec<SystemLogEntry>,
     pub(crate) global_sftp_logs: Vec<GlobalSftpOpRecord>,
+    #[allow(dead_code)]
     pub(crate) sftp_hash_checked_hosts: HashSet<String>,
     pub(crate) sftp_hash_helpers: HashMap<String, PathBuf>,
     pub(crate) next_sftp_log_id: u64,
@@ -181,6 +186,7 @@ pub struct OxTermisWorkspace {
     pub(crate) sftp_default_local_dir_input: Entity<TextInput>,
     pub(crate) sftp_default_remote_dir_input: Entity<TextInput>,
     pub(crate) mcp_port_input: Entity<TextInput>,
+    pub(crate) mcp_denied_commands_input: Entity<TextInput>,
     pub(crate) mcp_token_visible: bool,
     pub(crate) toasts: Vec<ToastItem>,
     pub(crate) next_toast_id: u64,
@@ -190,6 +196,8 @@ pub struct OxTermisWorkspace {
     pub(crate) sftp_split_ratio: f32,
     pub(crate) sftp_drawer_height: f32,
     pub(crate) active_resize: Option<ActiveResize>,
+    pub(crate) dragging_sftp_tab: Option<(usize, bool)>,
+    pub(crate) sftp_missing_sha_hosts: HashMap<String, String>,
     pub(crate) welcome_quick_connect: bool,
     pub(crate) welcome_qc_host: Entity<TextInput>,
     pub(crate) welcome_qc_port: Entity<TextInput>,
@@ -198,10 +206,27 @@ pub struct OxTermisWorkspace {
 }
 
 impl OxTermisWorkspace {
+    /// 以默认完整桌面工作台模式创建 `OxTermisWorkspace` 实例。
+    ///
+    /// # 参数
+    /// - `window` (`&mut Window`)
+    /// - `cx` (`&mut Context<Self>`)
+    ///
+    /// # 返回
+    /// - `Self`
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         Self::new_with_mode(LaunchMode::Normal, window, cx)
     }
 
+    /// 按指定启动模式（完整模式或独立 SFTP 模式）初始化工作台状态与后台任务。
+    ///
+    /// # 参数
+    /// - `mode` (`LaunchMode`)
+    /// - `_window` (`&mut Window`)
+    /// - `cx` (`&mut Context<Self>`)
+    ///
+    /// # 返回
+    /// - `Self`
     pub fn new_with_mode(mode: LaunchMode, _window: &mut Window, cx: &mut Context<Self>) -> Self {
         let is_sftp_only = matches!(mode, LaunchMode::SftpOnly { .. });
         let storage = Storage::open_default().expect("Failed to open SQLite database");
@@ -308,6 +333,12 @@ impl OxTermisWorkspace {
         let mcp_port_input = cx.new(|cx| {
             TextInput::new("17891", cx).with_value(init_mcp_port)
         });
+        let mcp_denied_commands_input = cx.new(|cx| {
+            TextInput::new(
+                "输入要拦截的指令关键字，如 rm -rf /、shutdown（支持逗号分隔）",
+                cx,
+            )
+        });
         let saved_workspaces = load_workspace_presets();
         let sftp_bookmarks = load_sftp_bookmarks();
         let recoverable_sessions = if is_sftp_only {
@@ -339,7 +370,7 @@ impl OxTermisWorkspace {
             selected_host_id: None,
             sftp_bookmarks,
             plugins,
-            plugins_builtin_expanded: true,
+            plugins_builtin_expanded: false,
             plugins_external_expanded: true,
             plugin_status: None,
             plugins_pending_restart: false,
@@ -455,6 +486,7 @@ impl OxTermisWorkspace {
             sftp_default_local_dir_input,
             sftp_default_remote_dir_input,
             mcp_port_input,
+            mcp_denied_commands_input,
             mcp_token_visible: false,
             toasts: Vec::new(),
             next_toast_id: 1,
@@ -464,6 +496,8 @@ impl OxTermisWorkspace {
             sftp_split_ratio: 0.5,
             sftp_drawer_height: 150.0,
             active_resize: None,
+            dragging_sftp_tab: None,
+            sftp_missing_sha_hosts: HashMap::new(),
             welcome_quick_connect: false,
             welcome_qc_host: cx.new(|cx| TextInput::new("主机名或 IP 地址", cx)),
             welcome_qc_port: cx.new(|cx| TextInput::new("22", cx).with_value("22")),
@@ -501,21 +535,147 @@ impl OxTermisWorkspace {
 
         match mode {
             LaunchMode::SftpOnly { host } => {
-                let target_id = host.and_then(|key| {
-                    workspace
-                        .ssh_hosts
-                        .iter()
-                        .find(|h| h.id == key || h.name.eq_ignore_ascii_case(&key))
-                        .map(|h| h.id.clone())
-                });
-                workspace.open_sftp_tab(target_id, cx);
+                if host.is_some() || !handoff::has_pending_handoffs(true) {
+                    let target_id = host.and_then(|key| {
+                        workspace
+                            .ssh_hosts
+                            .iter()
+                            .find(|h| h.id == key || h.name.eq_ignore_ascii_case(&key))
+                            .map(|h| h.id.clone())
+                    });
+                    workspace.open_sftp_tab(target_id, cx);
+                }
             }
             LaunchMode::Normal => {
                 // Start cleanly on the Welcome Screen (matching Electron OxTermis!)
             }
         }
 
+        // Cross-process SFTP tab handoff watcher (supports tear-out to oxtermis-sftp & dock-back to oxtermis)
+        cx.spawn(async move |this, cx| {
+            loop {
+                let pending = handoff::poll_handoffs(is_sftp_only);
+                if !pending.is_empty() {
+                    let res = this.update(cx, |this, cx| {
+                        for item in pending {
+                            let local_ov = (!item.local_dir.trim().is_empty()).then_some(item.local_dir);
+                            let remote_ov = (!item.remote_dir.trim().is_empty()).then_some(item.remote_dir);
+                            this.open_sftp_tab_with_dirs(item.host_id, local_ov, remote_ov, cx);
+                        }
+                        this.push_toast(
+                            ToastLevel::Info,
+                            "已接收 SFTP 标签页",
+                            if is_sftp_only {
+                                "已从主窗口拆出到独立 SFTP 窗口"
+                            } else {
+                                "已从独立 SFTP 窗口移回主窗口"
+                            },
+                            cx,
+                        );
+                        cx.notify();
+                    });
+                    if res.is_err() {
+                        break;
+                    }
+                }
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(300))
+                    .await;
+            }
+        })
+        .detach();
+
+        // Background periodic auto-backup task (keeps at most 5 auto backups; never deletes manual backups)
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_secs(5))
+                .await;
+            loop {
+                let job = this.update(cx, |this, _cx| {
+                    if this.settings.auto_backup_enabled {
+                        Some((
+                            this.storage.clone(),
+                            this.settings.auto_backup_interval_hours.max(1),
+                        ))
+                    } else {
+                        None
+                    }
+                });
+                match job {
+                    Ok(Some((storage, interval_hours))) => {
+                        let _ = cx
+                            .background_executor()
+                            .spawn(async move {
+                                run_auto_backup_if_due(&storage, interval_hours);
+                            })
+                            .await;
+                    }
+                    Err(_) => break,
+                    _ => {}
+                }
+                cx.background_executor()
+                    .timer(std::time::Duration::from_secs(300))
+                    .await;
+            }
+        })
+        .detach();
+
         workspace
+    }
+}
+
+const AUTO_BACKUP_PREFIX: &str = "oxtermis-auto-backup-";
+const MAX_AUTO_BACKUPS: usize = 5;
+
+/// 按配置间隔执行一次定时自动备份，并仅清理超出 5 份上限的最旧自动备份（不影响手动备份）。
+pub(crate) fn run_auto_backup_if_due(storage: &Storage, interval_hours: u32) {
+    let bak_dir = oxtermis_core::config_dir().join("backups");
+    let _ = std::fs::create_dir_all(&bak_dir);
+
+    let mut auto_files: Vec<(std::path::PathBuf, std::time::SystemTime)> = Vec::new();
+    if let Ok(rd) = std::fs::read_dir(&bak_dir) {
+        for entry in rd.flatten() {
+            let p = entry.path();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with(AUTO_BACKUP_PREFIX)
+                && p.extension().and_then(|e| e.to_str()) == Some("db")
+            {
+                let mtime = entry
+                    .metadata()
+                    .ok()
+                    .and_then(|m| m.modified().ok())
+                    .unwrap_or(std::time::UNIX_EPOCH);
+                auto_files.push((p, mtime));
+            }
+        }
+    }
+    auto_files.sort_by(|a, b| b.1.cmp(&a.1));
+
+    let interval = std::time::Duration::from_secs(u64::from(interval_hours.max(1)) * 3600);
+    let due = auto_files
+        .first()
+        .map(|(_, latest)| {
+            std::time::SystemTime::now()
+                .duration_since(*latest)
+                .map(|el| el >= interval)
+                .unwrap_or(true)
+        })
+        .unwrap_or(true);
+
+    if due {
+        let dest = bak_dir.join(format!(
+            "{AUTO_BACKUP_PREFIX}{}.db",
+            chrono::Local::now().format("%Y-%m-%dT%H-%M-%S")
+        ));
+        if storage.backup_to(&dest).is_ok() {
+            auto_files.insert(0, (dest, std::time::SystemTime::now()));
+        }
+    }
+
+    if auto_files.len() > MAX_AUTO_BACKUPS {
+        for (old_path, _) in auto_files.iter().skip(MAX_AUTO_BACKUPS) {
+            let _ = std::fs::remove_file(old_path);
+        }
     }
 }
 

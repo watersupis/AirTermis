@@ -1421,6 +1421,28 @@ impl OxTermisWorkspace {
                     );
                 }
 
+                let sha_missing_banner: Option<String> = if self.settings.sftp.verify_upload_sha256
+                    && matches!(
+                        batch.direction,
+                        SftpTransferDirection::Upload | SftpTransferDirection::Download
+                    ) {
+                    sftp_state.host_id.as_ref().and_then(|hid| {
+                        self.sftp_missing_sha_hosts.get(hid).map(|install_cmd| {
+                            let hname = self
+                                .ssh_hosts
+                                .iter()
+                                .find(|h| h.id == *hid)
+                                .map(|h| h.name.as_str())
+                                .unwrap_or("远程主机");
+                            format!(
+                                "当前已开启传输 SHA-256 验证，{hname} 中未发现 SHA-256 工具，建议安装：{install_cmd}"
+                            )
+                        })
+                    })
+                } else {
+                    None
+                };
+
                 root = root.child(
                     div()
                         .absolute()
@@ -1444,6 +1466,18 @@ impl OxTermisWorkspace {
                                 .flex()
                                 .flex_col()
                                 .gap(px(10.0))
+                                .children(sha_missing_banner.map(|msg| {
+                                    div()
+                                        .px(px(8.0))
+                                        .py(px(5.0))
+                                        .rounded(px(5.0))
+                                        .bg(rgba((theme_c.danger << 8) | 0x16))
+                                        .border_1()
+                                        .border_color(rgba((theme_c.danger << 8) | 0x55))
+                                        .text_size(px(10.5))
+                                        .text_color(rgb(theme_c.danger))
+                                        .child(msg)
+                                }))
                                 .child(
                                     div()
                                         .flex()

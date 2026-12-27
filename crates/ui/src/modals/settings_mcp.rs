@@ -390,8 +390,7 @@ impl OxTermisWorkspace {
                     MouseButton::Left,
                     cx.listener(|this, _ev, _w, cx| {
                         this.settings.mcp.allow_remote_exec = !this.settings.mcp.allow_remote_exec;
-                        this.persist_settings();
-                        cx.notify();
+                        this.restart_mcp_server(cx);
                     }),
                 ),
             )
@@ -406,8 +405,7 @@ impl OxTermisWorkspace {
                     MouseButton::Left,
                     cx.listener(|this, _ev, _w, cx| {
                         this.settings.mcp.allow_local_exec = !this.settings.mcp.allow_local_exec;
-                        this.persist_settings();
-                        cx.notify();
+                        this.restart_mcp_server(cx);
                     }),
                 ),
             )
@@ -422,8 +420,7 @@ impl OxTermisWorkspace {
                     MouseButton::Left,
                     cx.listener(|this, _ev, _w, cx| {
                         this.settings.mcp.allow_file_read = !this.settings.mcp.allow_file_read;
-                        this.persist_settings();
-                        cx.notify();
+                        this.restart_mcp_server(cx);
                     }),
                 ),
             )
@@ -438,11 +435,256 @@ impl OxTermisWorkspace {
                     MouseButton::Left,
                     cx.listener(|this, _ev, _w, cx| {
                         this.settings.mcp.allow_file_write = !this.settings.mcp.allow_file_write;
-                        this.persist_settings();
-                        cx.notify();
+                        this.restart_mcp_server(cx);
                     }),
                 ),
             )
+            // 指令拒绝规则分区
+            .child(div().h(px(1.0)).bg(rgb(theme.border)))
+            .child({
+                let active_rules: Vec<String> = self
+                    .settings
+                    .mcp
+                    .denied_commands
+                    .iter()
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty() && !s.starts_with('#'))
+                    .collect();
+                let active_count = active_rules.len();
+
+                let mut chips_wrap = div().flex().flex_wrap().gap(px(6.0));
+                if active_rules.is_empty() {
+                    chips_wrap = chips_wrap.child(
+                        div()
+                            .text_size(px(11.0))
+                            .text_color(rgb(theme.text_muted))
+                            .child("暂无拒绝规则，可输入关键字点击「添加」，或点击「填入推荐」一键启用高危/防泄露拦截"),
+                    );
+                } else {
+                    for (idx, rule) in active_rules.iter().enumerate() {
+                        let rule_for_del = rule.clone();
+                        chips_wrap = chips_wrap.child(
+                            div()
+                                .id(("mcp-deny-chip", idx))
+                                .px(px(8.0))
+                                .py(px(3.0))
+                                .rounded(px(5.0))
+                                .bg(rgb(theme.bg_surface))
+                                .border_1()
+                                .border_color(rgb(theme.border))
+                                .flex()
+                                .items_center()
+                                .gap(px(6.0))
+                                .child(
+                                    div()
+                                        .text_size(px(11.0))
+                                        .text_color(rgb(theme.text_primary))
+                                        .child(rule.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .id(("mcp-deny-del", idx))
+                                        .px(px(2.0))
+                                        .rounded(px(3.0))
+                                        .text_size(px(11.0))
+                                        .text_color(rgb(theme.text_muted))
+                                        .cursor_pointer()
+                                        .hover(move |s| {
+                                            s.text_color(rgb(theme.danger))
+                                                .bg(rgb(theme.bg_hover))
+                                        })
+                                        .on_mouse_down(
+                                            MouseButton::Left,
+                                            cx.listener(move |this, _ev, _w, cx| {
+                                                let target = rule_for_del.to_lowercase();
+                                                this.settings.mcp.denied_commands.retain(|r| {
+                                                    r.trim().to_lowercase() != target
+                                                });
+                                                this.restart_mcp_server(cx);
+                                            }),
+                                        )
+                                        .child("×"),
+                                ),
+                        );
+                    }
+                }
+
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.0))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.0))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(rgb(theme.text_primary))
+                                    .child(format!("指令拒绝规则（当前 {active_count} 条）")),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(11.0))
+                                    .text_color(rgb(theme.text_muted))
+                                    .child("不区分大小写子串匹配；MCP 执行远程或本地命令命中任意规则时立即拒绝并写入审计日志"),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.0))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .child(self.mcp_denied_commands_input.clone()),
+                            )
+                            .child(
+                                div()
+                                    .id("mcp-deny-add")
+                                    .px(px(10.0))
+                                    .py(px(5.0))
+                                    .rounded(px(6.0))
+                                    .bg(rgb(theme.accent))
+                                    .text_xs()
+                                    .text_color(rgb(0xffffff))
+                                    .flex_shrink_0()
+                                    .cursor_pointer()
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(|this, _ev, _w, cx| {
+                                            let raw = this
+                                                .mcp_denied_commands_input
+                                                .read(cx)
+                                                .value()
+                                                .to_string();
+                                            let mut added = 0usize;
+                                            for part in raw.split([',', '，', ';', '\n']) {
+                                                let item = part.trim();
+                                                if item.is_empty() || item.starts_with('#') {
+                                                    continue;
+                                                }
+                                                let exists = this
+                                                    .settings
+                                                    .mcp
+                                                    .denied_commands
+                                                    .iter()
+                                                    .any(|r| r.trim().eq_ignore_ascii_case(item));
+                                                if !exists {
+                                                    this.settings
+                                                        .mcp
+                                                        .denied_commands
+                                                        .push(item.to_string());
+                                                    added += 1;
+                                                }
+                                            }
+                                            if added > 0 {
+                                                this.mcp_denied_commands_input.update(
+                                                    cx,
+                                                    |inp, cx| inp.set_value(String::new(), cx),
+                                                );
+                                                this.restart_mcp_server(cx);
+                                                this.push_toast(
+                                                    crate::toast::ToastLevel::Success,
+                                                    "已添加拒绝规则",
+                                                    format!("新增 {added} 条规则并立即生效"),
+                                                    cx,
+                                                );
+                                            }
+                                        }),
+                                    )
+                                    .child("添加"),
+                            )
+                            .child(
+                                div()
+                                    .id("mcp-deny-preset")
+                                    .px(px(10.0))
+                                    .py(px(5.0))
+                                    .rounded(px(6.0))
+                                    .bg(rgb(theme.bg_canvas))
+                                    .border_1()
+                                    .border_color(rgb(theme.border))
+                                    .text_xs()
+                                    .text_color(rgb(theme.text_primary))
+                                    .flex_shrink_0()
+                                    .cursor_pointer()
+                                    .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(|this, _ev, _w, cx| {
+                                            let preset = oxtermis_core::default_mcp_denied_commands();
+                                            let mut added = 0usize;
+                                            for item in preset {
+                                                let exists = this
+                                                    .settings
+                                                    .mcp
+                                                    .denied_commands
+                                                    .iter()
+                                                    .any(|r| r.trim().eq_ignore_ascii_case(&item));
+                                                if !exists {
+                                                    this.settings.mcp.denied_commands.push(item);
+                                                    added += 1;
+                                                }
+                                            }
+                                            this.restart_mcp_server(cx);
+                                            this.push_toast(
+                                                crate::toast::ToastLevel::Success,
+                                                "已填入推荐拦截规则",
+                                                format!(
+                                                    "新增 {added} 条，当前共 {} 条",
+                                                    this.settings.mcp.denied_commands.len()
+                                                ),
+                                                cx,
+                                            );
+                                        }),
+                                    )
+                                    .child("填入推荐"),
+                            )
+                            .child(
+                                div()
+                                    .id("mcp-deny-clear")
+                                    .px(px(10.0))
+                                    .py(px(5.0))
+                                    .rounded(px(6.0))
+                                    .bg(rgb(theme.bg_canvas))
+                                    .border_1()
+                                    .border_color(rgb(theme.border))
+                                    .text_xs()
+                                    .text_color(rgb(theme.text_muted))
+                                    .flex_shrink_0()
+                                    .cursor_pointer()
+                                    .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(|this, _ev, _w, cx| {
+                                            this.settings.mcp.denied_commands.clear();
+                                            this.restart_mcp_server(cx);
+                                            this.push_toast(
+                                                crate::toast::ToastLevel::Info,
+                                                "已清空 MCP 拒绝规则",
+                                                "当前无指令拦截规则",
+                                                cx,
+                                            );
+                                        }),
+                                    )
+                                    .child("清空"),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .w_full()
+                            .p(px(10.0))
+                            .rounded(px(6.0))
+                            .bg(rgb(theme.bg_canvas))
+                            .border_1()
+                            .border_color(rgb(theme.border))
+                            .child(chips_wrap),
+                    )
+            })
             .child(
                 div()
                     .pt(px(4.0))

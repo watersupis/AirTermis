@@ -7,7 +7,7 @@ use crate::workspace::*;
 use gpui::{AppContext, Context, Window};
 use oxtermis_core::SystemLogEntry;
 use oxtermis_ssh::{
-    RemoteFileEntry, sftp_chmod, sftp_download_file, sftp_list_dir, sftp_mkdir, sftp_read_file,
+    RemoteFileEntry, sftp_chmod, sftp_download_file, sftp_list_dir, sftp_mkdir,
     sftp_remove, sftp_rename, sftp_upload_file,
 };
 use std::fs;
@@ -857,10 +857,11 @@ impl OxTermisWorkspace {
 
         let path_label = remote_path.clone();
         cx.spawn(async move |this, cx| {
-            let res = cx
-                .background_executor()
-                .spawn(async move { sftp_read_file(&host, &remote_path) })
-                .await;
+            let res = oxtermis_ssh::spawn_sftp(async move {
+                oxtermis_ssh::sftp::sftp_read_file_async(&host, &remote_path).await
+            })
+            .await
+            .and_then(|inner| inner);
             let _ = this.update(cx, |this, cx| {
                 match res {
                     Ok(bytes) => {
@@ -877,29 +878,20 @@ impl OxTermisWorkspace {
                             cx.notify();
                             return;
                         }
-                        let truncated = if bytes.len() > 65536 {
+                        let text = if bytes.len() > 512 * 1024 {
                             format!(
-                                "{}\n\n... [truncated, {} bytes total]",
-                                String::from_utf8_lossy(&bytes[..65536]),
+                                "{}\n\n... [文件过大，仅加载前 512 KB，共 {} B]",
+                                String::from_utf8_lossy(&bytes[..512 * 1024]),
                                 bytes.len()
                             )
                         } else {
                             String::from_utf8_lossy(&bytes).into_owned()
                         }
                         .replace('\0', "");
-                        let can_inline_edit =
-                            !truncated.contains('\n') && truncated.chars().count() <= 4096;
                         if let Some(s) = this.sftp_state_mut(tab_id) {
-                            if can_inline_edit {
-                                let inp = s.preview_edit_input.clone();
-                                let t_c = truncated.clone();
-                                inp.update(cx, |i, cx| i.set_value(t_c, cx));
-                            }
-                            s.status = format!("预览远程文件: {path_label} ({} B)", bytes.len());
-                            s.preview_file = Some((path_label, truncated));
-                            s.preview_is_local = false;
-                            s.preview_editing = can_inline_edit;
+                            s.status = format!("编辑远程文件: {path_label} ({} B)", bytes.len());
                         }
+                        this.open_sftp_file_editor_modal(tab_id, path_label, false, text, cx);
                     }
                     Err(e) => {
                         let emsg = format!("{e:#}");

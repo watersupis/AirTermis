@@ -96,6 +96,8 @@ impl OxTermisWorkspace {
         let mut opts = TerminalOptions::with_palette(palette);
         opts.font_size = self.settings.font_size;
         opts.font_family = self.settings.font_family.clone();
+        opts.line_height_multiplier = self.settings.line_height.clamp(1.0, 2.2);
+        opts.scrollback = self.settings.scrollback_lines.max(1000);
         opts.cursor_blink = self.settings.cursor_blink;
         opts.auto_highlight = self.settings.terminal_auto_highlight;
         opts
@@ -121,11 +123,23 @@ impl OxTermisWorkspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.open_local_tab_in_dir(profile, None, as_split, window, cx);
+    }
+
+    #[cfg(feature = "full")]
+    pub(crate) fn open_local_tab_in_dir(
+        &mut self,
+        profile: LocalShellProfile,
+        cwd: Option<std::path::PathBuf>,
+        as_split: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let options = self.current_terminal_options();
         let cols = options.cols as u16;
         let rows = options.rows as u16;
 
-        match spawn_local_pty(&profile, cols, rows) {
+        match oxtermis_terminal::spawn_local_pty_in_dir(&profile, cols, rows, cwd.as_deref()) {
             Ok(streams) => {
                 let pty_master = streams.master;
                 let resize_cb = move |new_cols: usize, new_rows: usize| {

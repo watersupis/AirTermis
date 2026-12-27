@@ -223,8 +223,8 @@ impl OxTermisWorkspace {
                 ),
             ))
             .child(setting_row(
-                "上传后 SHA-256 校验",
-                "启用后首次打开主机 SFTP 时检查工具；上传完成后比对本地与远端 SHA-256，不再弹出安装提示",
+                "传输后 SHA-256 校验",
+                "上传/下载完成后比对本地与远端 SHA-256；若远端未安装校验工具不阻断传输，并在传输框顶部给出红字安装建议，校验通过后自动消失",
                 theme,
                 toggle_switch("sw-sftp-sha256", self.settings.sftp.verify_upload_sha256, theme)
                     .on_mouse_down(MouseButton::Left, cx.listener(|this, _ev, _w, cx| {

@@ -66,6 +66,7 @@ export default defineConfig({
         nav: [
           { text: '用户指南', link: '/guide/user/' },
           { text: '开发者指南', link: '/guide/developer/' },
+          { text: 'API 参考', link: '/guide/developer/api-reference' },
           { text: '版本更新', link: '/guide/user/releases' },
           { text: '项目仓库', link: 'https://github.com/watersupis/OxTermis' },
         ],
@@ -83,6 +84,7 @@ export default defineConfig({
         nav: [
           { text: 'User Guide', link: '/en/guide/user/' },
           { text: 'Developer Guide', link: '/en/guide/developer/' },
+          { text: 'API Reference', link: '/en/guide/developer/api-reference' },
           { text: 'Release Notes', link: '/en/guide/user/releases' },
           { text: 'Repository', link: 'https://github.com/watersupis/OxTermis' },
         ],

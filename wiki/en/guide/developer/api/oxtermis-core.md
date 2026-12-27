@@ -1,12 +1,12 @@
 # `oxtermis-core` API Reference
 
-> Path: `crates/core` · Version: `v0.4.0` · [← Back to Overview](../api-reference)
+> Path: `crates/core` · Version: `v1.0.0` · [← Back to Overview](../api-reference)
 
 ## Module Summary
 
 | Module | Lines | Description (`//!`) |
 | :--- | ---: | :--- |
-| `crates/core/src/config.rs` | 700 | 应用与主机持久化配置结构（`AppSettings`、`SshHostEntry`、`SftpSettings`、`McpSettings` 等）及 `~/.oxtermis` 配置目录解析。 |
+| `crates/core/src/config.rs` | 731 | 应用与主机持久化配置结构（`AppSettings`、`SshHostEntry`、`SftpSettings`、`McpSettings` 等）及 `~/.oxtermis` 配置目录解析。 |
 | `crates/core/src/duration.rs` | 47 | 时长解析与格式化辅助工具。 |
 | `crates/core/src/i18n.rs` | 91 | 中英文国际化词典与 `Locale` / `t()` 翻译辅助函数。 |
 | `crates/core/src/lib.rs` | 19 | OxTermis 核心基础库：配置模型、国际化词典、应用/终端主题调色板与公共类型导出。 |
@@ -20,13 +20,13 @@
 | `struct` | **`TunnelProfile`** | `config.rs:57` | — |
 | `struct` | **`SystemLogEntry`** | `config.rs:68` | — |
 | `struct` | **`McpSettings`** | `config.rs:78` | — |
-| `struct` | **`FileTypeMapping`** | `config.rs:140` | — |
-| `struct` | **`SftpSettings`** | `config.rs:184` | — |
-| `struct` | **`HostExtraConfig`** | `config.rs:279` | — |
-| `struct` | **`QuickCommandSnippet`** | `config.rs:299` | — |
-| `struct` | **`CustomLocalProfile`** | `config.rs:314` | — |
-| `struct` | **`SavedSessionTab`** | `config.rs:425` | — |
-| `struct` | **`AppSettings`** | `config.rs:432` | — |
+| `struct` | **`FileTypeMapping`** | `config.rs:161` | — |
+| `struct` | **`SftpSettings`** | `config.rs:205` | — |
+| `struct` | **`HostExtraConfig`** | `config.rs:300` | — |
+| `struct` | **`QuickCommandSnippet`** | `config.rs:320` | — |
+| `struct` | **`CustomLocalProfile`** | `config.rs:335` | — |
+| `struct` | **`SavedSessionTab`** | `config.rs:446` | — |
+| `struct` | **`AppSettings`** | `config.rs:453` | — |
 | `enum` | **`Locale`** | `i18n.rs:6` | — |
 | `enum` | **`ThemeId`** | `theme.rs:7` | — |
 | `enum` | **`ThemeVariant`** | `theme.rs:28` | — |
@@ -89,6 +89,7 @@
 | `allow_file_read` | `bool` |
 | `allow_file_write` | `bool` |
 | `timeout_secs` | `u64` |
+| `denied_commands` | `Vec<String>` |
 
 ### `struct FileTypeMapping`
 
@@ -203,6 +204,8 @@
 | `host_tags_catalog` | `Vec<String>` |
 | `custom_local_profiles` | `Vec<CustomLocalProfile>` |
 | `quick_snippets` | `Option<Vec<QuickCommandSnippet>>` |
+| `auto_backup_enabled` | `bool` |
+| `auto_backup_interval_hours` | `u32` |
 
 ### `enum Locale`
 
@@ -313,6 +316,7 @@
 
 | Owner | Method | Returns | Summary |
 | :--- | :--- | :--- | :--- |
+| *free fn* | [`default_mcp_denied_commands`](#default_mcp_denied_commands) | `Vec<String>` | 返回推荐的 MCP 高危与防敏感信息泄露默认拒绝规则列表。 |
 | `FileTypeMapping` | [`display_label`](#filetypemapping-display_label) | `&str` | 返回 SSH 主机的展示标签（优先使用自定义名称，否则回退为 `username@hostname`）。 |
 | *free fn* | [`default_file_type_mappings`](#default_file_type_mappings) | `Vec<FileTypeMapping>` | 返回内置默认 SFTP 文件扩展名到文件类型名称的映射表。 |
 | `SftpSettings` | [`resolved_backup_dir`](#sftpsettings-resolved_backup_dir) | `PathBuf` | 解析 SFTP 删前备份目录的最终绝对路径（留空时回退到 `~/.oxtermis/backups`）。 |
@@ -336,6 +340,19 @@
 
 ## Method Detail
 
+### `default_mcp_denied_commands` {#default_mcp_denied_commands}
+
+```rust
+pub fn default_mcp_denied_commands() -> Vec<String>
+```
+
+- **Description**: 返回推荐的 MCP 高危与防敏感信息泄露默认拒绝规则列表。
+- **Source**: `config.rs:103`
+
+- **Returns**: `Vec<String>`
+
+---
+
 ### `FileTypeMapping::display_label` {#filetypemapping-display_label}
 
 ```rust
@@ -343,7 +360,7 @@ pub fn display_label(&self, locale: Locale) -> &str
 ```
 
 - **Description**: 返回 SSH 主机的展示标签（优先使用自定义名称，否则回退为 `username@hostname`）。
-- **Source**: `config.rs:159`
+- **Source**: `config.rs:180`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -360,7 +377,7 @@ pub fn default_file_type_mappings() -> Vec<FileTypeMapping>
 ```
 
 - **Description**: 返回内置默认 SFTP 文件扩展名到文件类型名称的映射表。
-- **Source**: `config.rs:217`
+- **Source**: `config.rs:238`
 
 - **Returns**: `Vec<FileTypeMapping>`
 
@@ -373,7 +390,7 @@ pub fn resolved_backup_dir(&self) -> PathBuf
 ```
 
 - **Description**: 解析 SFTP 删前备份目录的最终绝对路径（留空时回退到 `~/.oxtermis/backups`）。
-- **Source**: `config.rs:337`
+- **Source**: `config.rs:358`
 
 - **Returns**: `PathBuf`
 
@@ -386,7 +403,7 @@ pub fn resolve_file_type_label( name: &str, is_dir: bool, locale: Locale, mappin
 ```
 
 - **Description**: 根据文件名与语言环境解析对应的文件类型描述文本（支持自定义类型映射）。
-- **Source**: `config.rs:367`
+- **Source**: `config.rs:388`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -406,7 +423,7 @@ pub fn config_dir() -> PathBuf
 ```
 
 - **Description**: 获取 OxTermis 配置与数据根目录（`~/.oxtermis`，首次自动从旧目录迁移）。
-- **Source**: `config.rs:581`
+- **Source**: `config.rs:612`
 
 - **Returns**: `PathBuf`
 
@@ -419,7 +436,7 @@ pub fn db_path() -> PathBuf
 ```
 
 - **Description**: 返回默认 SQLite 数据库文件路径（`~/.oxtermis/oxtermis.db`）。
-- **Source**: `config.rs:616`
+- **Source**: `config.rs:647`
 
 - **Returns**: `PathBuf`
 
@@ -432,7 +449,7 @@ pub fn hosts_config_path() -> PathBuf
 ```
 
 - **Description**: 返回旧版 JSON 主机配置文件路径。
-- **Source**: `config.rs:624`
+- **Source**: `config.rs:655`
 
 - **Returns**: `PathBuf`
 
@@ -445,7 +462,7 @@ pub fn settings_config_path() -> PathBuf
 ```
 
 - **Description**: 返回旧版 JSON 应用配置文件路径。
-- **Source**: `config.rs:632`
+- **Source**: `config.rs:663`
 
 - **Returns**: `PathBuf`
 
@@ -458,7 +475,7 @@ pub fn load_settings() -> AppSettings
 ```
 
 - **Description**: 从旧版 JSON 文件加载应用设置（缺失时返回默认设置）。
-- **Source**: `config.rs:640`
+- **Source**: `config.rs:671`
 
 - **Returns**: `AppSettings`
 
@@ -471,7 +488,7 @@ pub fn save_settings(settings: &AppSettings)
 ```
 
 - **Description**: 将应用设置序列化写入 JSON 文件。
-- **Source**: `config.rs:652`
+- **Source**: `config.rs:683`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -486,7 +503,7 @@ pub fn load_ssh_hosts() -> Vec<SshHostEntry>
 ```
 
 - **Description**: 从旧版 JSON 文件加载 SSH 主机列表。
-- **Source**: `config.rs:666`
+- **Source**: `config.rs:697`
 
 - **Returns**: `Vec<SshHostEntry>`
 

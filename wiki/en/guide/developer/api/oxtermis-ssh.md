@@ -1,14 +1,14 @@
 # `oxtermis-ssh` API Reference
 
-> Path: `crates/ssh` · Version: `v0.4.0` · [← Back to Overview](../api-reference)
+> Path: `crates/ssh` · Version: `v1.0.0` · [← Back to Overview](../api-reference)
 
 ## Module Summary
 
 | Module | Lines | Description (`//!`) |
 | :--- | ---: | :--- |
 | `crates/ssh/src/host_info.rs` | 291 | SSH 主机系统信息与协商算法（KEX / Cipher / MAC / HostKey）异步探测。 |
-| `crates/ssh/src/lib.rs` | 378 | 纯 Rust 异步 SSH2 会话核心（基于 `russh`）：密钥/密码认证、交互式 PTY 会话、远程命令执行与共享 Tokio 运行时。 |
-| `crates/ssh/src/sftp.rs` | 1401 | 纯 Rust 异步 SFTP 文件操作层（基于 `russh-sftp`）：目录列表、断点续传、并发分片传输、权限修改与文件读写。 |
+| `crates/ssh/src/lib.rs` | 476 | 纯 Rust 异步 SSH2 会话核心（基于 `russh`）：密钥/密码认证、交互式 PTY 会话、远程命令执行与共享 Tokio 运行时。 |
+| `crates/ssh/src/sftp.rs` | 1420 | 纯 Rust 异步 SFTP 文件操作层（基于 `russh-sftp`）：目录列表、断点续传、并发分片传输、权限修改与文件读写。 |
 | `crates/ssh/src/tunnel.rs` | 106 | SSH 本地端口转发（`direct-tcpip`）异步隧道实现与生命周期句柄。 |
 
 ## Type Summary
@@ -16,10 +16,11 @@
 | Kind | Name | Source | Description |
 | :--- | :--- | :--- | :--- |
 | `struct` | **`HostSystemProperties`** | `host_info.rs:14` | — |
-| `struct` | **`ExecOutput`** | `lib.rs:127` | — |
-| `struct` | **`SshStreamReader`** | `lib.rs:204` | — |
-| `struct` | **`SshStreamWriter`** | `lib.rs:241` | — |
-| `struct` | **`SshStreams`** | `lib.rs:264` | — |
+| `struct` | **`SftpTask`** | `lib.rs:65` | 在独立 `oxtermis-sftp` Tokio 运行时上运行的异步任务句柄。 实现了 [`std::future::Future`]，可在 GPUI 的 `cx.spawn` 中直接 `.await`， 无需在 GPUI 后台线程池内调用 `block_on`。 |
+| `struct` | **`ExecOutput`** | `lib.rs:225` | — |
+| `struct` | **`SshStreamReader`** | `lib.rs:302` | — |
+| `struct` | **`SshStreamWriter`** | `lib.rs:339` | — |
+| `struct` | **`SshStreams`** | `lib.rs:362` | — |
 | `struct` | **`RemoteFileEntry`** | `sftp.rs:21` | — |
 | `struct` | **`TemporarySha256Tool`** | `sftp.rs:635` | A user-approved sha256sum-compatible executable in a private remote directory. Explicit cleanup reports failures; Drop also attempts cleanup on early returns. |
 | `struct` | **`TunnelHandle`** | `tunnel.rs:10` | — |
@@ -86,7 +87,11 @@
 | :--- | :--- | :--- | :--- |
 | *free fn* | [`fetch_host_properties_async`](#fetch_host_properties_async) | `Result<HostSystemProperties>` | 异步连接 SSH 主机并采集系统信息（OS/内核/CPU/内存/运行时间）与 SSH 协商算法。 |
 | *free fn* | [`fetch_host_properties`](#fetch_host_properties) | `Result<HostSystemProperties>` | 同步阻塞版主机系统属性与 SSH 协商算法采集入口。 |
-| *free fn* | [`runtime`](#runtime) | `&'static Runtime` | 获取全局共享的多线程 Tokio 异步运行时实例（供 SSH / SFTP / MCP 复用）。 |
+| *free fn* | [`runtime`](#runtime) | `&'static Runtime` | 获取 SSH 交互终端与端口转发专用的多线程 Tokio 异步运行时（线程名 `oxtermis-ssh`）。 |
+| *free fn* | [`sftp_runtime`](#sftp_runtime) | `&'static Runtime` | 获取 SFTP 文件操作与大文件传输专用的独立多线程 Tokio 运行时（线程名 `oxtermis-sftp`）。 与 `oxtermis-ssh` 运行时隔离，避免 SFTP 满速传输或校验抢占交互式 SSH 终端调度。 |
+| *free fn* | [`spawn_sftp`](#spawn_sftp) | `SftpTask<T>` | 将 SFTP 异步任务投递到独立的 `oxtermis-sftp` Tokio 运行时并返回可 `.await` 的句柄。 |
+| *free fn* | [`host_alias`](#host_alias) | `&str` | 返回用于日志与错误提示的安全主机别名（绝不回退到 IP、端口或用户名）。 |
+| *free fn* | [`sanitize_host_error`](#sanitize_host_error) | `String` | 对底层错误文本进行脱敏，抹除主机的 IP/主机名、端口、用户名、私钥路径与密码/口令。 |
 | *free fn* | [`exec_ssh_command_async`](#exec_ssh_command_async) | `Result<ExecOutput>` | 在远程 SSH 主机上异步执行单条命令并返回标准输出、标准错误与退出码。 |
 | *free fn* | [`exec_ssh_command`](#exec_ssh_command) | `Result<ExecOutput>` | 同步阻塞版远程 SSH 命令执行入口。 |
 | *free fn* | [`spawn_ssh_session`](#spawn_ssh_session) | `SshStreams` | 启动交互式 SSH PTY 终端会话并返回读写流及窗口尺寸回调句柄。 |
@@ -114,6 +119,7 @@
 | `TemporarySha256Tool` | [`file_sha256`](#temporarysha256tool-file_sha256) | `Result<String>` | 调用已上传的临时校验脚本计算远程文件 SHA-256。 |
 | `TemporarySha256Tool` | [`cleanup`](#temporarysha256tool-cleanup) | `Result<()>` | 清理远程临时目录中上传的校验脚本。 |
 | *free fn* | [`sftp_remote_sha256_tool_available`](#sftp_remote_sha256_tool_available) | `Result<bool>` | 检测远程主机是否已安装 `sha256sum` / `shasum` / `python3` 等哈希工具。 |
+| *free fn* | [`sftp_detect_sha256_install_cmd`](#sftp_detect_sha256_install_cmd) | `String` | 根据远端系统的包管理器返回建议安装 SHA-256 工具的命令提示。 |
 | *free fn* | [`sftp_install_remote_sha256_tool`](#sftp_install_remote_sha256_tool) | `Result<()>` | 在远程主机尝试安装或准备 SHA-256 校验工具。 |
 | *free fn* | [`sftp_upload_file_with_progress_async`](#sftp_upload_file_with_progress_async) | `Result<u64>` | 带实时进度回调、断点续传与多线程分片的异步 SFTP 上传。 |
 | *free fn* | [`sftp_upload_file_with_progress`](#sftp_upload_file_with_progress) | `Result<u64>` | 同步阻塞版带进度回调的 SFTP 上传入口。 |
@@ -170,10 +176,75 @@ pub fn fetch_host_properties(host: &SshHostEntry) -> Result<HostSystemProperties
 pub fn runtime() -> &'static Runtime
 ```
 
-- **Description**: 获取全局共享的多线程 Tokio 异步运行时实例（供 SSH / SFTP / MCP 复用）。
-- **Source**: `lib.rs:33`
+- **Description**: 获取 SSH 交互终端与端口转发专用的多线程 Tokio 异步运行时（线程名 `oxtermis-ssh`）。
+- **Source**: `lib.rs:35`
 
 - **Returns**: `&'static Runtime`
+
+---
+
+### `sftp_runtime` {#sftp_runtime}
+
+```rust
+pub fn sftp_runtime() -> &'static Runtime
+```
+
+- **Description**: 获取 SFTP 文件操作与大文件传输专用的独立多线程 Tokio 运行时（线程名 `oxtermis-sftp`）。 与 `oxtermis-ssh` 运行时隔离，避免 SFTP 满速传输或校验抢占交互式 SSH 终端调度。
+- **Source**: `lib.rs:51`
+
+- **Returns**: `&'static Runtime`
+
+---
+
+### `spawn_sftp` {#spawn_sftp}
+
+```rust
+pub fn spawn_sftp<F, T>(fut: F) -> SftpTask<T> where F: std::future::Future<Output = T> + Send + 'static, T: Send + 'static,
+```
+
+- **Description**: 将 SFTP 异步任务投递到独立的 `oxtermis-sftp` Tokio 运行时并返回可 `.await` 的句柄。
+- **Source**: `lib.rs:81`
+
+| Parameter | Type |
+| :--- | :--- |
+| `fut` | `F` |
+
+- **Returns**: `SftpTask<T>`
+
+---
+
+### `host_alias` {#host_alias}
+
+```rust
+pub fn host_alias(host: &SshHostEntry) -> &str
+```
+
+- **Description**: 返回用于日志与错误提示的安全主机别名（绝不回退到 IP、端口或用户名）。
+- **Source**: `lib.rs:94`
+
+| Parameter | Type |
+| :--- | :--- |
+| `host` | `&SshHostEntry` |
+
+- **Returns**: `&str`
+
+---
+
+### `sanitize_host_error` {#sanitize_host_error}
+
+```rust
+pub fn sanitize_host_error(host: &SshHostEntry, raw: &str) -> String
+```
+
+- **Description**: 对底层错误文本进行脱敏，抹除主机的 IP/主机名、端口、用户名、私钥路径与密码/口令。
+- **Source**: `lib.rs:104`
+
+| Parameter | Type |
+| :--- | :--- |
+| `host` | `&SshHostEntry` |
+| `raw` | `&str` |
+
+- **Returns**: `String`
 
 ---
 
@@ -184,7 +255,7 @@ pub async fn exec_ssh_command_async( host: &SshHostEntry, command: &str, timeout
 ```
 
 - **Description**: 在远程 SSH 主机上异步执行单条命令并返回标准输出、标准错误与退出码。
-- **Source**: `lib.rs:142`
+- **Source**: `lib.rs:240`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -203,7 +274,7 @@ pub fn exec_ssh_command(host: &SshHostEntry, command: &str, timeout_secs: u64) -
 ```
 
 - **Description**: 同步阻塞版远程 SSH 命令执行入口。
-- **Source**: `lib.rs:194`
+- **Source**: `lib.rs:292`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -222,7 +293,7 @@ pub fn spawn_ssh_session(host: SshHostEntry, cols: u16, rows: u16) -> SshStreams
 ```
 
 - **Description**: 启动交互式 SSH PTY 终端会话并返回读写流及窗口尺寸回调句柄。
-- **Source**: `lib.rs:352`
+- **Source**: `lib.rs:450`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -670,6 +741,23 @@ pub fn sftp_remote_sha256_tool_available(host: &SshHostEntry) -> Result<bool>
 
 ---
 
+### `sftp_detect_sha256_install_cmd` {#sftp_detect_sha256_install_cmd}
+
+```rust
+pub fn sftp_detect_sha256_install_cmd(host: &SshHostEntry) -> String
+```
+
+- **Description**: 根据远端系统的包管理器返回建议安装 SHA-256 工具的命令提示。
+- **Source**: `sftp.rs:737`
+
+| Parameter | Type |
+| :--- | :--- |
+| `host` | `&SshHostEntry` |
+
+- **Returns**: `String`
+
+---
+
 ### `sftp_install_remote_sha256_tool` {#sftp_install_remote_sha256_tool}
 
 ```rust
@@ -677,7 +765,7 @@ pub fn sftp_install_remote_sha256_tool(host: &SshHostEntry) -> Result<()>
 ```
 
 - **Description**: 在远程主机尝试安装或准备 SHA-256 校验工具。
-- **Source**: `sftp.rs:743`
+- **Source**: `sftp.rs:762`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -694,7 +782,7 @@ pub async fn sftp_upload_file_with_progress_async<F>( host: &SshHostEntry, local
 ```
 
 - **Description**: 带实时进度回调、断点续传与多线程分片的异步 SFTP 上传。
-- **Source**: `sftp.rs:780`
+- **Source**: `sftp.rs:799`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -716,7 +804,7 @@ pub fn sftp_upload_file_with_progress<F>( host: &SshHostEntry, local_path: &Path
 ```
 
 - **Description**: 同步阻塞版带进度回调的 SFTP 上传入口。
-- **Source**: `sftp.rs:878`
+- **Source**: `sftp.rs:897`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -738,7 +826,7 @@ pub async fn sftp_download_file_with_progress_async<F>( host: &SshHostEntry, rem
 ```
 
 - **Description**: 带实时进度回调与断点续传的异步 SFTP 下载。
-- **Source**: `sftp.rs:911`
+- **Source**: `sftp.rs:930`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -760,7 +848,7 @@ pub fn sftp_download_file_with_progress<F>( host: &SshHostEntry, remote_path: &s
 ```
 
 - **Description**: 同步阻塞版带进度回调的 SFTP 下载入口。
-- **Source**: `sftp.rs:1019`
+- **Source**: `sftp.rs:1038`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -782,7 +870,7 @@ pub async fn sftp_extract_archive_async( host: &SshHostEntry, remote_archive_pat
 ```
 
 - **Description**: 在远程主机上异步解压常见归档文件（`.zip` / `.tar.gz` / `.tar` 等）。
-- **Source**: `sftp.rs:1049`
+- **Source**: `sftp.rs:1068`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -801,7 +889,7 @@ pub fn sftp_extract_archive( host: &SshHostEntry, remote_archive_path: &str, des
 ```
 
 - **Description**: 同步阻塞版远程归档解压入口。
-- **Source**: `sftp.rs:1121`
+- **Source**: `sftp.rs:1140`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -820,7 +908,7 @@ pub async fn sftp_compress_paths_async( host: &SshHostEntry, base_dir: &str, nam
 ```
 
 - **Description**: 在远程主机上异步将指定路径打包压缩为归档文件。
-- **Source**: `sftp.rs:1143`
+- **Source**: `sftp.rs:1162`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -840,7 +928,7 @@ pub fn sftp_compress_paths( host: &SshHostEntry, base_dir: &str, names: &[String
 ```
 
 - **Description**: 同步阻塞版远程文件打包压缩入口。
-- **Source**: `sftp.rs:1203`
+- **Source**: `sftp.rs:1222`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -860,7 +948,7 @@ pub async fn sftp_backup_and_delete_async( host: &SshHostEntry, remote_paths: &[
 ```
 
 - **Description**: 先将远程待删目标打包下载到本地备份目录，确认备份成功后再异步执行删除。
-- **Source**: `sftp.rs:1250`
+- **Source**: `sftp.rs:1269`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -879,7 +967,7 @@ pub fn sftp_backup_and_delete( host: &SshHostEntry, remote_paths: &[(String, boo
 ```
 
 - **Description**: 同步阻塞版远程“先备份再删除”入口。
-- **Source**: `sftp.rs:1362`
+- **Source**: `sftp.rs:1381`
 
 | Parameter | Type |
 | :--- | :--- |

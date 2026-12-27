@@ -1,21 +1,59 @@
-# Releases
+# Release Notes
 
-## v0.4.0 — Native Rust + GPUI 0.3 Rewrite & Zero-Coupling Plugin Architecture
+> Current version: **v1.0.0** · Automatically generated from Git commit history by `scripts/gen_releases_wiki.py` on every push.
 
-OxTermis v0.4.0 rewrites the desktop workbench in **native Rust + GPUI 0.3**, eliminating Electron / Chromium overhead and promoting the Rust workspace to the main branch:
+## Latest Release
 
-- **Modernized Rust Stack**: `gpui 0.3.0`, `gpui_platform 0.3`, `russh 0.66`, `russh-sftp 4.0`, `alacritty_terminal 0.26`, `rusqlite 0.44`, `zip 9.10`, `tokio 1.55`.
-- **Zero-Coupling Plugin Architecture**:
-  - Added `PluginPermission`, `PluginCapability`, declarative `PluginSlot` UI registration (`ActivityBar`, `TerminalToolbar`, `HostContextMenu`, `HostPropertiesAction`, `SettingsTab`, `OpsTab`), and `HostContext` permission gateway.
-  - Independent plugin semver starting at `0.1.0`, multi-select `.hsplugin` batch install/update, universal external uninstall, and mandatory restart flow on closing the Plugins tab.
-- **Quick Commands + Broadcast Integration**: Multiline command CRUD, SSH host terminal focus guard, and bounded frosted-glass overlay prompt inside the right sidebar.
-- **SFTP & UI Refinements**:
-  - Automatic `\\wsl.localhost\<distro>\` local roots, click-to-rename inline editing with auto-save on blank click/refresh, remote file editor, and detailed deletion audit logs.
-  - VS Code–style `<` / `>` horizontal panning for tab bar and SFTP breadcrumbs, seamless active-tab background merge, native CJK IME, and CapsLock uppercase fix.
-- **Native MCP & Standalone Modes**: `--sftp-only` and `--mcp-only` modes with full MCP tool audit logging in SQLite.
+- **OxTermis v1.0.0** — Native Rust + GPUI 0.3 desktop SSH / SFTP / MCP workbench with standalone `oxtermis`, `oxtermis-sftp`, and `oxtermis-mcp` binaries.
+- Visit [GitHub Releases](https://github.com/watersupis/OxTermis/releases) for prebuilt binaries and release artifacts.
 
-> **Legacy Archive**: The final Electron / TypeScript version (`v0.3.3`) is preserved on branch `legacy/electron` and tag `v0.3.3-electron-archive`.
+## Commit History (Auto-Synced)
 
-## v0.3.x and Earlier
+### 2026-12-27
 
-See `CHANGELOG.md` in the repository root or visit [GitHub Releases](https://github.com/watersupis/OxTermis/releases).
+**🐛 Bug Fixes**
+
+- fix(ci): install vitepress locally before building wiki ([`c6acb73`](https://github.com/watersupis/OxTermis/commit/c6acb73c395c906a28e9d6bf5b2638ff70de0d9a))
+
+### 2026-12-26
+
+**✨ Features**
+
+- feat: polish themes, terminal auto-highlight, cursor shapes, privacy, about page, and standalone mcp/sftp binaries ([`336e84d`](https://github.com/watersupis/OxTermis/commit/336e84dc1abb552a71a986050ed396bb8dd75bde))
+
+**⚡ Improvements & Refactors**
+
+- refactor: modularize UI crates, strip SFTP compile-time deps, add Javadoc-style API docs and release profile ([`2f0e50a`](https://github.com/watersupis/OxTermis/commit/2f0e50aec531c8e8720f8383a324e17e3c2df4ef))
+
+**📚 Docs & Maintenance**
+
+- chore: rebrand project to OxTermis with new logo, icon, migration, and API docs ([`7cce8f8`](https://github.com/watersupis/OxTermis/commit/7cce8f82e10a800d79772c76a6f541595f5d8c9e))
+
+### 2026-12-23
+
+**📚 Docs & Maintenance**
+
+- Prevent duplicate HyperShell GUI instances ([`a5a2084`](https://github.com/watersupis/OxTermis/commit/a5a2084cdd3d5a287e65be7984da20d694cb83bc))
+
+### 2026-12-22
+
+**✨ Features**
+
+- feat: upgrade deps, decouple plugin capabilities/versions, polish tabs and SFTP inline rename ([`4343e17`](https://github.com/watersupis/OxTermis/commit/4343e17a52a11b3c0f34ebced0be09e45bad0251))
+- feat: add GPUI IME Chinese input, WSL SFTP drives, inline rename/editor, MCP audit logs, and SFTP delete details ([`6432d7e`](https://github.com/watersupis/OxTermis/commit/6432d7e9b9e333c0665d243287cf60ee658bcbcd))
+
+**🐛 Bug Fixes**
+
+- fix(sftp): align inline rename TextInput height inside file list rows ([`2036ae9`](https://github.com/watersupis/OxTermis/commit/2036ae9745fc912fd555ec5c4f799151d71be9ae))
+
+### 2026-12-20
+
+**✨ Features**
+
+- feat: initial OxTermis Rust/GPUI workspace (inspired by HyperShell, MIT) ([`a169e1f`](https://github.com/watersupis/OxTermis/commit/a169e1f18ee00684af0f434e4dc5c57e5478d98e))
+
+**📚 Docs & Maintenance**
+
+- docs: remove CLAUDE.md, rewrite AGENTS.md/CONTEXT.md, update bilingual Wiki, and optimize .gitignore ([`ea6e85f`](https://github.com/watersupis/OxTermis/commit/ea6e85f04fb2143522873a2fc18a200d1f6a4965))
+- chore: rename app crate and binary from hypershell-gpui to hypershell ([`b5e67fd`](https://github.com/watersupis/OxTermis/commit/b5e67fd52cdf6d7ff6bc24bf71cc06fe9f1b59d9))
+

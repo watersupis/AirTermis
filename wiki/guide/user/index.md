@@ -1,6 +1,6 @@
 # 用户指南
 
-OxTermis v0.4.0 是基于 **Rust + GPUI** 构建的原生桌面 SSH 运维工作台。你可以统一管理 SSH 主机、本地终端与 WSL 会话，并按需启用双栏 SFTP、隧道转发、原生 MCP 服务、快捷指令广播以及内置/外置 `.hsplugin` 插件。
+OxTermis v1.0.0 是基于 **Rust + GPUI** 构建的原生桌面 SSH 运维工作台。你可以统一管理 SSH 主机、本地终端与 WSL 会话，并按需启用双栏 SFTP、隧道转发、原生 MCP 服务、快捷指令广播以及内置/外置 `.hsplugin` 插件。
 
 ## 开始使用
 
@@ -8,7 +8,7 @@ OxTermis v0.4.0 是基于 **Rust + GPUI** 构建的原生桌面 SSH 运维工作
 - [本地终端与串口](./local-and-serial)：自动探测 PowerShell / CMD / WSL 并自定义本地终端配置。
 - [设置与数据](./settings)：配置外观主题、终端参数、SFTP 传输策略、MCP 服务与数据库备份。
 - [功能与插件目录](./features)：查看当前版本完整功能清单、内置/外置插件与版本规范。
-- [版本更新记录](./releases)：查看 v0.4.0 原生 Rust + GPUI 重构亮点及历史归档说明。
+- [版本更新记录](./releases)：查看 v1.0.0 原生 Rust + GPUI 重构亮点及历史归档说明。
 - [故障排查](./troubleshooting)：排查 SSH/SFTP 连接、中文输入法、MCP 鉴权与插件启停重启问题。
 
 ## 常见操作

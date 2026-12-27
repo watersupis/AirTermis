@@ -1,6 +1,6 @@
 # `oxtermis-mcp-server` API Reference
 
-> Path: `apps/oxtermis-mcp` · Version: `v0.4.0` · [← Back to Overview](../api-reference)
+> Path: `apps/oxtermis-mcp` · Version: `v1.0.0` · [← Back to Overview](../api-reference)
 
 ## Module Summary
 

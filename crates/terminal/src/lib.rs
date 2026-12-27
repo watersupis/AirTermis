@@ -4,5 +4,7 @@ pub mod input;
 pub mod pty;
 pub mod view;
 
-pub use pty::{LocalShellProfile, PtyStreams, detect_local_shells, spawn_local_pty};
+pub use pty::{
+    LocalShellProfile, PtyStreams, detect_local_shells, spawn_local_pty, spawn_local_pty_in_dir,
+};
 pub use view::{NativeTerminalView, TerminalOptions};

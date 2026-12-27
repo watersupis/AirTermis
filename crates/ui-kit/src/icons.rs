@@ -72,6 +72,8 @@ pub const ICON_HISTORY: &str = "icons/history.svg";
 pub const ICON_CHECK_ALL: &str = "icons/check-all.svg";
 pub const ICON_GITHUB: &str = "icons/github.svg";
 pub const ICON_INFO: &str = "icons/info.svg";
+pub const ICON_OX_RING: &str = "icons/ox-ring.svg";
+pub const ICON_OX_PROMPT: &str = "icons/ox-prompt.svg";
 
 pub struct EmbeddedAssets;
 
@@ -147,6 +149,8 @@ impl AssetSource for EmbeddedAssets {
             ICON_CLOCK => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>"##),
             ICON_HISTORY => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><polyline points="12 7 12 12 15.5 14"/></svg>"##),
             ICON_INFO => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>"##),
+            ICON_OX_RING => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="22" cy="32" r="10.5"/></svg>"##),
+            ICON_OX_PROMPT => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"><path d="M36 22L47 32L36 42"/><line x1="43" y1="46" x2="53" y2="46"/></svg>"##),
             _ => None,
         };
         Ok(data.map(Cow::Borrowed))
@@ -221,6 +225,8 @@ impl AssetSource for EmbeddedAssets {
             ICON_CLOCK.into(),
             ICON_HISTORY.into(),
             ICON_INFO.into(),
+            ICON_OX_RING.into(),
+            ICON_OX_PROMPT.into(),
         ])
     }
 }
@@ -241,4 +247,47 @@ pub fn icon(path: &'static str, size_px: f32, color: u32) -> Svg {
         .h(px(size_px))
         .flex_shrink_0()
         .text_color(rgb(color))
+}
+
+/// 渲染双色矢量 OxTermis 品牌徽标（深海蓝圆角底 + Rust 氧化橙 `O` 环 + 天蓝 `>_` 提示符）。
+///
+/// # 参数
+/// - `size_px` (`f32`)
+///
+/// # 返回
+/// - `gpui::Div`
+pub fn oxtermis_logo_badge(size_px: f32) -> gpui::Div {
+    use gpui::{ParentElement, div};
+    let radius = (size_px * 0.24).max(3.5);
+    let inner = (size_px - 2.0).max(8.0);
+    div()
+        .relative()
+        .w(px(size_px))
+        .h(px(size_px))
+        .flex_shrink_0()
+        .rounded(px(radius))
+        .bg(rgb(0x0f172a))
+        .border_1()
+        .border_color(rgb(0xf97316))
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(
+            div()
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(icon(ICON_OX_RING, inner, 0xfb923c)),
+        )
+        .child(
+            div()
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(icon(ICON_OX_PROMPT, inner, 0x38bdf8)),
+        )
 }

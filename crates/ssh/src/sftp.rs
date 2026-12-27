@@ -1,6 +1,6 @@
 //! 纯 Rust 异步 SFTP 文件操作层（基于 `russh-sftp`）：目录列表、断点续传、并发分片传输、权限修改与文件读写。
 
-use crate::{SshClientHandler, connect_and_auth, exec_ssh_command_async, runtime};
+use crate::{SshClientHandler, connect_and_auth, exec_ssh_command_async, sftp_runtime};
 use anyhow::{Context, Result};
 use oxtermis_core::SshHostEntry;
 use russh_sftp::client::SftpSession;
@@ -159,7 +159,7 @@ pub async fn sftp_list_dir_async(
 /// # 返回
 /// - `Result<Vec<RemoteFileEntry>>`
 pub fn sftp_list_dir(host: &SshHostEntry, remote_path: &str) -> Result<Vec<RemoteFileEntry>> {
-    runtime().block_on(sftp_list_dir_async(host, remote_path))
+    sftp_runtime().block_on(sftp_list_dir_async(host, remote_path))
 }
 
 async fn read_file_once(host: &SshHostEntry, remote_path: &str) -> Result<Vec<u8>> {
@@ -209,7 +209,7 @@ pub async fn sftp_read_file_async(host: &SshHostEntry, remote_path: &str) -> Res
 /// # 返回
 /// - `Result<Vec<u8>>`
 pub fn sftp_read_file(host: &SshHostEntry, remote_path: &str) -> Result<Vec<u8>> {
-    runtime().block_on(sftp_read_file_async(host, remote_path))
+    sftp_runtime().block_on(sftp_read_file_async(host, remote_path))
 }
 
 async fn write_file_once(host: &SshHostEntry, remote_path: &str, data: &[u8]) -> Result<()> {
@@ -265,7 +265,7 @@ pub async fn sftp_write_file_async(
 /// # 返回
 /// - `Result<()>`
 pub fn sftp_write_file(host: &SshHostEntry, remote_path: &str, data: &[u8]) -> Result<()> {
-    runtime().block_on(sftp_write_file_async(host, remote_path, data))
+    sftp_runtime().block_on(sftp_write_file_async(host, remote_path, data))
 }
 
 /// 异步将本地文件上传至远程 SFTP 路径。
@@ -304,7 +304,7 @@ pub fn sftp_upload_file(
     local_path: &Path,
     remote_path: &str,
 ) -> Result<usize> {
-    runtime().block_on(sftp_upload_file_async(host, local_path, remote_path))
+    sftp_runtime().block_on(sftp_upload_file_async(host, local_path, remote_path))
 }
 
 /// 异步将远程 SFTP 文件下载至本地路径。
@@ -345,7 +345,7 @@ pub fn sftp_download_file(
     remote_path: &str,
     local_path: &Path,
 ) -> Result<usize> {
-    runtime().block_on(sftp_download_file_async(host, remote_path, local_path))
+    sftp_runtime().block_on(sftp_download_file_async(host, remote_path, local_path))
 }
 
 /// 异步在远程 SFTP 主机上创建目录。
@@ -377,7 +377,7 @@ pub async fn sftp_mkdir_async(host: &SshHostEntry, remote_path: &str) -> Result<
 /// # 返回
 /// - `Result<()>`
 pub fn sftp_mkdir(host: &SshHostEntry, remote_path: &str) -> Result<()> {
-    runtime().block_on(sftp_mkdir_async(host, remote_path))
+    sftp_runtime().block_on(sftp_mkdir_async(host, remote_path))
 }
 
 async fn remove_once(host: &SshHostEntry, remote_path: &str, is_dir: bool) -> Result<()> {
@@ -468,7 +468,7 @@ pub async fn sftp_remove_async(
 /// # 返回
 /// - `Result<()>`
 pub fn sftp_remove(host: &SshHostEntry, remote_path: &str, is_dir: bool) -> Result<()> {
-    runtime().block_on(sftp_remove_async(host, remote_path, is_dir))
+    sftp_runtime().block_on(sftp_remove_async(host, remote_path, is_dir))
 }
 
 async fn rename_once(host: &SshHostEntry, old_path: &str, new_path: &str) -> Result<()> {
@@ -513,7 +513,7 @@ pub async fn sftp_rename_async(host: &SshHostEntry, old_path: &str, new_path: &s
 /// # 返回
 /// - `Result<()>`
 pub fn sftp_rename(host: &SshHostEntry, old_path: &str, new_path: &str) -> Result<()> {
-    runtime().block_on(sftp_rename_async(host, old_path, new_path))
+    sftp_runtime().block_on(sftp_rename_async(host, old_path, new_path))
 }
 
 async fn chmod_once(host: &SshHostEntry, remote_path: &str, mode: u32) -> Result<()> {
@@ -560,7 +560,7 @@ pub async fn sftp_chmod_async(host: &SshHostEntry, remote_path: &str, mode: u32)
 /// # 返回
 /// - `Result<()>`
 pub fn sftp_chmod(host: &SshHostEntry, remote_path: &str, mode: u32) -> Result<()> {
-    runtime().block_on(sftp_chmod_async(host, remote_path, mode))
+    sftp_runtime().block_on(sftp_chmod_async(host, remote_path, mode))
 }
 
 fn shell_quote(s: &str) -> String {
@@ -733,6 +733,25 @@ pub fn sftp_remote_sha256_tool_available(host: &SshHostEntry) -> Result<bool> {
     Ok(crate::exec_ssh_command(host, command, 30)?.exit_code == 0)
 }
 
+/// 根据远端系统的包管理器返回建议安装 SHA-256 工具的命令提示。
+pub fn sftp_detect_sha256_install_cmd(host: &SshHostEntry) -> String {
+    let probe = "if command -v apt-get >/dev/null 2>&1; then echo apt; elif command -v dnf >/dev/null 2>&1; then echo dnf; elif command -v yum >/dev/null 2>&1; then echo yum; elif command -v apk >/dev/null 2>&1; then echo apk; elif command -v pacman >/dev/null 2>&1; then echo pacman; elif command -v zypper >/dev/null 2>&1; then echo zypper; elif command -v brew >/dev/null 2>&1; then echo brew; else echo unknown; fi";
+    let pm = crate::exec_ssh_command(host, probe, 8)
+        .ok()
+        .map(|o| o.stdout.trim().to_string())
+        .unwrap_or_default();
+    match pm.as_str() {
+        "apt" => "sudo apt update && sudo apt install -y coreutils".to_string(),
+        "dnf" => "sudo dnf install -y coreutils".to_string(),
+        "yum" => "sudo yum install -y coreutils".to_string(),
+        "apk" => "apk add coreutils".to_string(),
+        "pacman" => "sudo pacman -S coreutils".to_string(),
+        "zypper" => "sudo zypper install -y coreutils".to_string(),
+        "brew" => "brew install coreutils".to_string(),
+        _ => "coreutils (sha256sum) 或 openssl".to_string(),
+    }
+}
+
 /// 在远程主机尝试安装或准备 SHA-256 校验工具。
 ///
 /// # 参数
@@ -886,7 +905,7 @@ pub fn sftp_upload_file_with_progress<F>(
 where
     F: Fn(u64, u64) + Send + 'static,
 {
-    runtime().block_on(sftp_upload_file_with_progress_async(
+    sftp_runtime().block_on(sftp_upload_file_with_progress_async(
         host,
         local_path,
         remote_path,
@@ -1027,7 +1046,7 @@ pub fn sftp_download_file_with_progress<F>(
 where
     F: Fn(u64, u64) + Send + 'static,
 {
-    runtime().block_on(sftp_download_file_with_progress_async(
+    sftp_runtime().block_on(sftp_download_file_with_progress_async(
         host,
         remote_path,
         local_path,
@@ -1123,7 +1142,7 @@ pub fn sftp_extract_archive(
     remote_archive_path: &str,
     dest_dir: &str,
 ) -> Result<String> {
-    runtime().block_on(sftp_extract_archive_async(
+    sftp_runtime().block_on(sftp_extract_archive_async(
         host,
         remote_archive_path,
         dest_dir,
@@ -1206,7 +1225,7 @@ pub fn sftp_compress_paths(
     names: &[String],
     archive_name: &str,
 ) -> Result<String> {
-    runtime().block_on(sftp_compress_paths_async(
+    sftp_runtime().block_on(sftp_compress_paths_async(
         host,
         base_dir,
         names,
@@ -1364,7 +1383,7 @@ pub fn sftp_backup_and_delete(
     remote_paths: &[(String, bool)],
     local_backup_dir: &Path,
 ) -> Result<PathBuf> {
-    runtime().block_on(sftp_backup_and_delete_async(
+    sftp_runtime().block_on(sftp_backup_and_delete_async(
         host,
         remote_paths,
         local_backup_dir,

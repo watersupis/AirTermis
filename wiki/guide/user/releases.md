@@ -1,22 +1,59 @@
 # 版本更新记录
 
-## v0.4.0 — 原生 Rust + GPUI 0.3 架构重构与零耦合插件体系
+> 当前版本：**v1.0.0** · 本页面由 `scripts/gen_releases_wiki.py` 在每次提交推送时自动从 Git 提交记录生成。
 
-OxTermis v0.4.0 将桌面端全面重构为 **Rust + GPUI 0.3** 原生工作台，彻底移除 Electron / Chromium 运行时，并将 Rust Workspace 正式提升为仓库主线：
+## 最新发布版本
 
-- **全量核心依赖升级**：升级至 `gpui 0.3.0`、`gpui_platform 0.3`、`russh 0.66`、`russh-sftp 4.0`、`alacritty_terminal 0.26`、`rusqlite 0.44`、`zip 9.10`、`tokio 1.55`。
-- **零耦合插件架构与独立版本**：
-  - 引入 `PluginPermission`、`PluginCapability`、`PluginSlot`（活动栏 / 终端浮动栏 / 主机右键菜单 / 主机属性按钮 / 设置页签 / 运维子页签）与 `HostContext` 权限网关，消除主系统硬编码与插件间耦合。
-  - 所有内置与外置插件版本号独立从 `0.1.0` 起步按插件变更自动递增；支持多选批量安装/更新 `.hsplugin`、全量外置插件卸载与强制重启生效流。
-- **快捷指令与广播深度联动**：支持多行快捷指令增删改查、主机 SSH 终端聚焦守卫与右侧面板内半透明毛玻璃提示蒙板。
-- **SFTP 与交互体验打磨**：
-  - 支持本地盘符与 WSL 目录（`\\wsl.localhost\<distro>\`）自动探测、点击名称原地重命名（宽度贴合原名、点击空白与刷新自动保存）、远程文件编辑与删除明细审计。
-  - 支持 VS Code 风格页签栏与 SFTP 面包屑横向 `<` / `>` 平移、激活页签与下方页面无缝背景联动。
-  - 原生 Windows 中文输入法（IME）与 CapsLock/Shift 大小写输入修复；文本拖选重构为 GPUI 单通道 `ShapedLine` 精准命中。
-- **原生 MCP 服务与审计**：支持 `--sftp-only` / `--mcp-only` 独立启动模式，MCP 工具调用全链路上下文写入 SQLite 系统日志。
+- **OxTermis v1.0.0** — 原生 Rust + GPUI 0.3 桌面端 SSH / SFTP / MCP 终端工作台，支持独立打包 `oxtermis.exe`、`oxtermis-sftp.exe`、`oxtermis-mcp.exe`。
+- 前往 [GitHub Releases](https://github.com/watersupis/OxTermis/releases) 下载预编译安装包或查看发行说明。
 
-> **旧版归档**：原 Electron / TypeScript 最终版本（v0.3.3）已完整保留在 Git 分支 `legacy/electron` 与标签 `v0.3.3-electron-archive`。
+## 提交更新历史（自动同步）
 
-## v0.3.x 及更早版本
+### 2026-12-27
 
-完整的历史变更记录请参阅仓库根目录的 `CHANGELOG.md` 或查看 [GitHub Releases](https://github.com/watersupis/OxTermis/releases)。
+**🐛 问题修复**
+
+- fix(ci): install vitepress locally before building wiki ([`c6acb73`](https://github.com/watersupis/OxTermis/commit/c6acb73c395c906a28e9d6bf5b2638ff70de0d9a))
+
+### 2026-12-26
+
+**✨ 新功能**
+
+- feat: polish themes, terminal auto-highlight, cursor shapes, privacy, about page, and standalone mcp/sftp binaries ([`336e84d`](https://github.com/watersupis/OxTermis/commit/336e84dc1abb552a71a986050ed396bb8dd75bde))
+
+**⚡ 优化与重构**
+
+- refactor: modularize UI crates, strip SFTP compile-time deps, add Javadoc-style API docs and release profile ([`2f0e50a`](https://github.com/watersupis/OxTermis/commit/2f0e50aec531c8e8720f8383a324e17e3c2df4ef))
+
+**📚 文档与工程**
+
+- chore: rebrand project to OxTermis with new logo, icon, migration, and API docs ([`7cce8f8`](https://github.com/watersupis/OxTermis/commit/7cce8f82e10a800d79772c76a6f541595f5d8c9e))
+
+### 2026-12-23
+
+**📚 文档与工程**
+
+- Prevent duplicate HyperShell GUI instances ([`a5a2084`](https://github.com/watersupis/OxTermis/commit/a5a2084cdd3d5a287e65be7984da20d694cb83bc))
+
+### 2026-12-22
+
+**✨ 新功能**
+
+- feat: upgrade deps, decouple plugin capabilities/versions, polish tabs and SFTP inline rename ([`4343e17`](https://github.com/watersupis/OxTermis/commit/4343e17a52a11b3c0f34ebced0be09e45bad0251))
+- feat: add GPUI IME Chinese input, WSL SFTP drives, inline rename/editor, MCP audit logs, and SFTP delete details ([`6432d7e`](https://github.com/watersupis/OxTermis/commit/6432d7e9b9e333c0665d243287cf60ee658bcbcd))
+
+**🐛 问题修复**
+
+- fix(sftp): align inline rename TextInput height inside file list rows ([`2036ae9`](https://github.com/watersupis/OxTermis/commit/2036ae9745fc912fd555ec5c4f799151d71be9ae))
+
+### 2026-12-20
+
+**✨ 新功能**
+
+- feat: initial OxTermis Rust/GPUI workspace (inspired by HyperShell, MIT) ([`a169e1f`](https://github.com/watersupis/OxTermis/commit/a169e1f18ee00684af0f434e4dc5c57e5478d98e))
+
+**📚 文档与工程**
+
+- docs: remove CLAUDE.md, rewrite AGENTS.md/CONTEXT.md, update bilingual Wiki, and optimize .gitignore ([`ea6e85f`](https://github.com/watersupis/OxTermis/commit/ea6e85f04fb2143522873a2fc18a200d1f6a4965))
+- chore: rename app crate and binary from hypershell-gpui to hypershell ([`b5e67fd`](https://github.com/watersupis/OxTermis/commit/b5e67fd52cdf6d7ff6bc24bf71cc06fe9f1b59d9))
+

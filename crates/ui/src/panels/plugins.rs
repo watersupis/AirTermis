@@ -188,7 +188,7 @@ impl OxTermisWorkspace {
             .gap(px(14.0))
             .overflow_y_scroll();
 
-        // Section 1: 内置插件 (Collapsible, default expanded)
+        // Section 1: 内置插件 (Collapsible, default collapsed)
         let mut builtin_sec = div().flex().flex_col().gap(px(6.0)).child(
             div()
                 .id("toggle-builtin-plugins")

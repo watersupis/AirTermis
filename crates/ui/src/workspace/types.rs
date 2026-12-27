@@ -209,6 +209,10 @@ pub(crate) enum MonitorTimeRange {
 }
 
 impl MonitorTimeRange {
+    /// 返回监控时间窗口的中文显示标签。
+    ///
+    /// # 返回
+    /// - `&'static str`
     pub fn label(&self) -> &'static str {
         match self {
             MonitorTimeRange::Live => "实时",
@@ -218,6 +222,10 @@ impl MonitorTimeRange {
         }
     }
 
+    /// 返回该时间范围对应的历史采样窗口时长（秒）。
+    ///
+    /// # 返回
+    /// - `u64`
     pub fn window_secs(&self) -> u64 {
         match self {
             MonitorTimeRange::Live => 300,
@@ -359,7 +367,6 @@ pub(crate) enum SettingsSection {
     Sftp,
     Mcp,
     Backup,
-    Updates,
     About,
 }
 
@@ -453,10 +460,19 @@ pub(crate) enum ActiveModal {
         command: String,
         execute_enter: bool,
     },
+    #[allow(dead_code)]
     SftpHashToolConfirm {
         decision: std::sync::Arc<std::sync::atomic::AtomicU8>,
         message: String,
         install_failed: bool,
+    },
+    SftpFileEditor {
+        tab_id: usize,
+        file_path: String,
+        is_local: bool,
+        crlf: bool,
+        editor: Entity<oxtermis_ui_kit::CodeEditor>,
+        saving: bool,
     },
 }
 

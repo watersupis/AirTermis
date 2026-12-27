@@ -1,13 +1,14 @@
 # `oxtermis-ui-kit` API Reference
 
-> Path: `crates/ui-kit` · Version: `v0.4.0` · [← Back to Overview](../api-reference)
+> Path: `crates/ui-kit` · Version: `v1.0.0` · [← Back to Overview](../api-reference)
 
 ## Module Summary
 
 | Module | Lines | Description (`//!`) |
 | :--- | ---: | :--- |
-| `crates/ui-kit/src/icons.rs` | 244 | 内置 SVG 矢量图标常量（`ICON_*`）、`EmbeddedAssets` 资源源与 `icon()` 渲染辅助函数。 |
-| `crates/ui-kit/src/lib.rs` | 10 | OxTermis 零终端/零 MCP 依赖的纯 GPUI 基础组件库，供主工作台与独立桌面应用复用。 |
+| `crates/ui-kit/src/code_editor.rs` | 551 | 多行代码编辑器组件（EditPlus 风格）：支持行号槽、多行编辑、自动缩进、撤销、剪贴板与滚动条。 |
+| `crates/ui-kit/src/icons.rs` | 293 | 内置 SVG 矢量图标常量（`ICON_*`）、`EmbeddedAssets` 资源源与 `icon()` 渲染辅助函数。 |
+| `crates/ui-kit/src/lib.rs` | 12 | OxTermis 零终端/零 MCP 依赖的纯 GPUI 基础组件库，供主工作台与独立桌面应用复用。 |
 | `crates/ui-kit/src/scrollbar.rs` | 139 | 半透明悬浮滚动条组件（`wrap_v_scroll` / `render_v_scrollbar`）与区域加载遮罩（`render_loading_overlay`）。 |
 | `crates/ui-kit/src/text_input.rs` | 1366 | 自研 GPUI 单行/多行文本输入框组件：支持鼠标拖选、双击选词、密码掩码、IME 中文输入与全局主题同步。 |
 | `crates/ui-kit/src/tooltip.rs` | 46 | 轻量级悬浮文字提示组件（`text_tooltip`）。 |
@@ -16,7 +17,8 @@
 
 | Kind | Name | Source | Description |
 | :--- | :--- | :--- | :--- |
-| `struct` | **`EmbeddedAssets`** | `icons.rs:76` | — |
+| `struct` | **`CodeEditor`** | `code_editor.rs:13` | EditPlus 风格多行代码编辑器状态实体。 |
+| `struct` | **`EmbeddedAssets`** | `icons.rs:78` | — |
 | `struct` | **`TextInput`** | `text_input.rs:78` | — |
 | `struct` | **`SimpleTooltip`** | `tooltip.rs:5` | — |
 
@@ -24,7 +26,28 @@
 
 | Owner | Method | Returns | Summary |
 | :--- | :--- | :--- | :--- |
+| `CodeEditor` | [`new`](#codeeditor-new) | `Self` | 创建多行代码编辑器并加载初始文本内容。 |
+| `CodeEditor` | [`set_theme`](#codeeditor-set_theme) | `()` | 更新编辑器渲染主题。 |
+| `CodeEditor` | [`focus_handle`](#codeeditor-focus_handle) | `&FocusHandle` | 获取焦点句柄。 |
+| `CodeEditor` | [`value_with_line_ending`](#codeeditor-value_with_line_ending) | `String` | 导出编辑器当前文本内容（使用指定的行尾符）。 |
+| `CodeEditor` | [`value`](#codeeditor-value) | `String` | 导出编辑器当前文本内容（LF 换行）。 |
+| `CodeEditor` | [`set_value`](#codeeditor-set_value) | `()` | 替换全部内容（记录撤销快照并标记为已修改）。 |
+| `CodeEditor` | [`cursor_pos`](#codeeditor-cursor_pos) | `(usize, usize)` | 返回当前光标位置（1-based 行、列）。 |
+| `CodeEditor` | [`line_count`](#codeeditor-line_count) | `usize` | 返回总行数。 |
+| `CodeEditor` | [`byte_len`](#codeeditor-byte_len) | `usize` | 返回当前文本总字节数。 |
+| `CodeEditor` | [`is_modified`](#codeeditor-is_modified) | `bool` | 是否存在未保存的修改。 |
+| `CodeEditor` | [`mark_saved`](#codeeditor-mark_saved) | `()` | 标记当前内容已保存。 |
+| `CodeEditor` | [`font_size`](#codeeditor-font_size) | `f32` | 获取当前字号。 |
+| `CodeEditor` | [`adjust_font_size`](#codeeditor-adjust_font_size) | `()` | 调整字号（限制在 10..=24）。 |
+| `CodeEditor` | [`show_line_numbers`](#codeeditor-show_line_numbers) | `bool` | 是否显示行号。 |
+| `CodeEditor` | [`toggle_line_numbers`](#codeeditor-toggle_line_numbers) | `()` | 切换行号显示。 |
+| `CodeEditor` | [`word_wrap`](#codeeditor-word_wrap) | `bool` | 是否启用自动换行。 |
+| `CodeEditor` | [`toggle_word_wrap`](#codeeditor-toggle_word_wrap) | `()` | 切换自动换行。 |
+| `CodeEditor` | [`undo`](#codeeditor-undo) | `bool` | 撤销上一步编辑。 |
+| `CodeEditor` | [`trim_trailing_whitespace`](#codeeditor-trim_trailing_whitespace) | `()` | 清除所有行的行尾空白字符。 |
+| `CodeEditor` | [`render_themed`](#codeeditor-render_themed) | `gpui::Stateful<gpui::Div>` | 按当前主题渲染 EditPlus 风格行号槽与多行编辑区。 |
 | *free fn* | [`icon`](#icon) | `Svg` | 按内置 SVG 路径、像素尺寸与 24 位 RGB 颜色构建 GPUI `Svg` 图标元素。 |
+| *free fn* | [`oxtermis_logo_badge`](#oxtermis_logo_badge) | `gpui::Div` | 渲染双色矢量 OxTermis 品牌徽标（深海蓝圆角底 + Rust 氧化橙 `O` 环 + 天蓝 `>_` 提示符）。 |
 | *free fn* | [`render_v_scrollbar`](#render_v_scrollbar) | `Option<Div>` | Renders a sleek, translucent vertical overlay scrollbar bound to a GPUI `ScrollHandle`. Returns `None` when the content fits inside the viewport without scrolling. |
 | *free fn* | [`wrap_v_scroll`](#wrap_v_scroll) | `Div` | Wraps a scrollable `Stateful<Div>` with `track_scroll(handle)` inside a `relative()` container and overlays an automatic thin vertical scrollbar whenever content overflows. Reserves a stable right gutter so overflow changes do not shift the content. |
 | *free fn* | [`render_loading_overlay`](#render_loading_overlay) | `Div` | Renders a centered GPU-animated rotating loading overlay inside any `relative()` container. |
@@ -43,6 +66,302 @@
 
 ## Method Detail
 
+### `CodeEditor::new` {#codeeditor-new}
+
+```rust
+pub fn new(initial: &str, theme: AppTheme, cx: &mut Context<Self>) -> Self
+```
+
+- **Description**: 创建多行代码编辑器并加载初始文本内容。
+- **Source**: `code_editor.rs:29`
+
+| Parameter | Type |
+| :--- | :--- |
+| `initial` | `&str` |
+| `heme` | `AppTheme` |
+| `cx` | `&mut Context<Self>` |
+
+- **Returns**: `Self`
+
+---
+
+### `CodeEditor::set_theme` {#codeeditor-set_theme}
+
+```rust
+pub fn set_theme(&mut self, theme: AppTheme)
+```
+
+- **Description**: 更新编辑器渲染主题。
+- **Source**: `code_editor.rs:47`
+
+| Parameter | Type |
+| :--- | :--- |
+| `heme` | `AppTheme` |
+
+---
+
+### `CodeEditor::focus_handle` {#codeeditor-focus_handle}
+
+```rust
+pub fn focus_handle(&self) -> &FocusHandle
+```
+
+- **Description**: 获取焦点句柄。
+- **Source**: `code_editor.rs:52`
+
+- **Returns**: `&FocusHandle`
+
+---
+
+### `CodeEditor::value_with_line_ending` {#codeeditor-value_with_line_ending}
+
+```rust
+pub fn value_with_line_ending(&self, crlf: bool) -> String
+```
+
+- **Description**: 导出编辑器当前文本内容（使用指定的行尾符）。
+- **Source**: `code_editor.rs:57`
+
+| Parameter | Type |
+| :--- | :--- |
+| `crlf` | `bool` |
+
+- **Returns**: `String`
+
+---
+
+### `CodeEditor::value` {#codeeditor-value}
+
+```rust
+pub fn value(&self) -> String
+```
+
+- **Description**: 导出编辑器当前文本内容（LF 换行）。
+- **Source**: `code_editor.rs:63`
+
+- **Returns**: `String`
+
+---
+
+### `CodeEditor::set_value` {#codeeditor-set_value}
+
+```rust
+pub fn set_value(&mut self, text: &str, cx: &mut Context<Self>)
+```
+
+- **Description**: 替换全部内容（记录撤销快照并标记为已修改）。
+- **Source**: `code_editor.rs:68`
+
+| Parameter | Type |
+| :--- | :--- |
+| `ext` | `&str` |
+| `cx` | `&mut Context<Self>` |
+
+---
+
+### `CodeEditor::cursor_pos` {#codeeditor-cursor_pos}
+
+```rust
+pub fn cursor_pos(&self) -> (usize, usize)
+```
+
+- **Description**: 返回当前光标位置（1-based 行、列）。
+- **Source**: `code_editor.rs:80`
+
+- **Returns**: `(usize, usize)`
+
+---
+
+### `CodeEditor::line_count` {#codeeditor-line_count}
+
+```rust
+pub fn line_count(&self) -> usize
+```
+
+- **Description**: 返回总行数。
+- **Source**: `code_editor.rs:85`
+
+- **Returns**: `usize`
+
+---
+
+### `CodeEditor::byte_len` {#codeeditor-byte_len}
+
+```rust
+pub fn byte_len(&self) -> usize
+```
+
+- **Description**: 返回当前文本总字节数。
+- **Source**: `code_editor.rs:90`
+
+- **Returns**: `usize`
+
+---
+
+### `CodeEditor::is_modified` {#codeeditor-is_modified}
+
+```rust
+pub fn is_modified(&self) -> bool
+```
+
+- **Description**: 是否存在未保存的修改。
+- **Source**: `code_editor.rs:95`
+
+- **Returns**: `bool`
+
+---
+
+### `CodeEditor::mark_saved` {#codeeditor-mark_saved}
+
+```rust
+pub fn mark_saved(&mut self, cx: &mut Context<Self>)
+```
+
+- **Description**: 标记当前内容已保存。
+- **Source**: `code_editor.rs:100`
+
+| Parameter | Type |
+| :--- | :--- |
+| `cx` | `&mut Context<Self>` |
+
+---
+
+### `CodeEditor::font_size` {#codeeditor-font_size}
+
+```rust
+pub fn font_size(&self) -> f32
+```
+
+- **Description**: 获取当前字号。
+- **Source**: `code_editor.rs:106`
+
+- **Returns**: `f32`
+
+---
+
+### `CodeEditor::adjust_font_size` {#codeeditor-adjust_font_size}
+
+```rust
+pub fn adjust_font_size(&mut self, delta: f32, cx: &mut Context<Self>)
+```
+
+- **Description**: 调整字号（限制在 10..=24）。
+- **Source**: `code_editor.rs:111`
+
+| Parameter | Type |
+| :--- | :--- |
+| `delta` | `f32` |
+| `cx` | `&mut Context<Self>` |
+
+---
+
+### `CodeEditor::show_line_numbers` {#codeeditor-show_line_numbers}
+
+```rust
+pub fn show_line_numbers(&self) -> bool
+```
+
+- **Description**: 是否显示行号。
+- **Source**: `code_editor.rs:117`
+
+- **Returns**: `bool`
+
+---
+
+### `CodeEditor::toggle_line_numbers` {#codeeditor-toggle_line_numbers}
+
+```rust
+pub fn toggle_line_numbers(&mut self, cx: &mut Context<Self>)
+```
+
+- **Description**: 切换行号显示。
+- **Source**: `code_editor.rs:122`
+
+| Parameter | Type |
+| :--- | :--- |
+| `cx` | `&mut Context<Self>` |
+
+---
+
+### `CodeEditor::word_wrap` {#codeeditor-word_wrap}
+
+```rust
+pub fn word_wrap(&self) -> bool
+```
+
+- **Description**: 是否启用自动换行。
+- **Source**: `code_editor.rs:128`
+
+- **Returns**: `bool`
+
+---
+
+### `CodeEditor::toggle_word_wrap` {#codeeditor-toggle_word_wrap}
+
+```rust
+pub fn toggle_word_wrap(&mut self, cx: &mut Context<Self>)
+```
+
+- **Description**: 切换自动换行。
+- **Source**: `code_editor.rs:133`
+
+| Parameter | Type |
+| :--- | :--- |
+| `cx` | `&mut Context<Self>` |
+
+---
+
+### `CodeEditor::undo` {#codeeditor-undo}
+
+```rust
+pub fn undo(&mut self, cx: &mut Context<Self>) -> bool
+```
+
+- **Description**: 撤销上一步编辑。
+- **Source**: `code_editor.rs:139`
+
+| Parameter | Type |
+| :--- | :--- |
+| `cx` | `&mut Context<Self>` |
+
+- **Returns**: `bool`
+
+---
+
+### `CodeEditor::trim_trailing_whitespace` {#codeeditor-trim_trailing_whitespace}
+
+```rust
+pub fn trim_trailing_whitespace(&mut self, cx: &mut Context<Self>)
+```
+
+- **Description**: 清除所有行的行尾空白字符。
+- **Source**: `code_editor.rs:153`
+
+| Parameter | Type |
+| :--- | :--- |
+| `cx` | `&mut Context<Self>` |
+
+---
+
+### `CodeEditor::render_themed` {#codeeditor-render_themed}
+
+```rust
+pub fn render_themed( &self, theme: &AppTheme, window: &mut Window, cx: &mut Context<Self>, ) -> gpui::Stateful<gpui::Div>
+```
+
+- **Description**: 按当前主题渲染 EditPlus 风格行号槽与多行编辑区。
+- **Source**: `code_editor.rs:386`
+
+| Parameter | Type |
+| :--- | :--- |
+| `heme` | `&AppTheme` |
+| `window` | `&mut Window` |
+| `cx` | `&mut Context<Self>` |
+
+- **Returns**: `gpui::Stateful<gpui::Div>`
+
+---
+
 ### `icon` {#icon}
 
 ```rust
@@ -50,7 +369,7 @@ pub fn icon(path: &'static str, size_px: f32, color: u32) -> Svg
 ```
 
 - **Description**: 按内置 SVG 路径、像素尺寸与 24 位 RGB 颜色构建 GPUI `Svg` 图标元素。
-- **Source**: `icons.rs:237`
+- **Source**: `icons.rs:243`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -59,6 +378,23 @@ pub fn icon(path: &'static str, size_px: f32, color: u32) -> Svg
 | `color` | `u32` |
 
 - **Returns**: `Svg`
+
+---
+
+### `oxtermis_logo_badge` {#oxtermis_logo_badge}
+
+```rust
+pub fn oxtermis_logo_badge(size_px: f32) -> gpui::Div
+```
+
+- **Description**: 渲染双色矢量 OxTermis 品牌徽标（深海蓝圆角底 + Rust 氧化橙 `O` 环 + 天蓝 `>_` 提示符）。
+- **Source**: `icons.rs:259`
+
+| Parameter | Type |
+| :--- | :--- |
+| `size_px` | `f32` |
+
+- **Returns**: `gpui::Div`
 
 ---
 

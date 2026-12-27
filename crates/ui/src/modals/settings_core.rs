@@ -20,7 +20,6 @@ impl OxTermisWorkspace {
             SettingsSection::Sftp => self.render_settings_sftp(theme, cx),
             SettingsSection::Mcp => self.render_settings_mcp(theme, locale, cx),
             SettingsSection::Backup => self.render_settings_backup(theme, cx),
-            SettingsSection::Updates => self.render_settings_updates(theme, cx),
             SettingsSection::About => self.render_settings_about(theme, cx),
         };
 
@@ -262,7 +261,6 @@ impl OxTermisWorkspace {
                                     }),
                             )
                             .child(nav_item("set-bak", "Backup", SettingsSection::Backup, ICON_LOGS))
-                            .child(nav_item("set-upd", "Updates", SettingsSection::Updates, ICON_REFRESH))
                             .child(nav_item("set-about", "About", SettingsSection::About, ICON_INFO)),
                             )
                             .children(render_v_scrollbar(&nav_scroll, theme))
@@ -1069,9 +1067,10 @@ impl OxTermisWorkspace {
                     .child("暂无历史备份文件。"),
             );
         } else {
-            for (idx, (name, path, size, modified)) in backups.into_iter().take(10).enumerate() {
+            for (idx, (name, path, size, modified)) in backups.into_iter().take(15).enumerate() {
                 let restore_path = path.clone();
                 let restore_backup_dir = bak_dir.clone();
+                let is_auto = name.starts_with("oxtermis-auto-backup-");
                 let modified_label = modified
                     .map(|time| chrono::DateTime::<chrono::Local>::from(time).format("%Y/%m/%d %H:%M:%S").to_string())
                     .unwrap_or_else(|| "时间未知".into());
@@ -1092,7 +1091,36 @@ impl OxTermisWorkspace {
                                 .flex()
                                 .flex_col()
                                 .gap(px(2.0))
-                                .child(div().text_xs().text_color(rgb(theme.text_primary)).child(name))
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(6.0))
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .text_color(rgb(theme.text_primary))
+                                                .child(name),
+                                        )
+                                        .child(
+                                            div()
+                                                .px(px(5.0))
+                                                .py(px(1.0))
+                                                .rounded(px(4.0))
+                                                .bg(rgb(if is_auto {
+                                                    theme.bg_active
+                                                } else {
+                                                    theme.bg_canvas
+                                                }))
+                                                .text_size(px(10.0))
+                                                .text_color(rgb(if is_auto {
+                                                    theme.accent
+                                                } else {
+                                                    theme.text_muted
+                                                }))
+                                                .child(if is_auto { "自动" } else { "手动" }),
+                                        ),
+                                )
                                 .child(
                                     div()
                                         .text_size(px(10.0))
@@ -1122,7 +1150,7 @@ impl OxTermisWorkspace {
                                     MouseButton::Left,
                                     cx.listener(move |this, _ev, _window, cx| {
                                         let pre_restore = restore_backup_dir.join(format!(
-                                            "hypershell-before-restore-{}.db",
+                                            "oxtermis-before-restore-{}.db",
                                             chrono::Local::now().format("%Y%m%d-%H%M%S")
                                         ));
                                         let backup_result = this.storage.backup_to(&pre_restore);
@@ -1175,7 +1203,7 @@ impl OxTermisWorkspace {
                         MouseButton::Left,
                         cx.listener(move |this, _ev, _window, cx| {
                             let dest = bak_dir_btn.join(format!(
-                                "hypershell-backup-{}.db",
+                                "oxtermis-backup-{}.db",
                                 chrono::Local::now().format("%Y-%m-%dT%H-%M-%S")
                             ));
                             match this.storage.backup_to(&dest) {
@@ -1193,11 +1221,84 @@ impl OxTermisWorkspace {
                     .child(icon(ICON_DOWNLOAD, 12.0, 0xffffff))
                     .child("立即备份"),
             ))
+            .child(div().h(px(1.0)).bg(rgb(theme.border)))
+            .child(div().text_size(px(11.0)).text_color(rgb(theme.text_muted)).child("自动备份"))
+            .child(setting_row(
+                "启用定时自动备份",
+                "按设定间隔自动备份数据库，最多保留最近 5 份自动备份，超出自动清理最旧一份（不影响手动备份）",
+                theme,
+                div()
+                    .id("bak-auto-toggle")
+                    .cursor_pointer()
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _ev, _window, cx| {
+                            this.settings.auto_backup_enabled = !this.settings.auto_backup_enabled;
+                            this.persist_settings();
+                            if this.settings.auto_backup_enabled {
+                                let storage = this.storage.clone();
+                                let hours = this.settings.auto_backup_interval_hours.max(1);
+                                cx.spawn(async move |this, cx| {
+                                    let _ = cx
+                                        .background_executor()
+                                        .spawn(async move {
+                                            crate::workspace::run_auto_backup_if_due(
+                                                &storage, hours,
+                                            );
+                                        })
+                                        .await;
+                                    let _ = this.update(cx, |_this, cx| cx.notify());
+                                })
+                                .detach();
+                            }
+                            cx.notify();
+                        }),
+                    )
+                    .child(checkbox_box(self.settings.auto_backup_enabled, theme)),
+            ))
+            .child({
+                let cur_hours = self.settings.auto_backup_interval_hours.max(1);
+                let intervals: &[(u32, &str)] = &[
+                    (1, "1 小时"),
+                    (6, "6 小时"),
+                    (12, "12 小时"),
+                    (24, "24 小时"),
+                    (72, "3 天"),
+                    (168, "7 天"),
+                ];
+                let mut row = div().flex().items_center().gap(px(6.0)).flex_wrap();
+                for &(h, label) in intervals {
+                    let active = cur_hours == h;
+                    row = row.child(
+                        div()
+                            .id(("bak-interval", h as usize))
+                            .px(px(8.0))
+                            .py(px(4.0))
+                            .rounded(px(5.0))
+                            .bg(rgb(if active { theme.accent } else { theme.bg_canvas }))
+                            .border_1()
+                            .border_color(rgb(if active { theme.accent } else { theme.border }))
+                            .text_size(px(11.0))
+                            .text_color(rgb(if active { 0xffffff } else { theme.text_primary }))
+                            .cursor_pointer()
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, _ev, _window, cx| {
+                                    this.settings.auto_backup_interval_hours = h;
+                                    this.persist_settings();
+                                    cx.notify();
+                                }),
+                            )
+                            .child(label),
+                    );
+                }
+                setting_row("自动备份间隔", "达到间隔时自动创建新备份", theme, row)
+            })
             .child(div().pt(px(4.0)).text_size(px(11.0)).text_color(rgb(theme.text_muted)).child("历史备份"))
             .child(list)
     }
 
-    pub(super) fn render_settings_updates(&self, theme: &AppTheme, cx: &mut Context<Self>) -> Div {
+    pub(super) fn render_settings_about(&self, theme: &AppTheme, cx: &mut Context<Self>) -> Div {
         let current_ver = env!("CARGO_PKG_VERSION");
         let avail_ver = self.update_available_version.clone();
         let release_url = self
@@ -1205,92 +1306,6 @@ impl OxTermisWorkspace {
             .clone()
             .unwrap_or_else(|| "https://github.com/watersupis/OxTermis/releases".to_string());
         let checking = self.update_checking;
-
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(12.0))
-            .child(div().text_size(px(11.0)).text_color(rgb(theme.text_muted)).child("应用更新"))
-            .child(setting_row(
-                "当前版本",
-                &format!("v{current_ver} (Native Rust + GPUI)"),
-                theme,
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.0))
-                    .children(avail_ver.map(|ver| {
-                        let url_c = release_url.clone();
-                        div()
-                            .id("btn-open-release")
-                            .px(px(12.0))
-                            .py(px(5.0))
-                            .rounded(px(6.0))
-                            .bg(rgb(theme.accent))
-                            .text_xs()
-                            .text_color(rgb(0xffffff))
-                            .flex()
-                            .items_center()
-                            .gap(px(5.0))
-                            .cursor_pointer()
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(move |this, _ev, _window, _cx| {
-                                    this.open_external_url(&url_c);
-                                }),
-                            )
-                            .child(icon(ICON_DOWNLOAD, 12.0, 0xffffff))
-                            .child(format!("下载 {ver}"))
-                    }))
-                    .child(
-                        div()
-                            .id("btn-check-upd")
-                            .px(px(12.0))
-                            .py(px(5.0))
-                            .rounded(px(6.0))
-                            .bg(rgb(theme.bg_surface))
-                            .border_1()
-                            .border_color(rgb(theme.border))
-                            .text_xs()
-                            .flex()
-                            .items_center()
-                            .gap(px(5.0))
-                            .cursor_pointer()
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|this, _ev, _window, cx| {
-                                    this.check_for_updates(false, cx);
-                                }),
-                            )
-                            .child(icon(ICON_REFRESH, 12.0, theme.text_secondary))
-                            .child(if checking { "检查中..." } else { "检查更新" }),
-                    ),
-            ))
-            .child(
-                div()
-                    .p(px(14.0))
-                    .rounded(px(8.0))
-                    .bg(rgb(theme.bg_surface))
-                    .border_1()
-                    .border_color(rgb(theme.border))
-                    .flex()
-                    .flex_col()
-                    .gap(px(6.0))
-                    .text_xs()
-                    .child(div().font_weight(FontWeight::SEMIBOLD).child("开源 Rust 组件栈"))
-                    .child(div().text_color(rgb(theme.text_secondary)).child(
-                        "gpui 0.3 · alacritty_terminal · portable-pty · russh · russh-sftp · rusqlite · axum · clap",
-                    ))
-                    .child(
-                        div()
-                            .text_color(rgb(theme.text_muted))
-                            .child("支持无界面后台 MCP 模式 (--mcp-only) 与独立 SFTP 窗口模式 (--sftp-only)"),
-                    ),
-            )
-    }
-
-    pub(super) fn render_settings_about(&self, theme: &AppTheme, cx: &mut Context<Self>) -> Div {
-        let current_ver = env!("CARGO_PKG_VERSION");
         let oss_items: &[(&str, &str, &str, &str)] = &[
             ("gpui / gpui_platform", "0.3", "Apache-2.0", "Zed 高性能 GPU 加速原生桌面 UI 框架"),
             ("alacritty_terminal", "0.26", "Apache-2.0 / MIT", "VT100 / ANSI 终端模拟器内核"),
@@ -1395,29 +1410,32 @@ impl OxTermisWorkspace {
                     .border_1()
                     .border_color(rgb(theme.border))
                     .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(12.0))
+                    .flex_col()
+                    .gap(px(10.0))
                     .child(
                         div()
                             .flex()
-                            .flex_col()
-                            .gap(px(4.0))
+                            .items_center()
+                            .justify_between()
+                            .gap(px(8.0))
                             .child(
                                 div()
                                     .flex()
                                     .items_center()
                                     .gap(px(8.0))
+                                    .min_w_0()
+                                    .child(oxtermis_logo_badge(28.0))
                                     .child(
                                         div()
                                             .flex()
                                             .items_center()
                                             .text_base()
                                             .font_weight(FontWeight::BOLD)
+                                            .child(div().text_color(rgb(0xf97316)).child("Ox"))
                                             .child(
                                                 div()
                                                     .text_color(rgb(theme.text_primary))
-                                                    .child("OxTermis"),
+                                                    .child("Termis"),
                                             )
                                             .child(
                                                 div()
@@ -1443,40 +1461,95 @@ impl OxTermisWorkspace {
                                             .bg(rgb(theme.bg_active))
                                             .text_size(px(10.0))
                                             .text_color(rgb(theme.accent))
-                                            .child("MIT License"),
+                                            .child("MIT"),
                                     ),
                             )
                             .child(
                                 div()
-                                    .text_size(px(11.0))
-                                    .text_color(rgb(theme.text_muted))
-                                    .child("原生 Rust + GPUI 桌面端 SSH / SFTP / MCP 终端工作台"),
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(6.0))
+                                    .flex_shrink_0()
+                                    .children(avail_ver.map(|ver| {
+                                        let url_c = release_url.clone();
+                                        div()
+                                            .id("btn-open-release")
+                                            .px(px(9.0))
+                                            .py(px(4.0))
+                                            .rounded(px(6.0))
+                                            .bg(rgb(theme.accent))
+                                            .text_xs()
+                                            .text_color(rgb(0xffffff))
+                                            .flex()
+                                            .items_center()
+                                            .gap(px(4.0))
+                                            .cursor_pointer()
+                                            .on_mouse_down(
+                                                MouseButton::Left,
+                                                cx.listener(move |this, _ev, _window, _cx| {
+                                                    this.open_external_url(&url_c);
+                                                }),
+                                            )
+                                            .child(icon(ICON_DOWNLOAD, 12.0, 0xffffff))
+                                            .child(format!("下载 {ver}"))
+                                    }))
+                                    .child(
+                                        div()
+                                            .id("btn-check-upd")
+                                            .px(px(9.0))
+                                            .py(px(4.0))
+                                            .rounded(px(6.0))
+                                            .bg(rgb(theme.bg_canvas))
+                                            .border_1()
+                                            .border_color(rgb(theme.border))
+                                            .text_xs()
+                                            .text_color(rgb(theme.text_primary))
+                                            .flex()
+                                            .items_center()
+                                            .gap(px(4.0))
+                                            .cursor_pointer()
+                                            .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                                            .on_mouse_down(
+                                                MouseButton::Left,
+                                                cx.listener(|this, _ev, _window, cx| {
+                                                    this.check_for_updates(false, cx);
+                                                }),
+                                            )
+                                            .child(icon(ICON_REFRESH, 12.0, theme.text_secondary))
+                                            .child(if checking { "检查中..." } else { "检查更新" }),
+                                    )
+                                    .child(
+                                        div()
+                                            .id("about-github-btn")
+                                            .px(px(9.0))
+                                            .py(px(4.0))
+                                            .rounded(px(6.0))
+                                            .bg(rgb(theme.bg_canvas))
+                                            .border_1()
+                                            .border_color(rgb(theme.border))
+                                            .flex()
+                                            .items_center()
+                                            .gap(px(4.0))
+                                            .text_xs()
+                                            .text_color(rgb(theme.text_primary))
+                                            .cursor_pointer()
+                                            .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                                            .on_mouse_down(
+                                                MouseButton::Left,
+                                                cx.listener(|this, _ev, _window, _cx| {
+                                                    this.open_external_url("https://github.com/watersupis/OxTermis");
+                                                }),
+                                            )
+                                            .child(icon(ICON_GITHUB, 12.0, theme.text_primary))
+                                            .child("GitHub"),
+                                    ),
                             ),
                     )
                     .child(
                         div()
-                            .id("about-github-btn")
-                            .px(px(10.0))
-                            .py(px(5.0))
-                            .rounded(px(6.0))
-                            .bg(rgb(theme.bg_canvas))
-                            .border_1()
-                            .border_color(rgb(theme.border))
-                            .flex()
-                            .items_center()
-                            .gap(px(5.0))
-                            .text_xs()
-                            .text_color(rgb(theme.text_primary))
-                            .cursor_pointer()
-                            .hover(move |s| s.bg(rgb(theme.bg_hover)))
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|this, _ev, _window, _cx| {
-                                    this.open_external_url("https://github.com/watersupis/OxTermis");
-                                }),
-                            )
-                            .child(icon(ICON_GITHUB, 13.0, theme.text_primary))
-                            .child("GitHub"),
+                            .text_size(px(11.0))
+                            .text_color(rgb(theme.text_muted))
+                            .child("原生 Rust + GPUI 桌面端 SSH / SFTP / MCP 终端工作台 · Inspired by HyperShell (MIT)"),
                     ),
             )
             .child(

@@ -4,41 +4,75 @@
 
 ## Workspace Architecture & Compile-Time Boundaries
 
-```mermaid
-flowchart LR
-  app_main["apps/oxtermis (Full GUI)"] --> ui_full["crates/ui (feature=full)"]
-  app_sftp["apps/oxtermis-sftp (Standalone SFTP)"] --> ui_sftp["crates/ui (default-features=false)"]
-  app_mcp["apps/oxtermis-mcp (Headless MCP)"] --> mcp["crates/mcp"]
-  ui_full --> ui_kit["crates/ui-kit"]
-  ui_full --> terminal["crates/terminal"]
-  ui_full --> plugins["crates/plugins"]
-  ui_full --> ssh["crates/ssh"]
-  ui_full --> storage["crates/storage"]
-  ui_sftp --> ui_kit
-  ui_sftp --> ssh
-  ui_sftp --> storage
-  mcp --> ssh
-  mcp --> storage
-  mcp --> terminal
-  plugins --> plugin_api["crates/plugin-api"]
-  ui_kit --> core["crates/core"]
-  ssh --> core
-  storage --> core
-```
+<div style="overflow-x:auto;margin:16px 0;">
+<svg viewBox="0 0 820 270" width="100%" style="max-width:820px;height:auto;font-family:system-ui,-apple-system,sans-serif;" xmlns="http://www.w3.org/2000/svg">
+  <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/></marker></defs>
+  <!-- Column 1: Apps -->
+  <rect x="10" y="18" width="195" height="52" rx="8" fill="#0f172a" stroke="#f97316" stroke-width="1.5"/>
+  <text x="107" y="40" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">apps/oxtermis</text>
+  <text x="107" y="58" text-anchor="middle" fill="#94a3b8" font-size="11">Full Desktop GUI</text>
+  <rect x="10" y="106" width="195" height="52" rx="8" fill="#0f172a" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="107" y="128" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">apps/oxtermis-sftp</text>
+  <text x="107" y="146" text-anchor="middle" fill="#94a3b8" font-size="11">Standalone SFTP (No Terminal/MCP)</text>
+  <rect x="10" y="194" width="195" height="52" rx="8" fill="#0f172a" stroke="#10b981" stroke-width="1.5"/>
+  <text x="107" y="216" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">apps/oxtermis-mcp</text>
+  <text x="107" y="234" text-anchor="middle" fill="#94a3b8" font-size="11">Headless MCP (No GPUI)</text>
+  <!-- Column 2: UI & MCP -->
+  <rect x="255" y="18" width="185" height="52" rx="8" fill="#1e293b" stroke="#38bdf8" stroke-width="1.2"/>
+  <text x="347" y="40" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="600">crates/ui (full)</text>
+  <text x="347" y="58" text-anchor="middle" fill="#94a3b8" font-size="11">Workspace / Panels / Modals</text>
+  <rect x="255" y="106" width="185" height="52" rx="8" fill="#1e293b" stroke="#38bdf8" stroke-width="1.2"/>
+  <text x="347" y="128" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="600">crates/ui (sftp-only)</text>
+  <text x="347" y="146" text-anchor="middle" fill="#94a3b8" font-size="11">default-features = false</text>
+  <rect x="255" y="194" width="185" height="52" rx="8" fill="#1e293b" stroke="#34d399" stroke-width="1.2"/>
+  <text x="347" y="216" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="600">crates/mcp</text>
+  <text x="347" y="234" text-anchor="middle" fill="#94a3b8" font-size="11">Axum HTTP + Dedicated Runtime</text>
+  <!-- Column 3: Domain Crates -->
+  <rect x="490" y="10" width="145" height="40" rx="6" fill="#1e293b" stroke="#475569"/>
+  <text x="562" y="34" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="600">crates/ui-kit</text>
+  <rect x="490" y="62" width="145" height="40" rx="6" fill="#1e293b" stroke="#475569"/>
+  <text x="562" y="86" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="600">crates/terminal</text>
+  <rect x="490" y="114" width="145" height="40" rx="6" fill="#1e293b" stroke="#475569"/>
+  <text x="562" y="138" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="600">crates/plugins</text>
+  <rect x="490" y="166" width="145" height="40" rx="6" fill="#1e293b" stroke="#475569"/>
+  <text x="562" y="190" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="600">crates/ssh (SSH+SFTP)</text>
+  <rect x="490" y="218" width="145" height="40" rx="6" fill="#1e293b" stroke="#475569"/>
+  <text x="562" y="242" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="600">crates/storage</text>
+  <!-- Column 4: Core -->
+  <rect x="680" y="84" width="128" height="100" rx="8" fill="#0f172a" stroke="#f97316" stroke-width="1.5"/>
+  <text x="744" y="128" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">crates/core</text>
+  <text x="744" y="148" text-anchor="middle" fill="#94a3b8" font-size="11">Config / Theme / i18n</text>
+  <!-- Arrows -->
+  <line x1="205" y1="44" x2="253" y2="44" stroke="#64748b" stroke-width="1.4" marker-end="url(#arr)"/>
+  <line x1="205" y1="132" x2="253" y2="132" stroke="#64748b" stroke-width="1.4" marker-end="url(#arr)"/>
+  <line x1="205" y1="220" x2="253" y2="220" stroke="#64748b" stroke-width="1.4" marker-end="url(#arr)"/>
+  <line x1="440" y1="34" x2="488" y2="30" stroke="#64748b" stroke-width="1.2" marker-end="url(#arr)"/>
+  <line x1="440" y1="48" x2="488" y2="82" stroke="#64748b" stroke-width="1.2" marker-end="url(#arr)"/>
+  <line x1="440" y1="58" x2="488" y2="132" stroke="#64748b" stroke-width="1.2" marker-end="url(#arr)"/>
+  <line x1="440" y1="126" x2="488" y2="38" stroke="#64748b" stroke-width="1.2" marker-end="url(#arr)"/>
+  <line x1="440" y1="138" x2="488" y2="184" stroke="#64748b" stroke-width="1.2" marker-end="url(#arr)"/>
+  <line x1="440" y1="146" x2="488" y2="234" stroke="#64748b" stroke-width="1.2" marker-end="url(#arr)"/>
+  <line x1="440" y1="214" x2="488" y2="190" stroke="#64748b" stroke-width="1.2" marker-end="url(#arr)"/>
+  <line x1="440" y1="226" x2="488" y2="238" stroke="#64748b" stroke-width="1.2" marker-end="url(#arr)"/>
+  <line x1="635" y1="30" x2="678" y2="108" stroke="#64748b" stroke-width="1.2" marker-end="url(#arr)"/>
+  <line x1="635" y1="186" x2="678" y2="152" stroke="#64748b" stroke-width="1.2" marker-end="url(#arr)"/>
+  <line x1="635" y1="238" x2="678" y2="168" stroke="#64748b" stroke-width="1.2" marker-end="url(#arr)"/>
+</svg>
+</div>
 
 ## Crate Package Index
 
 | Layer | Crate (Click for Details) | Path | Modules | Public Types | Public Methods |
 | :--- | :--- | :--- | ---: | ---: | ---: |
-| Core Layer | [`oxtermis-core`](./api/oxtermis-core) | `crates/core` | 5 | 19 | 20 |
+| Core Layer | [`oxtermis-core`](./api/oxtermis-core) | `crates/core` | 5 | 19 | 21 |
 | Core Layer | [`oxtermis-plugin-api`](./api/oxtermis-plugin-api) | `crates/plugin-api` | 1 | 9 | 1 |
 | Core Layer | [`oxtermis-storage`](./api/oxtermis-storage) | `crates/storage` | 1 | 2 | 24 |
-| Core Layer | [`oxtermis-ssh`](./api/oxtermis-ssh) | `crates/ssh` | 4 | 8 | 43 |
-| Core Layer | [`oxtermis-terminal`](./api/oxtermis-terminal) | `crates/terminal` | 4 | 4 | 23 |
+| Core Layer | [`oxtermis-ssh`](./api/oxtermis-ssh) | `crates/ssh` | 4 | 9 | 48 |
+| Core Layer | [`oxtermis-terminal`](./api/oxtermis-terminal) | `crates/terminal` | 4 | 4 | 24 |
 | Core Layer | [`oxtermis-mcp`](./api/oxtermis-mcp) | `crates/mcp` | 1 | 1 | 3 |
 | Core Layer | [`oxtermis-plugins`](./api/oxtermis-plugins) | `crates/plugins` | 1 | 0 | 13 |
-| Desktop UI & Component Kit | [`oxtermis-ui-kit`](./api/oxtermis-ui-kit) | `crates/ui-kit` | 5 | 3 | 16 |
-| Desktop UI & Component Kit | [`oxtermis-ui`](./api/oxtermis-ui) | `crates/ui` | 44 | 6 | 18 |
+| Desktop UI & Component Kit | [`oxtermis-ui-kit`](./api/oxtermis-ui-kit) | `crates/ui-kit` | 6 | 4 | 37 |
+| Desktop UI & Component Kit | [`oxtermis-ui`](./api/oxtermis-ui) | `crates/ui` | 46 | 6 | 18 |
 | Built-in & External Plugins | [`oxtermis-plugin-sftp`](./api/oxtermis-plugin-sftp) | `plugins/builtin/sftp` | 1 | 1 | 0 |
 | Built-in & External Plugins | [`oxtermis-plugin-tunnels`](./api/oxtermis-plugin-tunnels) | `plugins/builtin/tunnels` | 1 | 1 | 0 |
 | Built-in & External Plugins | [`oxtermis-plugin-mcp`](./api/oxtermis-plugin-mcp) | `plugins/builtin/mcp` | 1 | 1 | 0 |

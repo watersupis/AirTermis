@@ -4,7 +4,7 @@ pub mod host_info;
 pub mod sftp;
 pub mod tunnel;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use oxtermis_core::SshHostEntry;
 use russh::ChannelMsg;
 use russh::client;
@@ -19,14 +19,16 @@ use tokio::sync::mpsc as tokio_mpsc;
 pub use host_info::{HostSystemProperties, fetch_host_properties, fetch_host_properties_async};
 
 pub use sftp::{
-    RemoteFileEntry, sftp_chmod, sftp_download_file, sftp_list_dir, sftp_mkdir, sftp_read_file,
-    sftp_remove, sftp_rename, sftp_upload_file, sftp_write_file,
+    RemoteFileEntry, sftp_chmod, sftp_download_file, sftp_download_file_with_progress_async,
+    sftp_list_dir, sftp_mkdir, sftp_read_file, sftp_remove, sftp_rename, sftp_upload_file,
+    sftp_upload_file_with_progress_async, sftp_write_file,
 };
 pub use tunnel::{TunnelHandle, start_local_tunnel};
 
 static TOKIO_RT: OnceLock<Runtime> = OnceLock::new();
+static SFTP_RT: OnceLock<Runtime> = OnceLock::new();
 
-/// 获取全局共享的多线程 Tokio 异步运行时实例（供 SSH / SFTP / MCP 复用）。
+/// 获取 SSH 交互终端与端口转发专用的多线程 Tokio 异步运行时（线程名 `oxtermis-ssh`）。
 ///
 /// # 返回
 /// - `&'static Runtime`
@@ -38,6 +40,101 @@ pub fn runtime() -> &'static Runtime {
             .build()
             .expect("Failed to create Tokio runtime for SSH")
     })
+}
+
+/// 获取 SFTP 文件操作与大文件传输专用的独立多线程 Tokio 运行时（线程名 `oxtermis-sftp`）。
+///
+/// 与 `oxtermis-ssh` 运行时隔离，避免 SFTP 满速传输或校验抢占交互式 SSH 终端调度。
+///
+/// # 返回
+/// - `&'static Runtime`
+pub fn sftp_runtime() -> &'static Runtime {
+    SFTP_RT.get_or_init(|| {
+        tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .thread_name("oxtermis-sftp")
+            .build()
+            .expect("Failed to create Tokio runtime for SFTP")
+    })
+}
+
+/// 在独立 `oxtermis-sftp` Tokio 运行时上运行的异步任务句柄。
+///
+/// 实现了 [`std::future::Future`]，可在 GPUI 的 `cx.spawn` 中直接 `.await`，
+/// 无需在 GPUI 后台线程池内调用 `block_on`。
+pub struct SftpTask<T>(tokio::sync::oneshot::Receiver<T>);
+
+impl<T> std::future::Future for SftpTask<T> {
+    type Output = Result<T>;
+
+    fn poll(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Self::Output> {
+        std::pin::Pin::new(&mut self.0).poll(cx).map(|res| {
+            res.map_err(|_| anyhow::anyhow!("SFTP background task terminated unexpectedly"))
+        })
+    }
+}
+
+/// 将 SFTP 异步任务投递到独立的 `oxtermis-sftp` Tokio 运行时并返回可 `.await` 的句柄。
+pub fn spawn_sftp<F, T>(fut: F) -> SftpTask<T>
+where
+    F: std::future::Future<Output = T> + Send + 'static,
+    T: Send + 'static,
+{
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    sftp_runtime().spawn(async move {
+        let _ = tx.send(fut.await);
+    });
+    SftpTask(rx)
+}
+
+/// 返回用于日志与错误提示的安全主机别名（绝不回退到 IP、端口或用户名）。
+pub fn host_alias(host: &SshHostEntry) -> &str {
+    let trimmed = host.name.trim();
+    if trimmed.is_empty() {
+        "SSH host"
+    } else {
+        trimmed
+    }
+}
+
+/// 对底层错误文本进行脱敏，抹除主机的 IP/主机名、端口、用户名、私钥路径与密码/口令。
+pub fn sanitize_host_error(host: &SshHostEntry, raw: &str) -> String {
+    let alias = host_alias(host);
+    let mut s = raw.to_string();
+    let host_port = format!("{}:{}", host.hostname, host.port);
+    if !host.hostname.is_empty() {
+        s = s.replace(&host_port, alias);
+        s = s.replace(&host.hostname, alias);
+    }
+    if !host.username.is_empty() {
+        let user_at = format!("{}@", host.username);
+        s = s.replace(&user_at, "");
+    }
+    if let Some(ref key_raw) = host.identity_file {
+        let trimmed = key_raw.trim();
+        if !trimmed.is_empty() {
+            s = s.replace(trimmed, "<private-key>");
+            let expanded = expand_tilde(trimmed);
+            let exp_str = expanded.to_string_lossy();
+            if !exp_str.is_empty() {
+                s = s.replace(exp_str.as_ref(), "<private-key>");
+            }
+        }
+    }
+    if let Some(ref pw) = host.password {
+        if !pw.is_empty() {
+            s = s.replace(pw, "***");
+        }
+    }
+    if let Some(ref pp) = host.passphrase {
+        if !pp.is_empty() {
+            s = s.replace(pp, "***");
+        }
+    }
+    s
 }
 
 pub(crate) struct SshClientHandler;
@@ -71,13 +168,19 @@ pub(crate) async fn connect_and_auth(
         ..Default::default()
     });
 
+    let alias = host_alias(host);
     let mut session = tokio::time::timeout(
         Duration::from_secs(15),
         client::connect(config, (host.hostname.as_str(), host.port), SshClientHandler),
     )
     .await
-    .with_context(|| format!("Timed out connecting to {}:{}", host.hostname, host.port))?
-    .with_context(|| format!("Failed to connect to {}:{}", host.hostname, host.port))?;
+    .map_err(|_| anyhow::anyhow!("Timed out connecting to '{alias}'"))?
+    .map_err(|e| {
+        anyhow::anyhow!(
+            "Failed to connect to '{alias}': {}",
+            sanitize_host_error(host, &e.to_string())
+        )
+    })?;
 
     let mut authenticated = false;
 
@@ -87,7 +190,7 @@ pub(crate) async fn connect_and_auth(
             let key_path = expand_tilde(trimmed);
             if key_path.exists() {
                 let key_pair = load_secret_key(&key_path, host.passphrase.as_deref())
-                    .with_context(|| format!("Failed to load key {:?}", key_path))?;
+                    .map_err(|_| anyhow::anyhow!("Failed to load SSH private key for '{alias}'"))?;
                 let hash_alg = session.best_supported_rsa_hash().await?.flatten();
                 let res = session
                     .authenticate_publickey(
@@ -112,12 +215,7 @@ pub(crate) async fn connect_and_auth(
     }
 
     if !authenticated {
-        anyhow::bail!(
-            "SSH authentication failed for {}@{}:{}",
-            host.username,
-            host.hostname,
-            host.port
-        );
+        anyhow::bail!("SSH authentication failed for '{alias}'");
     }
 
     Ok(session)

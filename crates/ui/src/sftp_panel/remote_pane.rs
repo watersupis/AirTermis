@@ -1302,6 +1302,9 @@ impl OxTermisWorkspace {
         let drop_remote_dir_ext = sftp_state.remote_dir.clone();
         let drop_hint_dir = sftp_state.remote_dir.clone();
 
+        let remote_dir_ctx = sftp_state.remote_dir.clone();
+        let is_sftp_only_remote = self.sftp_only;
+        let has_clip_remote = sftp_state.clipboard.is_some();
         let right_pane = div()
             .id(("sftp-remote-dropzone", tab_id))
             .flex_1()
@@ -1321,6 +1324,80 @@ impl OxTermisWorkspace {
                     }
                 }),
             )
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, ev: &MouseDownEvent, _w, cx| {
+                    cx.stop_propagation();
+                    if let Some(s) = this.sftp_state_mut(tab_id) {
+                        s.active_pane_is_remote = true;
+                    }
+                    let mut items = vec![
+                        ContextMenuItem {
+                            label: "刷新".into(),
+                            danger: false,
+                            separator_before: false,
+                            action: ContextAction::SftpRefreshPane {
+                                tab_id,
+                                is_remote: true,
+                            },
+                        },
+                        ContextMenuItem {
+                            label: "新建文件夹".into(),
+                            danger: false,
+                            separator_before: true,
+                            action: ContextAction::SftpRemoteMkdirOpen(tab_id),
+                        },
+                        ContextMenuItem {
+                            label: "新建文件".into(),
+                            danger: false,
+                            separator_before: false,
+                            action: ContextAction::SftpRemoteNewFileOpen(tab_id),
+                        },
+                    ];
+                    if has_clip_remote {
+                        items.push(ContextMenuItem {
+                            label: "粘贴到此处".into(),
+                            danger: false,
+                            separator_before: false,
+                            action: ContextAction::SftpPasteHere(tab_id),
+                        });
+                    }
+                    if !is_sftp_only_remote {
+                        items.push(ContextMenuItem {
+                            label: "在此处打开终端".into(),
+                            danger: false,
+                            separator_before: true,
+                            action: ContextAction::SftpOpenTerminalAt(
+                                tab_id,
+                                remote_dir_ctx.clone(),
+                            ),
+                        });
+                    }
+                    items.push(ContextMenuItem {
+                        label: "复制路径".into(),
+                        danger: false,
+                        separator_before: is_sftp_only_remote,
+                        action: ContextAction::CopyText(remote_dir_ctx.clone()),
+                    });
+                    items.push(ContextMenuItem {
+                        label: "收藏当前文件夹".into(),
+                        danger: false,
+                        separator_before: true,
+                        action: ContextAction::SftpBookmarkDir(
+                            tab_id,
+                            remote_dir_ctx.clone(),
+                            true,
+                        ),
+                    });
+                    this.show_context_menu(ev.position, items, cx);
+                }),
+            )
+            .drag_over::<DragRemoteFiles>(|s, dragged: &DragRemoteFiles, _, _| {
+                if let Ok(mut g) = dragged.hover_hint.lock() {
+                    *g = None;
+                }
+                s
+            })
             .drag_over::<DragLocalFiles>({
                 let hint_up = drop_remote_dir.clone();
                 move |s, dragged: &DragLocalFiles, _, _| {

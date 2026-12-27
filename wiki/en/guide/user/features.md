@@ -1,6 +1,6 @@
 # Features & Plugin Catalog
 
-OxTermis v0.4.0 is built on **native Rust + GPUI 0.3**, unifying SSH terminal sessions, dual-pane SFTP, local shells, a native MCP server, multiline Quick Commands + Broadcast, and a zero-coupling plugin architecture in a fast, GPU-accelerated desktop workbench.
+OxTermis v1.0.0 is built on **native Rust + GPUI 0.3**, unifying SSH terminal sessions, dual-pane SFTP, local shells, a native MCP server, multiline Quick Commands + Broadcast, and a zero-coupling plugin architecture in a fast, GPU-accelerated desktop workbench.
 
 ## Core Workbench Capabilities
 

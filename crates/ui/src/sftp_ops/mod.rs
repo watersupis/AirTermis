@@ -10,10 +10,10 @@ use crate::toast::ToastLevel;
 use crate::workspace::{ActiveModal, OxTermisWorkspace, TabBody, list_local_dir};
 use gpui::{Context, Window};
 use oxtermis_ssh::sftp::{
-    sftp_backup_and_delete, sftp_compress_paths, sftp_download_file_with_progress,
-    TemporarySha256Tool, sftp_extract_archive, sftp_install_remote_sha256_tool, sftp_list_dir, sftp_local_file_sha256,
-    sftp_read_file, sftp_remote_file_sha256, sftp_remote_sha256_tool_available, sftp_remove,
-    sftp_rename, sftp_upload_file, sftp_upload_file_with_progress, sftp_write_file,
+    TemporarySha256Tool, sftp_backup_and_delete, sftp_compress_paths, sftp_extract_archive,
+    sftp_install_remote_sha256_tool, sftp_list_dir, sftp_local_file_sha256, sftp_read_file,
+    sftp_remote_file_sha256, sftp_remote_sha256_tool_available, sftp_remove, sftp_rename,
+    sftp_upload_file, sftp_write_file,
 };
 use oxtermis_ssh::exec_ssh_command;
 use std::path::PathBuf;

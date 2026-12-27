@@ -1,6 +1,6 @@
 # MCP 接口与 CLI 参数参考
 
-自 v0.4.0 全面迁移至原生 Rust + GPUI 后，OxTermis 已移除旧版 Electron 多进程 IPC 通道；应用内部通过 GPUI Entity 与 Tokio 异步任务通信，对外通过**原生 HTTP MCP 协议**与**命令行参数**提供自动化与集成能力。
+自 v1.0.0 全面迁移至原生 Rust + GPUI 后，OxTermis 已移除旧版 Electron 多进程 IPC 通道；应用内部通过 GPUI Entity 与 Tokio 异步任务通信，对外通过**原生 HTTP MCP 协议**与**命令行参数**提供自动化与集成能力。
 
 ## 1. 原生 HTTP MCP 服务（`crates/mcp/src/lib.rs`）
 

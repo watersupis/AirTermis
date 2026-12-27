@@ -58,8 +58,14 @@ impl Render for OxTermisWorkspace {
                     .justify_center()
                     .window_control_area(WindowControlArea::Drag)
                     .text_xs()
-                    .text_color(rgb(theme.text_secondary))
-                    .child("OxTermis"),
+                    .font_weight(FontWeight::BOLD)
+                    .child(div().text_color(rgb(0xf97316)).child("Ox"))
+                    .child(div().text_color(rgb(theme.text_primary)).child("Termis"))
+                    .child(div().text_color(rgb(theme.accent)).child(if self.sftp_only {
+                        " SFTP"
+                    } else {
+                        ">_"
+                    })),
             )
             .child(
                 div()
@@ -91,7 +97,7 @@ impl Render for OxTermisWorkspace {
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(|this, _ev, _window, cx| {
-                                    this.modal = ActiveModal::Settings(SettingsSection::Updates);
+                                    this.modal = ActiveModal::Settings(SettingsSection::About);
                                     cx.notify();
                                 }),
                             )
@@ -643,14 +649,22 @@ impl Render for OxTermisWorkspace {
                         div()
                             .flex()
                             .items_center()
+                            .gap(px(7.0))
                             .text_sm()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(div().text_color(rgb(theme.text_primary)).child("OxTermis"))
-                            .child(div().text_color(rgb(theme.accent)).child(if self.sftp_only {
-                                " SFTP"
-                            } else {
-                                ">_"
-                            })),
+                            .child(oxtermis_logo_badge(20.0))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .child(div().text_color(rgb(0xf97316)).child("Ox"))
+                                    .child(div().text_color(rgb(theme.text_primary)).child("Termis"))
+                                    .child(div().text_color(rgb(theme.accent)).child(if self.sftp_only {
+                                        " SFTP"
+                                    } else {
+                                        ">_"
+                                    })),
+                            ),
                     ),
             );
 
@@ -1537,7 +1551,7 @@ impl Render for OxTermisWorkspace {
                     .justify_end()
                     .text_size(px(11.0))
                     .text_color(rgb(theme.text_muted))
-                    .child("OxTermis>_ v0.4.0"),
+                    .child(format!("OxTermis>_ v{}", env!("CARGO_PKG_VERSION"))),
             );
 
             Some(sidebar)
@@ -1705,10 +1719,18 @@ impl Render for OxTermisWorkspace {
                             div()
                                 .flex()
                                 .items_center()
+                                .gap(px(12.0))
                                 .text_size(px(36.0))
                                 .font_weight(FontWeight::BOLD)
-                                .child(div().text_color(rgb(theme.text_primary)).child("OxTermis"))
-                                .child(div().text_color(rgb(theme.accent)).child(">_")),
+                                .child(oxtermis_logo_badge(38.0))
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .child(div().text_color(rgb(0xf97316)).child("Ox"))
+                                        .child(div().text_color(rgb(theme.text_primary)).child("Termis"))
+                                        .child(div().text_color(rgb(theme.accent)).child(">_")),
+                                ),
                         )
                         .child(
                             div()
@@ -1835,14 +1857,22 @@ impl Render for OxTermisWorkspace {
                                     div()
                                         .flex()
                                         .items_center()
+                                        .gap(px(12.0))
                                         .text_size(px(40.0))
                                         .font_weight(FontWeight::BOLD)
+                                        .child(oxtermis_logo_badge(42.0))
                                         .child(
                                             div()
-                                                .text_color(rgb(theme.text_primary))
-                                                .child("OxTermis"),
-                                        )
-                                        .child(div().text_color(rgb(theme.accent)).child(">_|")),
+                                                .flex()
+                                                .items_center()
+                                                .child(div().text_color(rgb(0xf97316)).child("Ox"))
+                                                .child(
+                                                    div()
+                                                        .text_color(rgb(theme.text_primary))
+                                                        .child("Termis"),
+                                                )
+                                                .child(div().text_color(rgb(theme.accent)).child(">_|")),
+                                        ),
                                 )
                                 .child(
                                     div()
@@ -2129,7 +2159,70 @@ impl Render for OxTermisWorkspace {
             .bg(rgb(theme.bg_canvas))
             .text_color(rgb(theme.text_primary))
             .on_key_down(cx.listener(Self::on_global_key_down))
-            .on_mouse_move(cx.listener(|this, ev: &gpui::MouseMoveEvent, _w, cx| {
+            .drag_over::<crate::sftp_panel::DragLocalFiles>(|s, dragged, _, _| {
+                if let Ok(mut g) = dragged.hover_hint.lock() {
+                    *g = None;
+                }
+                s
+            })
+            .drag_over::<crate::sftp_panel::DragRemoteFiles>(|s, dragged, _, _| {
+                if let Ok(mut g) = dragged.hover_hint.lock() {
+                    *g = None;
+                }
+                s
+            })
+            .on_drag_move::<DragSftpTab>(cx.listener(
+                |this, ev: &gpui::DragMoveEvent<DragSftpTab>, window, _cx| {
+                    let drag = ev.drag(_cx);
+                    let cur_x: f32 = ev.event.position.x.into();
+                    let cur_y: f32 = ev.event.position.y.into();
+                    let vp = window.viewport_size();
+                    let vw: f32 = vp.width.into();
+                    let vh: f32 = vp.height.into();
+                    let near_edge = cur_x <= 32.0
+                        || cur_y <= 22.0
+                        || cur_x >= vw - 32.0
+                        || cur_y >= vh - 32.0;
+                    let pulled_down = cur_y > 140.0;
+                    let armed = near_edge || pulled_down;
+                    if let Ok(mut g) = drag.hover_hint.lock() {
+                        *g = if armed {
+                            Some(if drag.sftp_only {
+                                format!("松手移回 OxTermis 主窗口 · {}", drag.title)
+                            } else {
+                                format!("松手拆出到独立 OxTermis SFTP · {}", drag.title)
+                            })
+                        } else {
+                            None
+                        };
+                    }
+                    this.dragging_sftp_tab = Some((drag.tab_id, armed));
+                },
+            ))
+            .on_drop(cx.listener(|this, drag: &DragSftpTab, window, cx| {
+                if let Some((tab_id, armed)) = this.dragging_sftp_tab.take() {
+                    if armed && tab_id == drag.tab_id {
+                        if this.sftp_only {
+                            this.dock_sftp_tab_to_main(tab_id, window, cx);
+                        } else {
+                            this.detach_sftp_tab_to_standalone(tab_id, window, cx);
+                        }
+                    }
+                }
+            }))
+            .on_mouse_move(cx.listener(|this, ev: &gpui::MouseMoveEvent, window, cx| {
+                if ev.pressed_button != Some(MouseButton::Left) {
+                    if let Some((tab_id, armed)) = this.dragging_sftp_tab.take() {
+                        if armed {
+                            if this.sftp_only {
+                                this.dock_sftp_tab_to_main(tab_id, window, cx);
+                            } else {
+                                this.detach_sftp_tab_to_standalone(tab_id, window, cx);
+                            }
+                            return;
+                        }
+                    }
+                }
                 let Some(resize) = this.active_resize.clone() else {
                     return;
                 };
@@ -2195,7 +2288,16 @@ impl Render for OxTermisWorkspace {
             }))
             .on_mouse_up(
                 MouseButton::Left,
-                cx.listener(|this, _ev, _w, cx| {
+                cx.listener(|this, _ev, window, cx| {
+                    if let Some((tab_id, armed)) = this.dragging_sftp_tab.take() {
+                        if armed {
+                            if this.sftp_only {
+                                this.dock_sftp_tab_to_main(tab_id, window, cx);
+                            } else {
+                                this.detach_sftp_tab_to_standalone(tab_id, window, cx);
+                            }
+                        }
+                    }
                     if this.active_resize.take().is_some() {
                         cx.notify();
                     }

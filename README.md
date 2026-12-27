@@ -7,77 +7,99 @@
 </p>
 
 <p align="center">
-  A native Rust + GPUI desktop terminal workbench for SSH operations, dual-pane SFTP, MCP automation, and extensible plugins.
+  A native Rust + GPUI desktop workbench for SSH operations, standalone dual-pane SFTP, AI MCP automation, and extensible plugins.
 </p>
 
 <p align="center">
   <a href="README_zh.md">简体中文</a> ·
-  <a href="https://watersupis.github.io/OxTermis/">Wiki</a> ·
+  <a href="https://watersupis.github.io/OxTermis/en/">Wiki</a> ·
+  <a href="https://watersupis.github.io/OxTermis/en/guide/developer/api-reference">API Reference</a> ·
   <a href="https://github.com/watersupis/OxTermis/releases">Download</a>
 </p>
 
 <p align="center">
+  <img alt="Version 1.0.0" src="https://img.shields.io/badge/Version-v1.0.0-f97316">
   <img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-0078D4?logo=windows">
   <img alt="macOS" src="https://img.shields.io/badge/macOS-Apple%20Silicon%20%2F%20x64-000000?logo=apple">
   <img alt="Linux x64" src="https://img.shields.io/badge/Linux-x64-FCC624?logo=linux&logoColor=black">
-  <img alt="Rust + GPUI" src="https://img.shields.io/badge/Rust-GPUI-dea584?logo=rust">
+  <img alt="Rust + GPUI" src="https://img.shields.io/badge/Rust-GPUI%200.3-dea584?logo=rust">
   <img alt="MIT License" src="https://img.shields.io/badge/License-MIT-green">
 </p>
 
-OxTermis brings SSH hosts, local shells (PowerShell / CMD / WSL), dual-pane SFTP, native MCP server integration, and operational tools into one lightweight GPU-accelerated desktop workbench built with **Rust**, **GPUI**, **russh**, and **alacritty_terminal**.
+<p align="center">
+  <img alt="OxTermis Preview" src="assets/preview.gif" width="840">
+</p>
 
-> **Note**: The legacy Electron/TypeScript version (v0.3.3) is archived at branch `legacy/electron` and tag `v0.3.3-electron-archive`.
+**OxTermis v1.0.0** unifies SSH hosts, local shells (PowerShell / CMD / WSL), dual-pane SFTP, a native HTTP MCP server, and live server operations into a single GPU-accelerated native desktop workbench built with **Rust**, **GPUI 0.3**, **russh**, and **alacritty_terminal**.
 
-## Features
+## Highlights
 
-- **SSH & Local Terminals**: Manage SSH hosts (keys, passwords, ProxyJump, tags, env vars, reachability probing) and custom local profiles (PowerShell, CMD, WSL) in tabs or split panes, with quick search (`Ctrl+K`) and session recovery.
-- **Dual-Pane SFTP**: Local + remote dual-pane or remote-only view, drag-and-drop upload/download/move, multi-file conflict resolution, resume & concurrent chunked transfer, remote archive compress/extract, backup-before-delete, bookmarks, directory sync, and undoable operation logs synced with global system logs.
-- **Standalone Modes**: Launch directly into SFTP-only mode (`--sftp-only`) or headless MCP server mode (`--mcp-only`).
-- **Built-in MCP Server**: Expose saved hosts, local shell execution, and SFTP tools to AI agents (Claude Code, Codex, Antigravity) over HTTP + Bearer token without sharing raw credentials.
-- **Ops & Plugin System**: Built-in host performance monitor, remote process/port/Docker management, SSH tunnels, quick command center with broadcast, and `.hsplugin` external plugin packaging/installation.
+- **SSH & Local Terminals**: Host grouping, color tags, key/password auth, ProxyJump, env vars, TCP reachability & RTT latency (`ms`) + session uptime (`HH:MM:SS`) in the status bar, quick search (`Ctrl+K`), inline Welcome Quick Connect, split panes, and session recovery.
+- **Native Terminal Experience**: 15 app themes (11 dark + 4 light), 7 built-in terminal ANSI themes + 20-color custom theme editor (including `Cursor Accent` for block cursors), client-side auto-highlighting for uncolored shell prompts and log keywords (`ERROR`/`WARN`/`OK`), 4 cursor shapes (`Block`/`Beam`/`Underline`/`HollowBlock`), and full CJK IME support.
+- **Dual-Pane SFTP & Standalone App**: Local + remote dual-pane or remote-only view, drag-and-drop upload/download/move, multi-file conflict resolution, resume & concurrent chunked transfer, remote compress/extract, backup-before-delete, bookmarks, directory sync, and undoable operation logs. Also builds as a **standalone `oxtermis-sftp.exe`** with `terminal / mcp / plugins` stripped at compile time.
+- **Privacy-First Native MCP Server**: Built-in HTTP + Bearer Token MCP server (plus standalone headless **`oxtermis-mcp.exe`** with zero GUI dependencies) for Claude Code, Codex, and Antigravity — exposes host aliases without leaking raw IP/port/credentials.
+- **Ops & Plugin Ecosystem**: Continuous 5-chart host monitor, remote process & port manager, Docker/Podman container manager, SSH tunnels, multiline Quick Commands + live multi-terminal Broadcast, and `.hsplugin` external plugin packaging/installation.
+
+## Three Standalone Binaries
+
+| Binary | Role | Compile-Time Profile |
+| :--- | :--- | :--- |
+| `oxtermis` | Full desktop workbench (SSH + Local + SFTP + MCP + Plugins) | `crates/ui` (`default = ["full"]`) |
+| `oxtermis-sftp` | Standalone SFTP File Manager (runs side-by-side with `oxtermis`) | `crates/ui` (`default-features = false`, zero terminal/MCP/plugin deps) |
+| `oxtermis-mcp` | Headless MCP server sharing `~/.oxtermis/oxtermis.db` | Zero GPUI / UI dependencies (~8 MB) |
 
 ## Workspace Layout
 
 ```text
-apps/oxtermis   # Desktop executable entry point
-crates/core            # Config, themes, i18n
-crates/storage         # SQLite persistence (hosts, logs, properties)
-crates/terminal        # PTY & alacritty_terminal integration
-crates/ssh             # Native russh SSH & SFTP connection pool
-crates/mcp             # Native Axum HTTP MCP server
-crates/plugin-api      # Plugin descriptor & traits
-crates/plugins         # Built-in & external .hsplugin manager
-crates/ui              # GPUI workspace, SFTP, modals, panels
-plugins/builtin        # sftp, tunnels, mcp
-plugins/external       # host-monitor, process-manager, docker-manager
+apps/
+  oxtermis             # Full desktop workbench executable
+  oxtermis-sftp        # Standalone SFTP File Manager executable
+  oxtermis-mcp         # Standalone headless MCP server executable
+crates/
+  core                 # Config (~/.oxtermis + auto-migration), themes, i18n
+  storage              # SQLite persistence (hosts, logs, properties, history)
+  terminal             # Local PTY & alacritty_terminal GPUI Canvas renderer
+  ssh                  # Native russh SSH2, SFTP, host info & tunnels
+  mcp                  # Native Axum HTTP/JSON-RPC MCP server
+  plugin-api           # Plugin manifest, capabilities, permissions & UI slots
+  plugins              # Built-in & external plugin lifecycle manager
+  ui-kit               # Reusable zero-business GPUI kit (icons, TextInput, scrollbar, tooltip)
+  ui                   # Modular GPUI UI (workspace, sftp_panel, sftp_ops, modals, panels, right_sidebar)
+plugins/
+  builtin              # sftp, tunnels, mcp
+  external             # host-monitor, process-manager, docker-manager
+scripts/
+  gen_api_docs.py      # Javadoc-style Wiki API generator from Rust //! and /// comments
 ```
 
-## Run from Source
+## Build & Run from Source
 
 Requirements: Rust (Edition 2024 / stable toolchain).
 
 ```powershell
 # Run full desktop workbench
-cargo run --bin hypershell
+cargo run --bin oxtermis
 
-# Run standalone SFTP window
-cargo run --bin hypershell -- --sftp-only
+# Run standalone SFTP File Manager
+cargo run --bin oxtermis-sftp
 
-# Run headless MCP server
-cargo run --bin hypershell -- --mcp-only
+# Run standalone headless MCP server
+cargo run --bin oxtermis-mcp
 
-# Build optimized release binary
-cargo build --release --bin hypershell
-```
+# Build all 3 optimized release binaries (with strip + thin LTO)
+cargo build --release --bins
 
-## Build & Test
-
-```powershell
+# Verify workspace & regenerate Javadoc-style Wiki API docs
 cargo check --workspace
-cargo test --workspace
-cargo build --workspace
+python3 scripts/gen_api_docs.py
 ```
 
-## License
+## Documentation & API Reference
 
-OxTermis is distributed under the [MIT License](LICENSE).
+- Online Wiki: [https://watersupis.github.io/OxTermis/en/](https://watersupis.github.io/OxTermis/en/)
+- Javadoc-Style Rust Crate & API Reference: [https://watersupis.github.io/OxTermis/en/guide/developer/api-reference](https://watersupis.github.io/OxTermis/en/guide/developer/api-reference)
+
+## License & Acknowledgements
+
+OxTermis is distributed under the [MIT License](LICENSE).  
+Inspired by [HyperShell](https://github.com/tomertec/HyperShell) (MIT License).

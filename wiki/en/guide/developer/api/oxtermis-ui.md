@@ -1,21 +1,22 @@
 # `oxtermis-ui` API Reference
 
-> Path: `crates/ui` · Version: `v0.4.0` · [← Back to Overview](../api-reference)
+> Path: `crates/ui` · Version: `v1.0.0` · [← Back to Overview](../api-reference)
 
 ## Module Summary
 
 | Module | Lines | Description (`//!`) |
 | :--- | ---: | :--- |
-| `crates/ui/src/context_menu.rs` | 935 | 全局浮动右键菜单状态模型、颜色圆点选择器与动作分发器。 |
+| `crates/ui/src/context_menu.rs` | 989 | 全局浮动右键菜单状态模型、颜色圆点选择器与动作分发器。 |
 | `crates/ui/src/full_stubs.rs` | 298 | 独立 SFTP 构建（`--no-default-features`，剔除 `terminal / mcp / plugins` 依赖）所需的零开销类型与方法占位。  仅在 `#[cfg(not(feature = "full"))]` 下编译，所有非 SFTP 路径在 `LaunchMode::SftpOnly` 中均不可达， Release 构建时会被编译器完全内联消除。 |
 | `crates/ui/src/lib.rs` | 22 | OxTermis 主桌面 UI 库：装配工作区、页签分屏、弹窗、右键菜单、右侧边栏、运维面板与 SFTP 面板。 |
+| `crates/ui/src/modals/file_editor.rs` | 644 | EditPlus 风格弹窗代码编辑器（支持行号、自动缩进、内置 JSON/XML/HTML/代码格式化与直接保存）。 |
 | `crates/ui/src/modals/host_form.rs` | 1032 | 新建/编辑 SSH 主机弹窗（含认证方式、私钥快选、标签、环境变量与跳板机）。 |
 | `crates/ui/src/modals/local_profile.rs` | 530 | 新建/编辑本地终端配置弹窗（可执行路径、参数、起始目录、图标与颜色标记）。 |
 | `crates/ui/src/modals/misc.rs` | 1367 | 通用弹窗：Ctrl+K 全局快速搜索、主机属性详情、连接历史、快捷指令发送确认、进程/端口详情与插件重启提示。 |
-| `crates/ui/src/modals/mod.rs` | 568 | 全局模态弹窗分发中心与公共设置行、下拉框、开关、颜色圆点控件。 |
+| `crates/ui/src/modals/mod.rs` | 586 | 全局模态弹窗分发中心与公共设置行、下拉框、开关、颜色圆点控件。 |
 | `crates/ui/src/modals/settings_appearance.rs` | 795 | 外观设置分页：15 套应用主题、7 套内置终端主题、20 色自定义终端主题编辑器与标签颜色标记管理。 |
-| `crates/ui/src/modals/settings_core.rs` | 1497 | 设置弹窗主框架与常规、安全、终端、SSH 密钥、主机导入、备份、更新、关于等分页。 |
-| `crates/ui/src/modals/settings_mcp.rs` | 484 | MCP 设置分页（端口、绑定地址、认证 Token、服务启停与客户端配置示例）。 |
+| `crates/ui/src/modals/settings_core.rs` | 1570 | 设置弹窗主框架与常规、安全、终端、SSH 密钥、主机导入、备份、更新、关于等分页。 |
+| `crates/ui/src/modals/settings_mcp.rs` | 726 | MCP 设置分页（端口、绑定地址、认证 Token、服务启停与客户端配置示例）。 |
 | `crates/ui/src/modals/settings_sftp.rs` | 529 | SFTP 设置分页（初始目录、并发/断点续传、自定义文件类型、删前备份目录）。 |
 | `crates/ui/src/modals/sftp_modals.rs` | 903 | SFTP 专用弹窗：远程属性与权限修改、删前备份确认、文件冲突决策与哈希校验工具安装确认。 |
 | `crates/ui/src/modals/workspaces_recordings.rs` | 905 | 工作区布局预设管理与终端会话录制回放弹窗。 |
@@ -30,26 +31,27 @@
 | `crates/ui/src/right_sidebar/mod.rs` | 349 | 右侧辅助边栏模型、公共指令库前缀树加载器与工作区预设持久化。 |
 | `crates/ui/src/right_sidebar/monitor_sidebar.rs` | 636 | 右侧折叠式主机实时监控侧栏。 |
 | `crates/ui/src/right_sidebar/quick_commands.rs` | 1469 | 快捷指令中心（个人片段、多行粘贴拆分、公共指令库与 `--help` 智能生成）。 |
-| `crates/ui/src/sftp_ops/actions.rs` | 913 | 工作区 SFTP 页签打开、新建文件/目录、在线文件编辑器与剪贴板复制粘贴逻辑。 |
+| `crates/ui/src/sftp_ops/actions.rs` | 987 | 工作区 SFTP 页签打开、新建文件/目录、在线文件编辑器与剪贴板复制粘贴逻辑。 |
 | `crates/ui/src/sftp_ops/archive_delete.rs` | 334 | SFTP 远程压缩/解压与删前打包本地备份删除引擎。 |
-| `crates/ui/src/sftp_ops/io.rs` | 917 | 工作区 SFTP 书签切换、内联重命名、权限提交、删除、上传下载与远程目录刷新。 |
+| `crates/ui/src/sftp_ops/io.rs` | 909 | 工作区 SFTP 书签切换、内联重命名、权限提交、删除、上传下载与远程目录刷新。 |
 | `crates/ui/src/sftp_ops/mod.rs` | 291 | SFTP 操作数据模型：抽屉页签、操作日志、撤销条目、传输批次、冲突解决策略与文件过滤工具。 |
-| `crates/ui/src/sftp_ops/nav_undo.rs` | 436 | SFTP 地址栏导航、本地/远程撤销回滚、哈希工具探测与终端联动打开。 |
-| `crates/ui/src/sftp_ops/transfer.rs` | 1216 | SFTP 批量传输、冲突检测/决策、本地/远程复制移动与双向同步执行引擎。 |
-| `crates/ui/src/sftp_panel/drawer.rs` | 1625 | SFTP 底部四页签统一管理抽屉（书签、操作日志、同步、传输管理）与居中悬浮传输进度卡片。 |
-| `crates/ui/src/sftp_panel/local_pane.rs` | 1378 | SFTP 本地文件窗格：盘符/WSL 切换、可编辑地址栏、列宽调节、多选拖拽与内联重命名。 |
+| `crates/ui/src/sftp_ops/nav_undo.rs` | 437 | SFTP 地址栏导航、本地/远程撤销回滚、哈希工具探测与终端联动打开。 |
+| `crates/ui/src/sftp_ops/transfer.rs` | 1338 | SFTP 批量传输、冲突检测/决策、本地/远程复制移动与双向同步执行引擎。 |
+| `crates/ui/src/sftp_panel/drawer.rs` | 1659 | SFTP 底部四页签统一管理抽屉（书签、操作日志、同步、传输管理）与居中悬浮传输进度卡片。 |
+| `crates/ui/src/sftp_panel/local_pane.rs` | 1449 | SFTP 本地文件窗格：盘符/WSL 切换、可编辑地址栏、列宽调节、多选拖拽与内联重命名。 |
 | `crates/ui/src/sftp_panel/mod.rs` | 791 | SFTP 面板主入口、顶部工具栏、筛选器与拖拽预览组件。 |
-| `crates/ui/src/sftp_panel/remote_pane.rs` | 1458 | SFTP 远程文件窗格：文件类型列、可编辑地址栏、内联重命名、收藏标识与右键菜单。 |
+| `crates/ui/src/sftp_panel/remote_pane.rs` | 1535 | SFTP 远程文件窗格：文件类型列、可编辑地址栏、内联重命名、收藏标识与右键菜单。 |
 | `crates/ui/src/sftp_standalone.rs` | 50 | 独立 SFTP 桌面应用启动入口（供 `apps/oxtermis-sftp` 调用，复用 `crates/ui` 内同一套 SFTP 引擎）。 |
 | `crates/ui/src/toast.rs` | 213 | 右下角上滑式统一消息提示卡片（带 3 秒倒计时进度条与手动关闭）。 |
 | `crates/ui/src/workspace/actions.rs` | 1312 | 主机属性采集、连通性与延迟探测、导入导出、主题/语言/更新检测、表单保存与 MCP 启停。 |
-| `crates/ui/src/workspace/mod.rs` | 609 | 主工作区核心结构体 `OxTermisWorkspace`、初始化构造（含 `SftpOnly` 隔离）与单元测试。 |
+| `crates/ui/src/workspace/handoff.rs` | 179 | 跨进程 SFTP 标签页交接（Handoff）：支持在主程序 `oxtermis` 与独立 `oxtermis-sftp` 之间拆出与移回标签页。 |
+| `crates/ui/src/workspace/mod.rs` | 769 | 主工作区核心结构体 `OxTermisWorkspace`、初始化构造（含 `SftpOnly` 隔离）与单元测试。 |
 | `crates/ui/src/workspace/ops_actions.rs` | 660 | 监控/进程/容器后台定时器刷新、进程终止、容器操作、隧道启停与全局快捷键处理。 |
 | `crates/ui/src/workspace/plugins_ext.rs` | 632 | 工作区插件能力/权限门控、声明式插槽调用、插件安装/卸载/打包与广播快捷指令控制。 |
-| `crates/ui/src/workspace/render.rs` | 2223 | 主窗口无边框标题栏、活动栏、左侧边栏、欢迎页快速连接与底部状态栏渲染。 |
-| `crates/ui/src/workspace/sessions.rs` | 939 | 会话生命周期管理：本地/SSH/单实例页签打开、分屏编排、会话恢复、欢迎页快速连接与录制。 |
-| `crates/ui/src/workspace/tabs_render.rs` | 1036 | 页签栏平移渲染、终端浮动工具栏与递归分屏容器渲染。 |
-| `crates/ui/src/workspace/types.rs` | 743 | 工作区共享状态类型：`LaunchMode`、`SessionKind`、`SftpState`、`SplitNode` 分屏树与本地目录枚举。 |
+| `crates/ui/src/workspace/render.rs` | 2325 | 主窗口无边框标题栏、活动栏、左侧边栏、欢迎页快速连接与底部状态栏渲染。 |
+| `crates/ui/src/workspace/sessions.rs` | 953 | 会话生命周期管理：本地/SSH/单实例页签打开、分屏编排、会话恢复、欢迎页快速连接与录制。 |
+| `crates/ui/src/workspace/tabs_render.rs` | 1077 | 页签栏平移渲染、终端浮动工具栏与递归分屏容器渲染。 |
+| `crates/ui/src/workspace/types.rs` | 759 | 工作区共享状态类型：`LaunchMode`、`SessionKind`、`SftpState`、`SplitNode` 分屏树与本地目录枚举。 |
 
 ## Type Summary
 
@@ -58,7 +60,7 @@
 | `struct` | **`StandaloneSftpConfig`** | `sftp_standalone.rs:11` | Launch configuration for the standalone OxTermis SFTP desktop application. |
 | `enum` | **`ToastLevel`** | `toast.rs:16` | — |
 | `struct` | **`ToastItem`** | `toast.rs:24` | — |
-| `struct` | **`OxTermisWorkspace`** | `workspace/mod.rs:92` | — |
+| `struct` | **`OxTermisWorkspace`** | `workspace/mod.rs:96` | — |
 | `enum` | **`LaunchMode`** | `workspace/types.rs:6` | — |
 | `enum` | **`SessionKind`** | `workspace/types.rs:12` | — |
 
@@ -130,10 +132,10 @@ Launch configuration for the standalone OxTermis SFTP desktop application.
 | `McpServerHandle` | [`stop`](#mcpserverhandle-stop) | `()` | — |
 | `TunnelHandle` | [`stop`](#tunnelhandle-stop) | `()` | — |
 | *free fn* | [`run_standalone_sftp_app`](#run_standalone_sftp_app) | `()` | Launch OxTermis SFTP as an independent desktop application. |
-| `OxTermisWorkspace` | [`new`](#oxtermisworkspace-new) | `Self` | — |
-| `OxTermisWorkspace` | [`new_with_mode`](#oxtermisworkspace-new_with_mode) | `Self` | — |
-| `MonitorTimeRange` | [`label`](#monitortimerange-label) | `&'static str` | — |
-| `MonitorTimeRange` | [`window_secs`](#monitortimerange-window_secs) | `u64` | — |
+| `OxTermisWorkspace` | [`new`](#oxtermisworkspace-new) | `Self` | 以默认完整桌面工作台模式创建 `OxTermisWorkspace` 实例。 |
+| `OxTermisWorkspace` | [`new_with_mode`](#oxtermisworkspace-new_with_mode) | `Self` | 按指定启动模式（完整模式或独立 SFTP 模式）初始化工作台状态与后台任务。 |
+| `MonitorTimeRange` | [`label`](#monitortimerange-label) | `&'static str` | 返回监控时间窗口的中文显示标签。 |
+| `MonitorTimeRange` | [`window_secs`](#monitortimerange-window_secs) | `u64` | 返回该时间范围对应的历史采样窗口时长（秒）。 |
 
 ## Method Detail
 
@@ -328,7 +330,8 @@ pub fn run_standalone_sftp_app(config: StandaloneSftpConfig)
 pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self
 ```
 
-- **Source**: `workspace/mod.rs:201`
+- **Description**: 以默认完整桌面工作台模式创建 `OxTermisWorkspace` 实例。
+- **Source**: `workspace/mod.rs:217`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -345,7 +348,8 @@ pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self
 pub fn new_with_mode(mode: LaunchMode, _window: &mut Window, cx: &mut Context<Self>) -> Self
 ```
 
-- **Source**: `workspace/mod.rs:205`
+- **Description**: 按指定启动模式（完整模式或独立 SFTP 模式）初始化工作台状态与后台任务。
+- **Source**: `workspace/mod.rs:230`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -363,7 +367,8 @@ pub fn new_with_mode(mode: LaunchMode, _window: &mut Window, cx: &mut Context<Se
 pub fn label(&self) -> &'static str
 ```
 
-- **Source**: `workspace/types.rs:212`
+- **Description**: 返回监控时间窗口的中文显示标签。
+- **Source**: `workspace/types.rs:216`
 
 - **Returns**: `&'static str`
 
@@ -375,7 +380,8 @@ pub fn label(&self) -> &'static str
 pub fn window_secs(&self) -> u64
 ```
 
-- **Source**: `workspace/types.rs:221`
+- **Description**: 返回该时间范围对应的历史采样窗口时长（秒）。
+- **Source**: `workspace/types.rs:229`
 
 - **Returns**: `u64`
 

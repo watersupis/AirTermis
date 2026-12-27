@@ -1,6 +1,6 @@
 # `oxtermis-sftp` API Reference
 
-> Path: `apps/oxtermis-sftp` · Version: `v0.4.0` · [← Back to Overview](../api-reference)
+> Path: `apps/oxtermis-sftp` · Version: `v1.0.0` · [← Back to Overview](../api-reference)
 
 ## Module Summary
 

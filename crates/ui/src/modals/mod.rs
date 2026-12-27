@@ -1,5 +1,6 @@
 //! 全局模态弹窗分发中心与公共设置行、下拉框、开关、颜色圆点控件。
 
+mod file_editor;
 mod host_form;
 #[cfg(feature = "full")]
 mod local_profile;
@@ -18,7 +19,7 @@ use crate::icons::{
     ICON_CHEVRON_DOWN, ICON_CHEVRON_RIGHT, ICON_CLOSE, ICON_CMD, ICON_COPY, ICON_DOWNLOAD,
     ICON_FOLDER, ICON_GITHUB, ICON_INFO, ICON_LOGS, ICON_PALETTE, ICON_PLUS, ICON_POWERSHELL,
     ICON_REFRESH, ICON_RESTORE, ICON_SERVER, ICON_SETTINGS, ICON_TERMINAL, ICON_UPLOAD, ICON_WSL,
-    icon,
+    icon, oxtermis_logo_badge,
 };
 use crate::scrollbar::{render_v_scrollbar, wrap_v_scroll};
 use crate::workspace::{
@@ -532,6 +533,22 @@ impl OxTermisWorkspace {
             ActiveModal::SftpHashToolConfirm { decision, message, install_failed } => {
                 self.render_sftp_hash_tool_confirm_modal(decision.clone(), message, *install_failed, theme, cx)
             }
+            ActiveModal::SftpFileEditor {
+                file_path,
+                is_local,
+                crlf,
+                editor,
+                saving,
+                ..
+            } => self.render_sftp_file_editor_modal(
+                file_path,
+                *is_local,
+                *crlf,
+                editor,
+                *saving,
+                theme,
+                cx,
+            ),
         };
 
         let block_backdrop_close = matches!(
@@ -539,6 +556,7 @@ impl OxTermisWorkspace {
             ActiveModal::PluginRestartRequired {
                 force_mandatory: true
             } | ActiveModal::SftpHashToolConfirm { .. }
+                | ActiveModal::SftpFileEditor { .. }
         );
 
         Some(

@@ -147,7 +147,29 @@ pub struct NativeTerminalView {
     last_title: Arc<Mutex<String>>,
     transcript_file: Arc<Mutex<Option<std::fs::File>>>,
     recording_file: Arc<Mutex<Option<std::fs::File>>>,
+    cursor_blink_visible: Arc<std::sync::atomic::AtomicBool>,
+    last_resize_at: Arc<Mutex<Option<std::time::Instant>>>,
     _reader_task: Task<()>,
+    _blink_task: Task<()>,
+}
+
+/// 过滤 Windows ConPTY 在窗口尺寸变更时误发的 `CSI 3 J`（清除滚动回看历史）序列。
+fn strip_csi_3j(bytes: &[u8]) -> Vec<u8> {
+    const SEQ: &[u8] = b"\x1b[3J";
+    if !bytes.windows(SEQ.len()).any(|w| w == SEQ) {
+        return bytes.to_vec();
+    }
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if i + SEQ.len() <= bytes.len() && &bytes[i..i + SEQ.len()] == SEQ {
+            i += SEQ.len();
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    out
 }
 
 fn rgb_to_hsla(c: RgbColor) -> Hsla {
@@ -334,8 +356,12 @@ impl NativeTerminalView {
         let processor_for_task = processor.clone();
         let transcript_file: Arc<Mutex<Option<std::fs::File>>> = Arc::new(Mutex::new(None));
         let recording_file: Arc<Mutex<Option<std::fs::File>>> = Arc::new(Mutex::new(None));
+        let cursor_blink_visible = Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let last_resize_at: Arc<Mutex<Option<std::time::Instant>>> = Arc::new(Mutex::new(None));
         let transcript_for_task = transcript_file.clone();
         let recording_for_task = recording_file.clone();
+        let blink_for_reader = cursor_blink_visible.clone();
+        let resize_at_for_reader = last_resize_at.clone();
         let reader_task = cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
             while let Ok(first) = bytes_rx.recv_async().await {
                 // Batch any immediately queued chunks to minimize lock/repaint churn on burst output.
@@ -354,12 +380,45 @@ impl NativeTerminalView {
                     let _ = f.write_all(&combined);
                     let _ = f.flush();
                 }
+                // ConPTY frequently emits ESC[3J right after a pane resize, wiping scrollback history.
+                let recently_resized = resize_at_for_reader
+                    .lock()
+                    .map(|t| t.elapsed() < Duration::from_millis(650))
+                    .unwrap_or(false);
+                let payload = if recently_resized {
+                    strip_csi_3j(&combined)
+                } else {
+                    combined
+                };
                 {
                     let mut term_guard = term_for_task.lock();
                     let mut proc_guard = processor_for_task.lock();
-                    proc_guard.advance(&mut *term_guard, &combined);
+                    proc_guard.advance(&mut *term_guard, &payload);
                 }
+                blink_for_reader.store(true, std::sync::atomic::Ordering::Relaxed);
                 if this.update(cx, |_view, cx| cx.notify()).is_err() {
+                    break;
+                }
+            }
+        });
+
+        let blink_flag = cursor_blink_visible.clone();
+        let blink_task = cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(530))
+                    .await;
+                let res = this.update(cx, |view, cx| {
+                    if view.options.cursor_blink {
+                        let prev = blink_flag.load(std::sync::atomic::Ordering::Relaxed);
+                        blink_flag.store(!prev, std::sync::atomic::Ordering::Relaxed);
+                        cx.notify();
+                    } else if !blink_flag.load(std::sync::atomic::Ordering::Relaxed) {
+                        blink_flag.store(true, std::sync::atomic::Ordering::Relaxed);
+                        cx.notify();
+                    }
+                });
+                if res.is_err() {
                     break;
                 }
             }
@@ -392,7 +451,10 @@ impl NativeTerminalView {
             last_title,
             transcript_file,
             recording_file,
+            cursor_blink_visible,
+            last_resize_at,
             _reader_task: reader_task,
+            _blink_task: blink_task,
         }
     }
 
@@ -1016,6 +1078,10 @@ impl Render for NativeTerminalView {
         let entity_ime = cx.entity().clone();
         let ime_marked_text = self.ime_marked.clone();
         let cursor_blink = options.cursor_blink;
+        let cursor_blink_on = self
+            .cursor_blink_visible
+            .load(std::sync::atomic::Ordering::Relaxed);
+        let resize_at_arc = self.last_resize_at.clone();
         let cursor_focused = self.focus_handle.is_focused(window);
         let cursor_info = {
             let term = term_arc.lock();
@@ -1117,6 +1183,7 @@ impl Render for NativeTerminalView {
                             }
                         }
                         if resized {
+                            *resize_at_arc.lock() = Some(std::time::Instant::now());
                             if let Some(ref cb) = resize_cb {
                                 let cb_clone = cb.clone();
                                 std::thread::spawn(move || cb_clone(cols, rows));
@@ -1233,6 +1300,7 @@ impl Render for NativeTerminalView {
 
                             let is_block_cursor_cell = display_offset == 0
                                 && cursor_focused
+                                && (!cursor_blink || cursor_blink_on)
                                 && cursor.shape == CursorShape::Block
                                 && pt == cursor.point;
 

@@ -9,7 +9,7 @@ use axum::{
 };
 use oxtermis_core::{McpSettings, SshHostEntry};
 use oxtermis_ssh::{
-    exec_ssh_command_async,
+    exec_ssh_command_async, sanitize_host_error,
     sftp::{
         sftp_download_file_async, sftp_list_dir_async, sftp_read_file_async,
         sftp_upload_file_async, sftp_write_file_async,
@@ -19,10 +19,40 @@ use oxtermis_storage::Storage;
 use oxtermis_terminal::detect_local_shells;
 use serde_json::{Value, json};
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 use tokio::net::TcpListener;
+use tokio::runtime::Runtime;
 use tokio::sync::oneshot;
+
+static MCP_RT: OnceLock<Runtime> = OnceLock::new();
+
+/// 获取 MCP HTTP/JSON-RPC 服务专用的独立多线程 Tokio 运行时（线程名 `oxtermis-mcp`）。
+fn mcp_runtime() -> &'static Runtime {
+    MCP_RT.get_or_init(|| {
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .thread_name("oxtermis-mcp")
+            .build()
+            .expect("Failed to create Tokio runtime for MCP")
+    })
+}
+
+/// 检查命令是否命中 MCP 指令拒绝规则（忽略空行与 `#` 注释，不区分大小写子串匹配）。
+fn match_denied_command(command: &str, rules: &[String]) -> Option<String> {
+    let cmd_lower = command.to_lowercase();
+    for raw_rule in rules {
+        let rule = raw_rule.trim();
+        if rule.is_empty() || rule.starts_with('#') {
+            continue;
+        }
+        if cmd_lower.contains(&rule.to_lowercase()) {
+            return Some(rule.to_string());
+        }
+    }
+    None
+}
 
 struct McpAppState {
     storage: Storage,
@@ -63,7 +93,7 @@ pub fn spawn_mcp_server_background(storage: Storage, settings: McpSettings) -> M
     let addr_for_task = bind_addr.clone();
     let (stop_tx, stop_rx) = oneshot::channel::<()>();
 
-    oxtermis_ssh::runtime().spawn(async move {
+    mcp_runtime().spawn(async move {
         let _ = storage.append_log(
             "INFO",
             "mcp",
@@ -383,6 +413,12 @@ async fn handle_tool_call(
             }
             let host_id = args.get("hostId").and_then(|v| v.as_str()).unwrap_or("");
             let command = args.get("command").and_then(|v| v.as_str()).unwrap_or("");
+            if let Some(rule) = match_denied_command(command, &state.settings.denied_commands) {
+                return Err((
+                    -32003,
+                    format!("Command rejected by MCP denylist rule: '{rule}'"),
+                ));
+            }
             let timeout = args
                 .get("timeoutSecs")
                 .and_then(|v| v.as_u64())
@@ -390,7 +426,7 @@ async fn handle_tool_call(
             let host = find_host(&state.storage, host_id)?;
             let out = exec_ssh_command_async(&host, command, timeout)
                 .await
-                .map_err(|e| (-32000, e.to_string()))?;
+                .map_err(|e| (-32000, sanitize_host_error(&host, &e.to_string())))?;
             Ok(json!({
                 "stdout": out.stdout,
                 "stderr": out.stderr,
@@ -406,7 +442,7 @@ async fn handle_tool_call(
             let host = find_host(&state.storage, host_id)?;
             let entries = sftp_list_dir_async(&host, remote_path)
                 .await
-                .map_err(|e| (-32000, e.to_string()))?;
+                .map_err(|e| (-32000, sanitize_host_error(&host, &e.to_string())))?;
             Ok(json!({ "path": remote_path, "entries": entries }))
         }
         "read_remote_file" => {
@@ -418,7 +454,7 @@ async fn handle_tool_call(
             let host = find_host(&state.storage, host_id)?;
             let bytes = sftp_read_file_async(&host, remote_path)
                 .await
-                .map_err(|e| (-32000, e.to_string()))?;
+                .map_err(|e| (-32000, sanitize_host_error(&host, &e.to_string())))?;
             Ok(json!({
                 "path": remote_path,
                 "content": String::from_utf8_lossy(&bytes).into_owned()
@@ -434,7 +470,7 @@ async fn handle_tool_call(
             let host = find_host(&state.storage, host_id)?;
             sftp_write_file_async(&host, remote_path, content.as_bytes())
                 .await
-                .map_err(|e| (-32000, e.to_string()))?;
+                .map_err(|e| (-32000, sanitize_host_error(&host, &e.to_string())))?;
             Ok(json!({ "ok": true, "bytesWritten": content.len() }))
         }
         "upload_file" => {
@@ -447,7 +483,7 @@ async fn handle_tool_call(
             let host = find_host(&state.storage, host_id)?;
             let bytes = sftp_upload_file_async(&host, Path::new(local_path), remote_path)
                 .await
-                .map_err(|e| (-32000, e.to_string()))?;
+                .map_err(|e| (-32000, sanitize_host_error(&host, &e.to_string())))?;
             Ok(json!({ "ok": true, "bytesUploaded": bytes }))
         }
         "download_file" => {
@@ -460,7 +496,7 @@ async fn handle_tool_call(
             let host = find_host(&state.storage, host_id)?;
             let bytes = sftp_download_file_async(&host, remote_path, Path::new(local_path))
                 .await
-                .map_err(|e| (-32000, e.to_string()))?;
+                .map_err(|e| (-32000, sanitize_host_error(&host, &e.to_string())))?;
             Ok(json!({ "ok": true, "bytesDownloaded": bytes }))
         }
         "list_local_shells" => {
@@ -476,6 +512,12 @@ async fn handle_tool_call(
                 return Err((-32003, "Local command execution is disabled in MCP settings".into()));
             }
             let command = args.get("command").and_then(|v| v.as_str()).unwrap_or("");
+            if let Some(rule) = match_denied_command(command, &state.settings.denied_commands) {
+                return Err((
+                    -32003,
+                    format!("Command rejected by MCP denylist rule: '{rule}'"),
+                ));
+            }
             let cwd = args.get("cwd").and_then(|v| v.as_str());
             let mut cmd = if cfg!(windows) {
                 let mut c = tokio::process::Command::new("pwsh.exe");

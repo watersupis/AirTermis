@@ -1,6 +1,6 @@
 # `oxtermis-plugin-api` API 参考
 
-> 路径：`crates/plugin-api` · 版本：`v0.4.0` · [← 返回总览](../api-reference)
+> 路径：`crates/plugin-api` · 版本：`v1.0.0` · [← 返回总览](../api-reference)
 
 ## 模块清单（Package / Module Summary）
 

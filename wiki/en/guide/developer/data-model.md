@@ -1,6 +1,6 @@
 # Data Model & SQLite Storage
 
-OxTermis v0.4.0 uses `rusqlite 0.44` (bundled SQLite) to persist state in `~/.oxtermis/oxtermis.db`, managed by `crates/storage/src/lib.rs`.
+OxTermis v1.0.0 uses `rusqlite 0.44` (bundled SQLite) to persist state in `~/.oxtermis/oxtermis.db`, managed by `crates/storage/src/lib.rs`.
 
 ## Core Tables
 

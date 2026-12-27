@@ -4185,7 +4185,7 @@ dependencies = [
 
 [[package]]
 name = "oxtermis"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -4203,7 +4203,7 @@ dependencies = [
 
 [[package]]
 name = "oxtermis-core"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "dirs 7.0.0",
  "serde",
@@ -4212,7 +4212,7 @@ dependencies = [
 
 [[package]]
 name = "oxtermis-mcp"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -4228,7 +4228,7 @@ dependencies = [
 
 [[package]]
 name = "oxtermis-mcp-server"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -4241,7 +4241,7 @@ dependencies = [
 
 [[package]]
 name = "oxtermis-plugin-api"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "serde",
 ]
@@ -4311,7 +4311,7 @@ dependencies = [
 
 [[package]]
 name = "oxtermis-plugins"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "oxtermis-core",
@@ -4329,7 +4329,7 @@ dependencies = [
 
 [[package]]
 name = "oxtermis-sftp"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "clap",
  "oxtermis-core",
@@ -4340,7 +4340,7 @@ dependencies = [
 
 [[package]]
 name = "oxtermis-ssh"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "dirs 7.0.0",
@@ -4354,7 +4354,7 @@ dependencies = [
 
 [[package]]
 name = "oxtermis-storage"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -4369,7 +4369,7 @@ dependencies = [
 
 [[package]]
 name = "oxtermis-terminal"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
@@ -4384,7 +4384,7 @@ dependencies = [
 
 [[package]]
 name = "oxtermis-ui"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "arboard",
@@ -4406,7 +4406,7 @@ dependencies = [
 
 [[package]]
 name = "oxtermis-ui-kit"
-version = "0.4.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "arboard",

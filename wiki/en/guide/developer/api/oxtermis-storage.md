@@ -1,6 +1,6 @@
 # `oxtermis-storage` API Reference
 
-> Path: `crates/storage` · Version: `v0.4.0` · [← Back to Overview](../api-reference)
+> Path: `crates/storage` · Version: `v1.0.0` · [← Back to Overview](../api-reference)
 
 ## Module Summary
 

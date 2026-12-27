@@ -3,6 +3,7 @@
 use super::*;
 
 impl OxTermisWorkspace {
+    #[allow(dead_code)]
     pub(crate) fn sftp_check_hash_tool_once(&mut self, host_id: &str, cx: &mut Context<Self>) {
         if !self.settings.sftp.verify_upload_sha256 || self.sftp_hash_checked_hosts.contains(host_id) {
             return;

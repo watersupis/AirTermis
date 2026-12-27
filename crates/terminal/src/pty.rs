@@ -181,6 +181,16 @@ pub fn detect_local_shells() -> Vec<LocalShellProfile> {
 /// # 返回
 /// - `Result<PtyStreams>`
 pub fn spawn_local_pty(profile: &LocalShellProfile, cols: u16, rows: u16) -> Result<PtyStreams> {
+    spawn_local_pty_in_dir(profile, cols, rows, None)
+}
+
+/// 在指定初始工作目录中启动本地伪终端（PTY）子进程并返回读写流与控制器。
+pub fn spawn_local_pty_in_dir(
+    profile: &LocalShellProfile,
+    cols: u16,
+    rows: u16,
+    cwd: Option<&std::path::Path>,
+) -> Result<PtyStreams> {
     let pty_system = native_pty_system();
     let pair = pty_system
         .openpty(PtySize {
@@ -195,7 +205,9 @@ pub fn spawn_local_pty(profile: &LocalShellProfile, cols: u16, rows: u16) -> Res
     for arg in &profile.args {
         cmd.arg(arg);
     }
-    if !profile.id.starts_with("wsl") {
+    if let Some(dir) = cwd.filter(|d| d.is_dir()) {
+        cmd.cwd(dir);
+    } else if !profile.id.starts_with("wsl") {
         if let Some(home) = dirs::home_dir() {
             cmd.cwd(home);
         }

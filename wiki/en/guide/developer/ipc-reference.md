@@ -1,6 +1,6 @@
 # MCP API & CLI Reference
 
-Following the v0.4.0 native Rust + GPUI rewrite, legacy Electron IPC channels have been removed. Internal UI and background work run in-process via GPUI entities and Tokio async tasks, while external integrations use the **native HTTP MCP server** and **CLI flags**.
+Following the v1.0.0 native Rust + GPUI rewrite, legacy Electron IPC channels have been removed. Internal UI and background work run in-process via GPUI entities and Tokio async tasks, while external integrations use the **native HTTP MCP server** and **CLI flags**.
 
 ## 1. Native HTTP MCP Server (`crates/mcp/src/lib.rs`)
 

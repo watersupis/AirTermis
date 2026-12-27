@@ -1,6 +1,6 @@
 # 数据模型与 SQLite 存储
 
-OxTermis v0.4.0 使用 `rusqlite 0.44`（bundled SQLite）将持久化状态存储在 `~/.oxtermis/oxtermis.db`，由 `crates/storage/src/lib.rs` 统一管理初始化与读写。
+OxTermis v1.0.0 使用 `rusqlite 0.44`（bundled SQLite）将持久化状态存储在 `~/.oxtermis/oxtermis.db`，由 `crates/storage/src/lib.rs` 统一管理初始化与读写。
 
 ## 核心数据表
 

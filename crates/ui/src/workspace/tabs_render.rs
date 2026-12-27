@@ -57,6 +57,27 @@ impl OxTermisWorkspace {
                 }
             }
         }
+        if self
+            .tabs
+            .iter()
+            .any(|t| t.id == tab_id && matches!(t.body, TabBody::Sftp(_)))
+        {
+            if self.sftp_only {
+                items.push(ContextMenuItem {
+                    label: "移回 OxTermis 主窗口".into(),
+                    danger: false,
+                    separator_before: true,
+                    action: ContextAction::DockSftpTabToMain(tab_id),
+                });
+            } else {
+                items.push(ContextMenuItem {
+                    label: "拆出到独立 SFTP 窗口".into(),
+                    danger: false,
+                    separator_before: true,
+                    action: ContextAction::DetachSftpTabToStandalone(tab_id),
+                });
+            }
+        }
         items
     }
 
@@ -197,7 +218,13 @@ impl OxTermisWorkspace {
             } else {
                 theme.bg_surface
             };
-            let tab_el = div()
+            let is_sftp_tab = matches!(tab.body, TabBody::Sftp(_));
+            let drag_title = tab.title.clone();
+            let drag_sftp_only = self.sftp_only;
+            let drag_bg = theme.bg_surface;
+            let drag_border = theme.accent;
+            let drag_fg = theme.text_primary;
+            let mut tab_el = div()
                 .id(("tab", tab_id))
                 .relative()
                 .overflow_hidden()
@@ -232,7 +259,7 @@ impl OxTermisWorkspace {
                 })
                 .on_mouse_down(
                     MouseButton::Left,
-                    cx.listener(move |this, _ev, window, cx| {
+                    cx.listener(move |this, _ev: &MouseDownEvent, window, cx| {
                         this.select_tab(tab_id, window, cx);
                     }),
                 )
@@ -298,6 +325,20 @@ impl OxTermisWorkspace {
                             },
                         )),
                 );
+            if is_sftp_tab {
+                tab_el = tab_el.on_drag(
+                    DragSftpTab {
+                        tab_id,
+                        title: drag_title.to_string(),
+                        sftp_only: drag_sftp_only,
+                        hover_hint: std::sync::Arc::new(std::sync::Mutex::new(None)),
+                        bg: drag_bg,
+                        border: drag_border,
+                        fg: drag_fg,
+                    },
+                    |drag, _offset, _w, cx| cx.new(|_| drag.clone()),
+                );
+            }
             tabs_strip = tabs_strip.child(tab_el);
         }
 

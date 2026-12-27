@@ -94,6 +94,26 @@ pub struct McpSettings {
     pub allow_file_write: bool,
     #[serde(default = "default_timeout_secs")]
     pub timeout_secs: u64,
+    /// MCP 指令拒绝规则（每条为不区分大小写的子串匹配；命中则拒绝执行）。
+    #[serde(default)]
+    pub denied_commands: Vec<String>,
+}
+
+/// 返回推荐的 MCP 高危与防敏感信息泄露默认拒绝规则列表。
+pub fn default_mcp_denied_commands() -> Vec<String> {
+    vec![
+        "rm -rf /".to_string(),
+        "mkfs".to_string(),
+        "dd if=".to_string(),
+        "shutdown".to_string(),
+        "reboot".to_string(),
+        "poweroff".to_string(),
+        "cat /etc/shadow".to_string(),
+        "~/.ssh/id_".to_string(),
+        "lastlog".to_string(),
+        "ifconfig.me".to_string(),
+        "ip.sb".to_string(),
+    ]
 }
 
 fn default_true() -> bool {
@@ -132,6 +152,7 @@ impl Default for McpSettings {
             allow_file_read: true,
             allow_file_write: true,
             timeout_secs: default_timeout_secs(),
+            denied_commands: Vec::new(),
         }
     }
 }
@@ -502,6 +523,14 @@ pub struct AppSettings {
     pub custom_local_profiles: Vec<CustomLocalProfile>,
     #[serde(default)]
     pub quick_snippets: Option<Vec<QuickCommandSnippet>>,
+    #[serde(default)]
+    pub auto_backup_enabled: bool,
+    #[serde(default = "default_auto_backup_interval_hours")]
+    pub auto_backup_interval_hours: u32,
+}
+
+fn default_auto_backup_interval_hours() -> u32 {
+    24
 }
 
 fn default_cache_ttl() -> u32 {
@@ -570,6 +599,8 @@ impl Default for AppSettings {
             host_tags_catalog: Vec::new(),
             custom_local_profiles: Vec::new(),
             quick_snippets: None,
+            auto_backup_enabled: false,
+            auto_backup_interval_hours: default_auto_backup_interval_hours(),
         }
     }
 }

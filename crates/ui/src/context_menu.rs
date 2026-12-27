@@ -78,6 +78,8 @@ pub(crate) enum ContextAction {
     SplitTabDown(usize),
     MoveTabToPane(usize, usize),
     SetTabColor(usize, Option<u32>),
+    DetachSftpTabToStandalone(usize),
+    DockSftpTabToMain(usize),
     // SFTP actions
     SftpEnterOrPreview(usize, String, bool),
     SftpDownload(usize, String, String),
@@ -98,6 +100,13 @@ pub(crate) enum ContextAction {
     #[allow(dead_code)]
     SftpDeleteLocal(usize, std::path::PathBuf, bool),
     SftpOpenTerminalAt(usize, String),
+    SftpOpenLocalTerminalAt(std::path::PathBuf),
+    SftpRefreshPane {
+        tab_id: usize,
+        is_remote: bool,
+    },
+    SftpRemoteMkdirOpen(usize),
+    SftpRemoteNewFileOpen(usize),
     SftpEditRemote(usize, String),
     SftpCopySelected(usize, bool),
     SftpPasteHere(usize),
@@ -342,6 +351,12 @@ impl OxTermisWorkspace {
                     self.status_message = "已更新标签颜色".into();
                 }
             }
+            ContextAction::DetachSftpTabToStandalone(tab_id) => {
+                self.detach_sftp_tab_to_standalone(tab_id, window, cx);
+            }
+            ContextAction::DockSftpTabToMain(tab_id) => {
+                self.dock_sftp_tab_to_main(tab_id, window, cx);
+            }
             ContextAction::SftpEnterOrPreview(tab_id, rpath, is_dir) => {
                 if is_dir {
                     if let Some(s) = self.sftp_state_mut(tab_id) {
@@ -394,6 +409,45 @@ impl OxTermisWorkspace {
             }
             ContextAction::SftpOpenTerminalAt(tab_id, dir) => {
                 self.sftp_open_terminal_at(tab_id, dir, window, cx);
+            }
+            ContextAction::SftpOpenLocalTerminalAt(dir) => {
+                #[cfg(feature = "full")]
+                {
+                    if let Some(profile) = self
+                        .local_shells
+                        .iter()
+                        .find(|s| !s.id.starts_with("wsl"))
+                        .or_else(|| self.local_shells.first())
+                        .cloned()
+                    {
+                        self.open_local_tab_in_dir(profile, Some(dir), false, window, cx);
+                    }
+                }
+                #[cfg(not(feature = "full"))]
+                {
+                    let _ = dir;
+                }
+            }
+            ContextAction::SftpRefreshPane { tab_id, is_remote } => {
+                if is_remote {
+                    self.sftp_refresh_remote(tab_id, cx);
+                } else if let Some(s) = self.sftp_state_mut(tab_id) {
+                    let dir = s.local_dir.clone();
+                    s.local_entries = crate::workspace::list_local_dir(&dir);
+                    s.status = format!("已刷新本地目录: {}", dir.display());
+                }
+            }
+            ContextAction::SftpRemoteMkdirOpen(tab_id) => {
+                if let Some(s) = self.sftp_state_mut(tab_id) {
+                    s.mkdir_open = true;
+                    s.new_file_open = false;
+                }
+            }
+            ContextAction::SftpRemoteNewFileOpen(tab_id) => {
+                if let Some(s) = self.sftp_state_mut(tab_id) {
+                    s.new_file_open = true;
+                    s.mkdir_open = false;
+                }
             }
             ContextAction::SftpEditRemote(tab_id, remote_path) => {
                 self.sftp_preview_remote_file(tab_id, remote_path, cx);

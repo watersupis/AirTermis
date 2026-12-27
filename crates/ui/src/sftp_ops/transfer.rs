@@ -280,9 +280,17 @@ impl OxTermisWorkspace {
         }
         cx.notify();
 
-        let verify_uploads = direction == SftpTransferDirection::Upload
-            && self.settings.sftp.verify_upload_sha256;
+        let verify_sha = matches!(
+            direction,
+            SftpTransferDirection::Upload | SftpTransferDirection::Download
+        ) && self.settings.sftp.verify_upload_sha256;
+        let verify_uploads = direction == SftpTransferDirection::Upload && verify_sha;
         let helper_path = self.sftp_hash_helpers.get(&host.id).cloned();
+        let sha_verified_ok = Arc::new(AtomicBool::new(false));
+        let sha_missing_cmd: Arc<std::sync::Mutex<Option<String>>> =
+            Arc::new(std::sync::Mutex::new(None));
+        let host_id_for_sha = host.id.clone();
+        let host_name_for_sha = host.name.clone();
         let resume = self.settings.sftp.enable_resume;
         let chunk_kb = self.settings.sftp.chunk_size_kb.clamp(32, 2048);
         let concurrency = self.settings.sftp.max_concurrent_transfers.clamp(1, 4) as usize;
@@ -382,7 +390,12 @@ impl OxTermisWorkspace {
                     }
                 });
 
-                let mut handles = Vec::new();
+                enum TransferTaskHandle {
+                    Sftp(oxtermis_ssh::SftpTask<(usize, String, Result<u64, String>)>),
+                    Bg(gpui::Task<(usize, String, Result<u64, String>)>),
+                }
+
+                let mut handles: Vec<TransferTaskHandle> = Vec::new();
                 for idx in chunk_start..chunk_end {
                     let it = items[idx].clone();
                     let host_c = host.clone();
@@ -390,54 +403,138 @@ impl OxTermisWorkspace {
                     let t_counter = total_counters[idx].clone();
                     let tool = temporary_tool.clone();
                     let helper_error = helper_error.clone();
-                    let handle = cx.background_executor().spawn(async move {
-                        let res: Result<u64, String> = match direction {
-                            SftpTransferDirection::Upload => sftp_upload_file_with_progress(
-                                &host_c,
-                                &PathBuf::from(&it.src_path),
-                                &it.dst_path,
-                                resume,
-                                chunk_kb,
-                                move |done, tot| {
-                                    p_counter.store(done, Ordering::Relaxed);
-                                    t_counter.store(tot, Ordering::Relaxed);
-                                },
-                            )
-                            .and_then(|bytes| {
-                                if !verify_uploads {
-                                    return Ok(bytes);
-                                }
-                                let local_hash = sftp_local_file_sha256(&PathBuf::from(&it.src_path))?;
-                                if let Some(error) = helper_error {
-                                    anyhow::bail!("文件已上传，但未校验：{error}");
-                                }
-                                let remote_hash = if let Some(tool) = tool {
-                                    tool.file_sha256(&it.dst_path)?
-                                } else {
-                                    sftp_remote_file_sha256(&host_c, &it.dst_path)?
-                                        .ok_or_else(|| anyhow::anyhow!("文件已上传，但未校验：远端缺少 SHA-256 工具"))?
+                    let sha_ok_flag = sha_verified_ok.clone();
+                    let sha_miss_slot = sha_missing_cmd.clone();
+                    let handle = match direction {
+                        SftpTransferDirection::Upload => {
+                            let bg_exec = cx.background_executor().clone();
+                            let task = oxtermis_ssh::spawn_sftp(async move {
+                                let src = PathBuf::from(&it.src_path);
+                                let upload_res = oxtermis_ssh::sftp_upload_file_with_progress_async(
+                                    &host_c,
+                                    &src,
+                                    &it.dst_path,
+                                    resume,
+                                    chunk_kb,
+                                    move |done, tot| {
+                                        p_counter.store(done, Ordering::Relaxed);
+                                        t_counter.store(tot, Ordering::Relaxed);
+                                    },
+                                )
+                                .await;
+                                let res: Result<u64, String> = match upload_res {
+                                    Err(e) => Err(format!("{e:#}")),
+                                    Ok(bytes) if !verify_sha => Ok(bytes),
+                                    Ok(bytes) => {
+                                        let dst = it.dst_path.clone();
+                                        bg_exec
+                                            .spawn(async move {
+                                                let local_hash = sftp_local_file_sha256(&src)?;
+                                                if let Some(error) = helper_error {
+                                                    anyhow::bail!("文件已上传，但未校验：{error}");
+                                                }
+                                                let remote_opt = if let Some(tool) = tool {
+                                                    Some(tool.file_sha256(&dst)?)
+                                                } else {
+                                                    sftp_remote_file_sha256(&host_c, &dst)?
+                                                };
+                                                match remote_opt {
+                                                    Some(remote_hash) => {
+                                                        if local_hash != remote_hash {
+                                                            anyhow::bail!(
+                                                                "SHA-256 不匹配（本地 {local_hash}，远端 {remote_hash}）"
+                                                            );
+                                                        }
+                                                        sha_ok_flag.store(true, Ordering::Relaxed);
+                                                        Ok(bytes)
+                                                    }
+                                                    None => {
+                                                        let need_probe = sha_miss_slot
+                                                            .lock()
+                                                            .map(|g| g.is_none())
+                                                            .unwrap_or(false);
+                                                        if need_probe {
+                                                            let cmd = oxtermis_ssh::sftp::sftp_detect_sha256_install_cmd(&host_c);
+                                                            if let Ok(mut g) = sha_miss_slot.lock() {
+                                                                *g = Some(cmd);
+                                                            }
+                                                        }
+                                                        // 非强制：远端无 SHA-256 工具时不阻断上传成功，仅记录提醒
+                                                        Ok(bytes)
+                                                    }
+                                                }
+                                            })
+                                            .await
+                                            .map_err(|e| format!("{e:#}"))
+                                    }
                                 };
-                                if local_hash != remote_hash {
-                                    anyhow::bail!(
-                                        "SHA-256 不匹配（本地 {local_hash}，远端 {remote_hash}）"
-                                    );
-                                }
-                                Ok(bytes)
-                            })
-                            .map_err(|e| format!("{e:#}")),
-                            SftpTransferDirection::Download => sftp_download_file_with_progress(
-                                &host_c,
-                                &it.src_path,
-                                &PathBuf::from(&it.dst_path),
-                                resume,
-                                chunk_kb,
-                                move |done, tot| {
-                                    p_counter.store(done, Ordering::Relaxed);
-                                    t_counter.store(tot, Ordering::Relaxed);
-                                },
-                            )
-                            .map_err(|e| format!("{e:#}")),
-                            SftpTransferDirection::LocalCopy => {
+                                (idx, it.name, res)
+                            });
+                            TransferTaskHandle::Sftp(task)
+                        }
+                        SftpTransferDirection::Download => {
+                            let bg_exec = cx.background_executor().clone();
+                            let task = oxtermis_ssh::spawn_sftp(async move {
+                                let dst = PathBuf::from(&it.dst_path);
+                                let dl_res = oxtermis_ssh::sftp_download_file_with_progress_async(
+                                    &host_c,
+                                    &it.src_path,
+                                    &dst,
+                                    resume,
+                                    chunk_kb,
+                                    move |done, tot| {
+                                        p_counter.store(done, Ordering::Relaxed);
+                                        t_counter.store(tot, Ordering::Relaxed);
+                                    },
+                                )
+                                .await;
+                                let res: Result<u64, String> = match dl_res {
+                                    Err(e) => Err(format!("{e:#}")),
+                                    Ok(bytes) if !verify_sha => Ok(bytes),
+                                    Ok(bytes) => {
+                                        let src_remote = it.src_path.clone();
+                                        bg_exec
+                                            .spawn(async move {
+                                                let local_hash = sftp_local_file_sha256(&dst)?;
+                                                match sftp_remote_file_sha256(&host_c, &src_remote)? {
+                                                    Some(remote_hash) => {
+                                                        if local_hash != remote_hash {
+                                                            anyhow::bail!(
+                                                                "SHA-256 不匹配（本地 {local_hash}，远端 {remote_hash}）"
+                                                            );
+                                                        }
+                                                        sha_ok_flag.store(true, Ordering::Relaxed);
+                                                        Ok(bytes)
+                                                    }
+                                                    None => {
+                                                        let need_probe = sha_miss_slot
+                                                            .lock()
+                                                            .map(|g| g.is_none())
+                                                            .unwrap_or(false);
+                                                        if need_probe {
+                                                            let cmd = oxtermis_ssh::sftp::sftp_detect_sha256_install_cmd(&host_c);
+                                                            if let Ok(mut g) = sha_miss_slot.lock() {
+                                                                *g = Some(cmd);
+                                                            }
+                                                        }
+                                                        Ok(bytes)
+                                                    }
+                                                }
+                                            })
+                                            .await
+                                            .map_err(|e| format!("{e:#}"))
+                                    }
+                                };
+                                (idx, it.name, res)
+                            });
+                            TransferTaskHandle::Sftp(task)
+                        }
+                        other_dir => {
+                            let task = cx.background_executor().spawn(async move {
+                                let res: Result<u64, String> = match other_dir {
+                                    SftpTransferDirection::Upload
+                                    | SftpTransferDirection::Download => unreachable!(),
+                                    SftpTransferDirection::LocalCopy => {
                                 let src_p = PathBuf::from(&it.src_path);
                                 let dst_p = PathBuf::from(&it.dst_path);
                                 if src_p == dst_p {
@@ -536,13 +633,22 @@ impl OxTermisWorkspace {
                                 }
                             }
                         };
-                        (idx, it.name, res)
-                    });
+                                (idx, it.name, res)
+                            });
+                            TransferTaskHandle::Bg(task)
+                        }
+                    };
                     handles.push(handle);
                 }
 
                 for h in handles {
-                    let (idx, name, res) = h.await;
+                    let (idx, name, res) = match h {
+                        TransferTaskHandle::Sftp(t) => match t.await {
+                            Ok(v) => v,
+                            Err(e) => (0, "SFTP 任务".to_string(), Err(format!("{e:#}"))),
+                        },
+                        TransferTaskHandle::Bg(t) => t.await,
+                    };
                     let _ = this.update(cx, |this, cx| {
                         let total_for_rec = items.get(idx).map(|it| it.total_bytes).unwrap_or(0);
                         let act = direction.action_label();
@@ -632,7 +738,23 @@ impl OxTermisWorkspace {
             }
             done_flag.store(true, Ordering::Relaxed);
             let was_cancelled = cancelled.load(Ordering::Relaxed);
+            let missing_sha_cmd = sha_missing_cmd.lock().ok().and_then(|g| g.clone());
+            let verified_sha_ok = sha_verified_ok.load(Ordering::Relaxed);
             let _ = this.update(cx, |this, cx| {
+                if let Some(install_cmd) = missing_sha_cmd {
+                    this.sftp_missing_sha_hosts
+                        .insert(host_id_for_sha.clone(), install_cmd.clone());
+                    this.push_toast(
+                        ToastLevel::Warning,
+                        "远端未发现 SHA-256 工具（未阻断传输）",
+                        format!(
+                            "{host_name_for_sha} 未安装 SHA-256 工具，建议安装：{install_cmd}"
+                        ),
+                        cx,
+                    );
+                } else if verified_sha_ok {
+                    this.sftp_missing_sha_hosts.remove(&host_id_for_sha);
+                }
                 let auto_hide = this.settings.sftp_auto_hide_transfers;
                 if let Some(s) = this.sftp_state_mut(tab_id) {
                     if matches!(

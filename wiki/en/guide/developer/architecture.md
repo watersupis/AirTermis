@@ -1,6 +1,6 @@
 # Architecture & Code Map
 
-OxTermis v0.4.0 uses a layered Cargo workspace separating core config, SQLite storage, local terminals, SSH/SFTP transport, native MCP HTTP server, plugin contracts, and the GPUI 0.3 desktop UI.
+OxTermis v1.0.0 uses a layered Cargo workspace separating core config, SQLite storage, local terminals, SSH/SFTP transport, native MCP HTTP server, plugin contracts, and the GPUI 0.3 desktop UI.
 
 ## Workspace Layout
 
