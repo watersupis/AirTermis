@@ -1045,6 +1045,19 @@ impl OxTermisWorkspace {
                                 action: ContextAction::SftpRevealLocal(path_ctx.clone()),
                             },
                         ];
+                        let term_dir = if is_dir {
+                            path_ctx.clone()
+                        } else {
+                            path_ctx
+                                .parent()
+                                .map(PathBuf::from)
+                                .unwrap_or_else(|| path_ctx.clone())
+                        };
+                        if let Some(sub_item) =
+                            this.build_local_terminal_submenu_item(term_dir, false)
+                        {
+                            items.insert(1, sub_item);
+                        }
                         items.push(ContextMenuItem {
                             label: if is_dir {
                                 "收藏此文件夹".into()
@@ -1267,7 +1280,6 @@ impl OxTermisWorkspace {
         let local_dir_label = local_dir_drop.display().to_string();
         let local_dir_ctx = local_dir_drop.clone();
         let local_dir_label_ctx = local_dir_label.clone();
-        let is_sftp_only_local = self.sftp_only;
         let has_clip_local = sftp_state.clipboard.is_some();
         let left_pane = div()
             .id(("sftp-local-dropzone", tab_id))
@@ -1322,18 +1334,17 @@ impl OxTermisWorkspace {
                             action: ContextAction::SftpPasteHere(tab_id),
                         });
                     }
-                    if !is_sftp_only_local {
-                        items.push(ContextMenuItem {
-                            label: "在此处打开终端".into(),
-                            danger: false,
-                            separator_before: true,
-                            action: ContextAction::SftpOpenLocalTerminalAt(local_dir_ctx.clone()),
-                        });
+                    let mut added_term_sub = false;
+                    if let Some(sub_item) =
+                        this.build_local_terminal_submenu_item(local_dir_ctx.clone(), true)
+                    {
+                        items.push(sub_item);
+                        added_term_sub = true;
                     }
                     items.push(ContextMenuItem {
                         label: "复制路径".into(),
                         danger: false,
-                        separator_before: is_sftp_only_local,
+                        separator_before: !added_term_sub,
                         action: ContextAction::CopyText(local_dir_label_ctx.clone()),
                     });
                     items.push(ContextMenuItem {

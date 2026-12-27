@@ -481,6 +481,12 @@ impl OxTermisWorkspace {
                             .items_center()
                             .justify_center()
                             .cursor_pointer()
+                            .tooltip(text_tooltip(
+                                "关闭文件筛选",
+                                theme_c.bg_surface,
+                                theme_c.border,
+                                theme_c.text_primary,
+                            ))
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(move |this, _ev, _w, cx| {

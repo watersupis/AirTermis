@@ -432,6 +432,12 @@ impl OxTermisWorkspace {
                             .justify_center()
                             .cursor_pointer()
                             .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                            .tooltip(oxtermis_ui_kit::text_tooltip(
+                                "关闭编辑器",
+                                theme.bg_surface,
+                                theme.border,
+                                theme.text_primary,
+                            ))
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(|this, _ev, _w, cx| {

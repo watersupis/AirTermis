@@ -11,6 +11,10 @@
 
 ### 2026-12-27
 
+**✨ 新功能**
+
+- feat: release OxTermis v1.0.0 with isolated SSH/SFTP/MCP runtimes, EditPlus editor, SFTP tab handoff, auto-backup, and auto-synced wiki ([`5a4af51`](https://github.com/watersupis/OxTermis/commit/5a4af514392f328321342f4b420e2d53d8f2e698))
+
 **🐛 问题修复**
 
 - fix(ci): install vitepress locally before building wiki ([`c6acb73`](https://github.com/watersupis/OxTermis/commit/c6acb73c395c906a28e9d6bf5b2638ff70de0d9a))

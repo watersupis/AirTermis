@@ -1152,6 +1152,12 @@ impl OxTermisWorkspace {
                                         .justify_center()
                                         .cursor_pointer()
                                         .hover(move |s| s.bg(rgb(theme_c.bg_hover)))
+                                        .tooltip(text_tooltip(
+                                            "关闭底部面板",
+                                            theme_c.bg_surface,
+                                            theme_c.border,
+                                            theme_c.text_primary,
+                                        ))
                                         .on_mouse_down(
                                             MouseButton::Left,
                                             cx.listener(move |this, _ev, _w, cx| {
@@ -1527,6 +1533,16 @@ impl OxTermisWorkspace {
                                                         .items_center()
                                                         .justify_center()
                                                         .cursor_pointer()
+                                                        .tooltip(text_tooltip(
+                                                            if is_paused {
+                                                                "继续传输"
+                                                            } else {
+                                                                "暂停传输"
+                                                            },
+                                                            theme_c.bg_surface,
+                                                            theme_c.border,
+                                                            theme_c.text_primary,
+                                                        ))
                                                         .on_mouse_down(
                                                             MouseButton::Left,
                                                             cx.listener(move |this, _ev, _w, cx| {
@@ -1557,6 +1573,12 @@ impl OxTermisWorkspace {
                                                         .items_center()
                                                         .justify_center()
                                                         .cursor_pointer()
+                                                        .tooltip(text_tooltip(
+                                                            "取消本次传输",
+                                                            theme_c.bg_surface,
+                                                            theme_c.border,
+                                                            theme_c.text_primary,
+                                                        ))
                                                         .on_mouse_down(
                                                             MouseButton::Left,
                                                             cx.listener(move |this, _ev, _w, cx| {
@@ -1583,6 +1605,12 @@ impl OxTermisWorkspace {
                                                         .items_center()
                                                         .justify_center()
                                                         .cursor_pointer()
+                                                        .tooltip(text_tooltip(
+                                                            "最小化传输窗口",
+                                                            theme_c.bg_surface,
+                                                            theme_c.border,
+                                                            theme_c.text_primary,
+                                                        ))
                                                         .on_mouse_down(
                                                             MouseButton::Left,
                                                             cx.listener(move |this, _ev, _w, cx| {

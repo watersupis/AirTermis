@@ -941,7 +941,7 @@ impl OxTermisWorkspace {
                                 action: ContextAction::SftpEnterOrPreview(tab_id, rpath_ctx.clone(), is_dir),
                             },
                         ];
-                        if !this.sftp_only {
+                        if !this.sftp_only && this.is_plugin_enabled("ssh") {
                             items.push(ContextMenuItem {
                                 label: "在此处打开终端".into(),
                                 danger: false,
@@ -1362,7 +1362,8 @@ impl OxTermisWorkspace {
                             action: ContextAction::SftpPasteHere(tab_id),
                         });
                     }
-                    if !is_sftp_only_remote {
+                    let can_open_ssh_term = !is_sftp_only_remote && this.is_plugin_enabled("ssh");
+                    if can_open_ssh_term {
                         items.push(ContextMenuItem {
                             label: "在此处打开终端".into(),
                             danger: false,
@@ -1376,7 +1377,7 @@ impl OxTermisWorkspace {
                     items.push(ContextMenuItem {
                         label: "复制路径".into(),
                         danger: false,
-                        separator_before: is_sftp_only_remote,
+                        separator_before: !can_open_ssh_term,
                         action: ContextAction::CopyText(remote_dir_ctx.clone()),
                     });
                     items.push(ContextMenuItem {

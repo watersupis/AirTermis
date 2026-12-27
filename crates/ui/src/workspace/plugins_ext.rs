@@ -2,9 +2,43 @@
 
 use super::*;
 
+/// 返回指定插件的前置依赖插件 ID 列表。
+pub(crate) fn plugin_dependencies(plugin_id: &str) -> &'static [&'static str] {
+    match plugin_id {
+        "sftp"
+        | "tunnels"
+        | "org.oxtermis.host-monitor"
+        | "org.oxtermis.process-manager"
+        | "org.oxtermis.docker-manager" => &["ssh"],
+        _ => &[],
+    }
+}
+
+/// 返回依赖指定插件的下游插件 ID 列表（用于在停用/卸载前置插件时级联停用）。
+pub(crate) fn plugin_dependents(plugin_id: &str) -> &'static [&'static str] {
+    match plugin_id {
+        "ssh" => &[
+            "sftp",
+            "tunnels",
+            "org.oxtermis.host-monitor",
+            "org.oxtermis.process-manager",
+            "org.oxtermis.docker-manager",
+        ],
+        _ => &[],
+    }
+}
+
 impl OxTermisWorkspace {
     pub(crate) fn is_plugin_enabled(&self, plugin_id: &str) -> bool {
-        !self.settings.disabled_plugins.iter().any(|id| id == plugin_id)
+        if self.settings.disabled_plugins.iter().any(|id| id == plugin_id)
+            || self.settings.uninstalled_plugins.iter().any(|id| id == plugin_id)
+        {
+            return false;
+        }
+        plugin_dependencies(plugin_id)
+            .iter()
+            .all(|dep| !self.settings.disabled_plugins.iter().any(|id| id == dep)
+                && !self.settings.uninstalled_plugins.iter().any(|id| id == dep))
     }
 
     /// Decoupled capability query: host UI checks declared capabilities, never hardcoded plugin IDs.
@@ -337,6 +371,21 @@ impl OxTermisWorkspace {
         {
             self.right_sidebar = RightSidebarMode::None;
         }
+        // 停用 MCP 插件时立即释放后台监听端口；重新启用且开关开启时自动拉起
+        if !self.has_capability(PluginCapability::McpServer) {
+            if let Some(mut handle) = self.mcp_handle.take() {
+                handle.stop();
+            }
+        } else if !self.sftp_only && self.settings.mcp.enabled && self.mcp_handle.is_none() {
+            self.mcp_handle = Some(spawn_mcp_server_background(
+                self.storage.clone(),
+                self.settings.mcp.clone(),
+            ));
+        }
+        // 停用 SSH 或 SSH 隧道插件时立即关闭所有运行中的端口转发隧道
+        if !self.is_plugin_enabled("tunnels") && !self.active_tunnels.is_empty() {
+            self.active_tunnels.clear();
+        }
     }
 
     pub(crate) fn restart_application(&self) {
@@ -356,9 +405,52 @@ impl OxTermisWorkspace {
             .iter()
             .position(|id| id == plugin_id)
         {
+            // 启用插件：同时自动启用其前置依赖（例如启用 SFTP/隧道时自动启用 SSH）
             self.settings.disabled_plugins.remove(pos);
+            let mut auto_enabled = Vec::new();
+            for &dep in plugin_dependencies(plugin_id) {
+                if let Some(dpos) = self
+                    .settings
+                    .disabled_plugins
+                    .iter()
+                    .position(|id| id == dep)
+                {
+                    self.settings.disabled_plugins.remove(dpos);
+                    auto_enabled.push(dep);
+                }
+            }
+            if !auto_enabled.is_empty() {
+                self.push_toast(
+                    ToastLevel::Info,
+                    "已自动启用前置依赖插件",
+                    format!("同步启用: {}", auto_enabled.join(", ")),
+                    cx,
+                );
+            }
         } else {
+            // 停用插件：同时级联停用所有依赖它的下游插件
             self.settings.disabled_plugins.push(plugin_id.to_string());
+            let mut cascaded = Vec::new();
+            for &dep_child in plugin_dependents(plugin_id) {
+                if !self
+                    .settings
+                    .disabled_plugins
+                    .iter()
+                    .any(|id| id == dep_child)
+                    && self.plugins.iter().any(|p| p.id == dep_child)
+                {
+                    self.settings.disabled_plugins.push(dep_child.to_string());
+                    cascaded.push(dep_child);
+                }
+            }
+            if !cascaded.is_empty() {
+                self.push_toast(
+                    ToastLevel::Warning,
+                    "已级联停用关联插件",
+                    format!("依赖 {plugin_id} 的 {} 个插件已同步停用", cascaded.len()),
+                    cx,
+                );
+            }
         }
         self.persist_settings();
         self.reconcile_plugin_ui_state();

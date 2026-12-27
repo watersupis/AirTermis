@@ -34,6 +34,16 @@ impl OxTermisWorkspace {
         remote_dir_override: Option<String>,
         cx: &mut Context<Self>,
     ) {
+        if !self.sftp_only && !self.is_plugin_enabled("sftp") {
+            self.push_toast(
+                ToastLevel::Warning,
+                "SFTP 文件管理插件已停用",
+                "请在「插件管理」中启用「SFTP 文件管理器」（及前置 SSH 插件）",
+                cx,
+            );
+            cx.notify();
+            return;
+        }
         let resolved_host = host_id
             .or_else(|| self.ssh_hosts.first().map(|h| h.id.clone()));
 

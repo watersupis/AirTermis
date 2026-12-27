@@ -135,6 +135,16 @@ impl OxTermisWorkspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !self.is_plugin_enabled("local-terminal") {
+            self.push_toast(
+                ToastLevel::Warning,
+                "本地终端插件已停用",
+                "请在「插件管理」中启用「本地终端」插件后再打开",
+                cx,
+            );
+            cx.notify();
+            return;
+        }
         let options = self.current_terminal_options();
         let cols = options.cols as u16;
         let rows = options.rows as u16;
@@ -295,6 +305,16 @@ impl OxTermisWorkspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !self.is_plugin_enabled("ssh") {
+            self.push_toast(
+                ToastLevel::Warning,
+                "SSH 客户端插件已停用",
+                "请在「插件管理」中启用「SSH 客户端」插件后再连接主机",
+                cx,
+            );
+            cx.notify();
+            return;
+        }
         let options = self.current_terminal_options();
         let cols = options.cols as u16;
         let rows = options.rows as u16;

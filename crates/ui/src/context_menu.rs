@@ -100,7 +100,10 @@ pub(crate) enum ContextAction {
     #[allow(dead_code)]
     SftpDeleteLocal(usize, std::path::PathBuf, bool),
     SftpOpenTerminalAt(usize, String),
+    #[allow(dead_code)]
     SftpOpenLocalTerminalAt(std::path::PathBuf),
+    SftpOpenLocalTerminalWithProfile(String, std::path::PathBuf),
+    Submenu(Vec<(String, ContextAction)>),
     SftpRefreshPane {
         tab_id: usize,
         is_remote: bool,
@@ -152,9 +155,41 @@ pub(crate) struct ContextMenuState {
     pub items: Vec<ContextMenuItem>,
     pub color_picker_host_id: Option<String>,
     pub color_picker_tab_id: Option<usize>,
+    pub hovered_submenu_idx: Option<usize>,
 }
 
 impl OxTermisWorkspace {
+    /// 构建 SFTP 本地窗格右键菜单中的「在此处打开终端」悬停子菜单项。
+    /// 仅在非独立 SFTP 模式且内置 `local-terminal` 插件启用时返回 `Some`。
+    pub(crate) fn build_local_terminal_submenu_item(
+        &self,
+        dir: std::path::PathBuf,
+        separator_before: bool,
+    ) -> Option<ContextMenuItem> {
+        if self.sftp_only || !self.is_plugin_enabled("local-terminal") {
+            return None;
+        }
+        let mut sub_items: Vec<(String, ContextAction)> = Vec::new();
+        for profile in &self.local_shells {
+            if self.settings.hidden_local_shells.contains(&profile.id) {
+                continue;
+            }
+            sub_items.push((
+                profile.label.clone(),
+                ContextAction::SftpOpenLocalTerminalWithProfile(profile.id.clone(), dir.clone()),
+            ));
+        }
+        if sub_items.is_empty() {
+            return None;
+        }
+        Some(ContextMenuItem {
+            label: "在此处打开终端".into(),
+            danger: false,
+            separator_before,
+            action: ContextAction::Submenu(sub_items),
+        })
+    }
+
     pub(crate) fn show_context_menu(
         &mut self,
         position: Point<Pixels>,
@@ -166,6 +201,7 @@ impl OxTermisWorkspace {
             items,
             color_picker_host_id: None,
             color_picker_tab_id: None,
+            hovered_submenu_idx: None,
         });
         cx.notify();
     }
@@ -182,6 +218,7 @@ impl OxTermisWorkspace {
             items,
             color_picker_host_id: Some(host_id),
             color_picker_tab_id: None,
+            hovered_submenu_idx: None,
         });
         cx.notify();
     }
@@ -198,6 +235,7 @@ impl OxTermisWorkspace {
             items,
             color_picker_host_id: None,
             color_picker_tab_id: Some(tab_id),
+            hovered_submenu_idx: None,
         });
         cx.notify();
     }
@@ -413,14 +451,16 @@ impl OxTermisWorkspace {
             ContextAction::SftpOpenLocalTerminalAt(dir) => {
                 #[cfg(feature = "full")]
                 {
-                    if let Some(profile) = self
-                        .local_shells
-                        .iter()
-                        .find(|s| !s.id.starts_with("wsl"))
-                        .or_else(|| self.local_shells.first())
-                        .cloned()
-                    {
-                        self.open_local_tab_in_dir(profile, Some(dir), false, window, cx);
+                    if self.is_plugin_enabled("local-terminal") {
+                        if let Some(profile) = self
+                            .local_shells
+                            .iter()
+                            .find(|s| !s.id.starts_with("wsl"))
+                            .or_else(|| self.local_shells.first())
+                            .cloned()
+                        {
+                            self.open_local_tab_in_dir(profile, Some(dir), false, window, cx);
+                        }
                     }
                 }
                 #[cfg(not(feature = "full"))]
@@ -428,6 +468,26 @@ impl OxTermisWorkspace {
                     let _ = dir;
                 }
             }
+            ContextAction::SftpOpenLocalTerminalWithProfile(profile_id, dir) => {
+                #[cfg(feature = "full")]
+                {
+                    if self.is_plugin_enabled("local-terminal") {
+                        if let Some(profile) = self
+                            .local_shells
+                            .iter()
+                            .find(|s| s.id == profile_id)
+                            .cloned()
+                        {
+                            self.open_local_tab_in_dir(profile, Some(dir), false, window, cx);
+                        }
+                    }
+                }
+                #[cfg(not(feature = "full"))]
+                {
+                    let _ = (profile_id, dir);
+                }
+            }
+            ContextAction::Submenu(_) => {}
             ContextAction::SftpRefreshPane { tab_id, is_remote } => {
                 if is_remote {
                     self.sftp_refresh_remote(tab_id, cx);
@@ -771,6 +831,11 @@ impl OxTermisWorkspace {
             }
             let action = item.action.clone();
             let is_noop = matches!(action, ContextAction::Noop);
+            let sub_items_opt = match &action {
+                ContextAction::Submenu(sub) => Some(sub.clone()),
+                _ => None,
+            };
+            let is_submenu_open = sub_items_opt.is_some() && menu.hovered_submenu_idx == Some(idx);
             let text_col = if is_noop {
                 theme.text_muted
             } else if item.danger {
@@ -780,6 +845,7 @@ impl OxTermisWorkspace {
             };
             let mut row = div()
                 .id(("ctx-item", idx))
+                .relative()
                 .mx(px(4.0))
                 .px(px(10.0))
                 .py(px(5.0))
@@ -788,24 +854,108 @@ impl OxTermisWorkspace {
                 .text_color(rgb(text_col))
                 .flex()
                 .items_center()
+                .justify_between()
                 .gap(px(10.0))
                 .child(
                     div()
-                        .w(px(14.0))
-                        .flex_shrink_0()
                         .flex()
                         .items_center()
-                        .justify_center()
-                        .children(
-                            menu_icon_for(&item.label)
-                                .map(|p| icon(p, 13.0, text_col)),
-                        ),
-                )
-                .child(item.label.clone());
-            if !is_noop {
+                        .gap(px(10.0))
+                        .child(
+                            div()
+                                .w(px(14.0))
+                                .flex_shrink_0()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .children(
+                                    menu_icon_for(&item.label)
+                                        .map(|p| icon(p, 13.0, text_col)),
+                                ),
+                        )
+                        .child(item.label.clone()),
+                );
+
+            if let Some(sub_items) = sub_items_opt {
+                row = row
+                    .cursor_pointer()
+                    .bg(rgb(if is_submenu_open {
+                        theme.bg_hover
+                    } else {
+                        theme.bg_surface
+                    }))
+                    .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                    .child(icon(crate::icons::ICON_CHEVRON_RIGHT, 11.0, theme.text_muted))
+                    .on_hover(cx.listener(move |this, hovered: &bool, _w, cx| {
+                        if *hovered {
+                            if let Some(ref mut cm) = this.context_menu {
+                                if cm.hovered_submenu_idx != Some(idx) {
+                                    cm.hovered_submenu_idx = Some(idx);
+                                    cx.notify();
+                                }
+                            }
+                        }
+                    }));
+                if is_submenu_open {
+                    let mut sub_list = div()
+                        .min_w(px(172.0))
+                        .py(px(4.0))
+                        .rounded(px(8.0))
+                        .bg(rgb(theme.bg_surface))
+                        .border_1()
+                        .border_color(rgb(theme.border))
+                        .shadow_lg()
+                        .flex()
+                        .flex_col();
+                    for (s_idx, (sub_label, sub_act)) in sub_items.into_iter().enumerate() {
+                        sub_list = sub_list.child(
+                            div()
+                                .id(("ctx-sub-item", idx * 100 + s_idx))
+                                .mx(px(4.0))
+                                .px(px(10.0))
+                                .py(px(5.0))
+                                .rounded(px(4.0))
+                                .text_xs()
+                                .text_color(rgb(theme.text_primary))
+                                .flex()
+                                .items_center()
+                                .gap(px(8.0))
+                                .cursor_pointer()
+                                .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(move |this, _ev, window, cx| {
+                                        cx.stop_propagation();
+                                        this.execute_context_action(sub_act.clone(), window, cx);
+                                    }),
+                                )
+                                .child(icon(crate::icons::ICON_TERMINAL, 12.0, theme.text_secondary))
+                                .child(sub_label),
+                        );
+                    }
+                    row = row.child(
+                        div()
+                            .absolute()
+                            .left_full()
+                            .top(px(-4.0))
+                            .pl(px(4.0))
+                            .child(sub_list),
+                    );
+                }
+            } else if !is_noop {
                 row = row
                     .cursor_pointer()
                     .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                    .on_hover(cx.listener(move |this, hovered: &bool, _w, cx| {
+                        if *hovered {
+                            if let Some(ref mut cm) = this.context_menu {
+                                if cm.hovered_submenu_idx.is_some() {
+                                    cm.hovered_submenu_idx = None;
+                                    cx.notify();
+                                }
+                            }
+                        }
+                    }))
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, _ev, window, cx| {

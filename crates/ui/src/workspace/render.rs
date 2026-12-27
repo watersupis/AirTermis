@@ -681,126 +681,153 @@ impl Render for OxTermisWorkspace {
             // Section 1: Local Shells
             let mut local_section = div().flex().flex_col().gap(px(4.0)).child(
                 div()
-                    .id("toggle-local-section")
                     .px(px(4.0))
                     .py(px(2.0))
-                    .rounded(px(4.0))
                     .flex()
                     .items_center()
-                    .gap(px(5.0))
-                    .cursor_pointer()
-                    .hover(move |s| s.bg(rgb(theme.bg_hover)))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _ev, _window, cx| {
-                            this.local_expanded = !this.local_expanded;
-                            cx.notify();
-                        }),
-                    )
-                    .child(icon(
-                        if self.local_expanded {
-                            ICON_CHEVRON_DOWN
-                        } else {
-                            ICON_CHEVRON_RIGHT
-                        },
-                        12.0,
-                        theme.text_muted,
-                    ))
+                    .justify_between()
                     .child(
                         div()
-                            .text_xs()
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(rgb(theme.text_secondary))
-                            .child(t(locale, "Local")),
+                            .id("toggle-local-section")
+                            .flex_1()
+                            .py(px(2.0))
+                            .rounded(px(4.0))
+                            .flex()
+                            .items_center()
+                            .gap(px(5.0))
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _ev, _window, cx| {
+                                    this.local_expanded = !this.local_expanded;
+                                    cx.notify();
+                                }),
+                            )
+                            .child(icon(
+                                if self.local_expanded {
+                                    ICON_CHEVRON_DOWN
+                                } else {
+                                    ICON_CHEVRON_RIGHT
+                                },
+                                12.0,
+                                theme.text_muted,
+                            ))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(rgb(theme.text_secondary))
+                                    .child(t(locale, "Local")),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(2.0))
+                            .child(
+                                div()
+                                    .id("btn-new-local")
+                                    .w(px(22.0))
+                                    .h(px(22.0))
+                                    .rounded(px(4.0))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .cursor_pointer()
+                                    .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                                    .tooltip(text_tooltip(
+                                        "新建本地终端",
+                                        theme.bg_surface,
+                                        theme.border,
+                                        theme.text_primary,
+                                    ))
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(move |this, _ev, window, cx| {
+                                            let _ = &default_shell_for_new;
+                                            this.open_local_profile_form(None, window, cx);
+                                        }),
+                                    )
+                                    .child(icon(ICON_PLUS, 12.5, theme.text_muted)),
+                            )
+                            .child(
+                                div()
+                                    .id("btn-rescan-local")
+                                    .w(px(22.0))
+                                    .h(px(22.0))
+                                    .rounded(px(4.0))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .cursor_pointer()
+                                    .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                                    .tooltip(text_tooltip(
+                                        "重新扫描本地终端",
+                                        theme.bg_surface,
+                                        theme.border,
+                                        theme.text_primary,
+                                    ))
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(|this, _ev, _window, cx| {
+                                            this.rescan_local_shells(cx);
+                                        }),
+                                    )
+                                    .child(icon(crate::icons::ICON_REFRESH, 12.0, theme.text_muted)),
+                            )
+                            .child(
+                                div()
+                                    .id("btn-show-hidden-local")
+                                    .w(px(22.0))
+                                    .h(px(22.0))
+                                    .rounded(px(4.0))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .cursor_pointer()
+                                    .bg(rgb(if self.show_hidden_shells {
+                                        theme.bg_active
+                                    } else {
+                                        theme.bg_sidebar
+                                    }))
+                                    .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                                    .tooltip(text_tooltip(
+                                        if self.show_hidden_shells {
+                                            "隐藏已隐藏的本地终端"
+                                        } else {
+                                            "显示已隐藏的本地终端"
+                                        },
+                                        theme.bg_surface,
+                                        theme.border,
+                                        theme.text_primary,
+                                    ))
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(|this, _ev, _window, cx| {
+                                            this.show_hidden_shells = !this.show_hidden_shells;
+                                            cx.notify();
+                                        }),
+                                    )
+                                    .child(icon(
+                                        if self.show_hidden_shells {
+                                            ICON_EYE
+                                        } else {
+                                            ICON_EYE_OFF
+                                        },
+                                        12.5,
+                                        if self.show_hidden_shells {
+                                            theme.accent
+                                        } else {
+                                            theme.text_muted
+                                        },
+                                    )),
+                            ),
                     ),
             );
 
             if self.local_expanded {
-                local_section = local_section.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(6.0))
-                        .px(px(4.0))
-                        .pb(px(4.0))
-                        .child(
-                            div()
-                                .id("btn-new-local")
-                                .px(px(8.0))
-                                .py(px(3.0))
-                                .rounded(px(5.0))
-                                .bg(rgb(theme.bg_surface))
-                                .border_1()
-                                .border_color(rgb(theme.border))
-                                .text_xs()
-                                .text_color(rgb(theme.text_secondary))
-                                .cursor_pointer()
-                                .hover(move |s| s.bg(rgb(theme.bg_hover)))
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(move |this, _ev, window, cx| {
-                                        let _ = &default_shell_for_new;
-                                        this.open_local_profile_form(None, window, cx);
-                                    }),
-                                )
-                                .child(t(locale, "New")),
-                        )
-                        .child(
-                            div()
-                                .id("btn-rescan-local")
-                                .px(px(8.0))
-                                .py(px(3.0))
-                                .rounded(px(5.0))
-                                .bg(rgb(theme.bg_surface))
-                                .border_1()
-                                .border_color(rgb(theme.border))
-                                .text_xs()
-                                .text_color(rgb(theme.text_secondary))
-                                .cursor_pointer()
-                                .hover(move |s| s.bg(rgb(theme.bg_hover)))
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(|this, _ev, _window, cx| {
-                                        this.rescan_local_shells(cx);
-                                    }),
-                                )
-                                .child(t(locale, "Rescan")),
-                        )
-                        .child(
-                            div()
-                                .id("btn-show-hidden-local")
-                                .px(px(8.0))
-                                .py(px(3.0))
-                                .rounded(px(5.0))
-                                .bg(rgb(if self.show_hidden_shells {
-                                    theme.bg_active
-                                } else {
-                                    theme.bg_surface
-                                }))
-                                .border_1()
-                                .border_color(rgb(if self.show_hidden_shells {
-                                    theme.accent
-                                } else {
-                                    theme.border
-                                }))
-                                .text_xs()
-                                .text_color(rgb(if self.show_hidden_shells {
-                                    theme.accent
-                                } else {
-                                    theme.text_secondary
-                                }))
-                                .cursor_pointer()
-                                .hover(move |s| s.bg(rgb(theme.bg_hover)))
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(|this, _ev, _window, cx| {
-                                        this.show_hidden_shells = !this.show_hidden_shells;
-                                        cx.notify();
-                                    }),
-                                )
-                                .child("显示隐藏项"),
-                        ),
-                );
 
                 for (idx, profile) in self.local_shells.iter().enumerate() {
                     let is_hidden = self.settings.hidden_local_shells.contains(&profile.id);
@@ -975,6 +1002,12 @@ impl Render for OxTermisWorkspace {
                                     .justify_center()
                                     .cursor_pointer()
                                     .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                                    .tooltip(text_tooltip(
+                                        "搜索主机",
+                                        theme.bg_surface,
+                                        theme.border,
+                                        theme.text_primary,
+                                    ))
                                     .on_mouse_down(
                                         MouseButton::Left,
                                         cx.listener(|this, _ev, window, cx| {
