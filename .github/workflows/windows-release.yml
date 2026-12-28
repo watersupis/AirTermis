@@ -32,23 +32,25 @@ jobs:
       - name: Rust cache
         uses: Swatinem/rust-cache@v2
 
-      - name: Build release binary
-        run: cargo build --release --bin hypershell
+      - name: Build release binaries
+        run: cargo build --release --bins
 
       - name: Package Windows ZIP
         shell: pwsh
         run: |
           $tag = if ("${{ inputs.release_tag }}" -ne "") { "${{ inputs.release_tag }}" } else { "${{ github.ref_name }}" }
           $ver = $tag.TrimStart('v')
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item target/release/oxtermis.exe dist/OxTermis.exe
-          Compress-Archive -Path dist/OxTermis.exe -DestinationPath "dist/hypershell-$ver-win-x64.zip" -Force
+          New-Item -ItemType Directory -Force -Path dist/pkg | Out-Null
+          Copy-Item target/release/oxtermis.exe dist/pkg/oxtermis.exe
+          Copy-Item target/release/oxtermis-sftp.exe dist/pkg/oxtermis-sftp.exe
+          Copy-Item target/release/oxtermis-mcp.exe dist/pkg/oxtermis-mcp.exe
+          Compress-Archive -Path dist/pkg/* -DestinationPath "dist/oxtermis-$ver-win-x64.zip" -Force
 
       - name: Upload release artifacts
         uses: actions/upload-artifact@v4
         with:
           name: windows-release-${{ github.ref_name }}
-          path: dist/**
+          path: dist/*.zip
           if-no-files-found: error
           retention-days: 30
 

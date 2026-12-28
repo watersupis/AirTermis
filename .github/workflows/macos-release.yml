@@ -32,16 +32,18 @@ jobs:
       - name: Rust cache
         uses: Swatinem/rust-cache@v2
 
-      - name: Build release binary
-        run: cargo build --release --bin hypershell
+      - name: Build release binaries
+        run: cargo build --release --bins
 
       - name: Package macOS tar.gz
         run: |
           TAG="${{ inputs.release_tag || github.ref_name }}"
           VER="${TAG#v}"
-          mkdir -p dist
-          cp target/release/hypershell dist/OxTermis
-          tar -czf "dist/hypershell-${VER}-macos.tar.gz" -C dist OxTermis
+          mkdir -p dist/pkg
+          cp target/release/oxtermis dist/pkg/oxtermis
+          cp target/release/oxtermis-sftp dist/pkg/oxtermis-sftp
+          cp target/release/oxtermis-mcp dist/pkg/oxtermis-mcp
+          tar -czf "dist/oxtermis-${VER}-macos.tar.gz" -C dist/pkg oxtermis oxtermis-sftp oxtermis-mcp
 
       - name: Upload release artifacts
         uses: actions/upload-artifact@v4
