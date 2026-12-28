@@ -2,6 +2,7 @@
 
 use gpui::{AnyView, App, AppContext, Context, IntoElement, ParentElement, Render, SharedString, Styled, Window, div, px, rgb};
 
+/// 公开结构体 `SimpleTooltip`。
 pub struct SimpleTooltip {
     text: SharedString,
     bg: u32,
@@ -26,6 +27,15 @@ impl Render for SimpleTooltip {
 }
 
 /// Build a GPUI tooltip closure styled for the current theme.
+///
+/// # 参数
+/// - `label` (`impl Into<SharedString>`)
+/// - `bg` (`u32`)
+/// - `border` (`u32`)
+/// - `fg` (`u32`)
+///
+/// # 返回
+/// - `impl Fn(&mut Window, &mut App) -> AnyView + 'static`
 pub fn text_tooltip(
     label: impl Into<SharedString>,
     bg: u32,

@@ -86,17 +86,28 @@ impl EventListener for TermEventProxy {
     }
 }
 
+/// 原生 GPUI 终端视图 `NativeTerminalView` 的初始化与渲染选项。
 #[derive(Clone)]
 pub struct TerminalOptions {
+    /// 配置/状态字段 `cols`（类型 `usize`）。
     pub cols: usize,
+    /// 配置/状态字段 `rows`（类型 `usize`）。
     pub rows: usize,
+    /// 首选等宽字体名称（留空自动检测）。
     pub font_family: Option<String>,
+    /// 字体大小（像素）。
     pub font_size: f32,
+    /// 配置/状态字段 `line_height_multiplier`（类型 `f32`）。
     pub line_height_multiplier: f32,
+    /// 终端历史回看最大行数。
     pub scrollback: usize,
+    /// 配置/状态字段 `padding`（类型 `Edges<Pixels>`）。
     pub padding: Edges<Pixels>,
+    /// 终端 16 色与光标配色板。
     pub palette: TerminalPalette,
+    /// 是否启用光标闪烁。
     pub cursor_blink: bool,
+    /// 是否启用客户端语法与提示符自动着色。
     pub auto_highlight: bool,
 }
 
@@ -131,6 +142,7 @@ struct PaintGeometry {
     resolved_font: SharedString,
 }
 
+/// 基于 `alacritty_terminal` 的原生 GPUI 终端模拟器视图实体。
 pub struct NativeTerminalView {
     term: Arc<Mutex<Term<TermEventProxy>>>,
     _processor: Arc<Mutex<Processor<StdSyncHandler>>>,
@@ -625,6 +637,9 @@ impl NativeTerminalView {
     /// Best-effort detection of the remote shell's current working directory
     /// from OSC title (e.g. `user@host:/path` or `file://host/path`) or the
     /// active prompt line in the terminal grid.
+    ///
+    /// # 返回
+    /// - `Option<String>`
     pub fn detect_remote_cwd(&self) -> Option<String> {
         // 1. Check latest OSC terminal title
         let title = self.last_title.lock().trim().to_string();

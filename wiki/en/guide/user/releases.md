@@ -13,6 +13,7 @@
 
 **✨ Features**
 
+- feat: add local terminal hover submenu, iconize local sidebar toolbar, enforce plugin dependency cascade, and complete button tooltips ([`01e98e4`](https://github.com/watersupis/OxTermis/commit/01e98e49940b1d0d57eea49ac086a16414cfd209))
 - feat: release OxTermis v1.0.0 with isolated SSH/SFTP/MCP runtimes, EditPlus editor, SFTP tab handoff, auto-backup, and auto-synced wiki ([`5a4af51`](https://github.com/watersupis/OxTermis/commit/5a4af514392f328321342f4b420e2d53d8f2e698))
 
 **🐛 Bug Fixes**

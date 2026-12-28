@@ -60,7 +60,9 @@ struct McpAppState {
     last_client: std::sync::Mutex<String>,
 }
 
+/// 后台运行中的 MCP HTTP 服务器控制句柄（支持优雅停机）。
 pub struct McpServerHandle {
+    /// 服务器实际绑定的 `host:port` 地址。
     pub bind_addr: String,
     stop_tx: Option<oneshot::Sender<()>>,
 }

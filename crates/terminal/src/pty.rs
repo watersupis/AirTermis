@@ -14,18 +14,28 @@ use std::os::windows::process::CommandExt;
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+/// 检测到的本地 Shell 环境描述（PowerShell / CMD / WSL / Bash）。
 #[derive(Debug, Clone)]
 pub struct LocalShellProfile {
+    /// 唯一标识符。
     pub id: String,
+    /// 界面显示标签。
     pub label: String,
+    /// 可执行程序路径或命令名。
     pub program: String,
+    /// 启动命令行参数列表。
     pub args: Vec<String>,
 }
 
+/// 本地伪终端（PTY）子进程的读写流与主控句柄集合。
 pub struct PtyStreams {
+    /// 终端输入写入流。
     pub writer: Box<dyn Write + Send>,
+    /// 终端输出读取流。
     pub reader: Box<dyn Read + Send>,
+    /// 伪终端主控端句柄（用于调整窗口行列尺寸）。
     pub master: Arc<Mutex<Box<dyn MasterPty + Send>>>,
+    /// 底层子进程控制句柄。
     pub child: Box<dyn Child + Send + Sync>,
 }
 
@@ -185,6 +195,15 @@ pub fn spawn_local_pty(profile: &LocalShellProfile, cols: u16, rows: u16) -> Res
 }
 
 /// 在指定初始工作目录中启动本地伪终端（PTY）子进程并返回读写流与控制器。
+///
+/// # 参数
+/// - `profile` (`&LocalShellProfile`)
+/// - `cols` (`u16`)
+/// - `rows` (`u16`)
+/// - `cwd` (`Option<&std::path::Path>`)
+///
+/// # 返回
+/// - `Result<PtyStreams>`
 pub fn spawn_local_pty_in_dir(
     profile: &LocalShellProfile,
     cols: u16,

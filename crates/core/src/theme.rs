@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+/// 内置应用主题标识枚举。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ThemeId {
@@ -24,12 +25,14 @@ pub enum ThemeId {
     GruvboxLight,
 }
 
+/// 主题明暗变体枚举（浅色 / 深色）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ThemeVariant {
     Dark,
     Light,
 }
 
+/// 24 位 sRGB 颜色三元组 `(R, G, B)`。
 #[derive(Debug, Clone, Copy)]
 pub struct RgbColor(pub u8, pub u8, pub u8);
 
@@ -58,36 +61,63 @@ impl RgbColor {
     }
 }
 
+/// 终端模拟器完整 16 色 ANSI 调色板与光标/选区配色。
 #[derive(Debug, Clone, Copy)]
 pub struct TerminalPalette {
+    /// 配置/状态字段 `background`（类型 `RgbColor`）。
     pub background: RgbColor,
+    /// 配置/状态字段 `foreground`（类型 `RgbColor`）。
     pub foreground: RgbColor,
+    /// 配置/状态字段 `cursor`（类型 `RgbColor`）。
     pub cursor: RgbColor,
+    /// 配置/状态字段 `cursor_accent`（类型 `RgbColor`）。
     pub cursor_accent: RgbColor,
+    /// 配置/状态字段 `selection_bg`（类型 `RgbColor`）。
     pub selection_bg: RgbColor,
+    /// 配置/状态字段 `ansi`（类型 `[RgbColor; 16]`）。
     pub ansi: [RgbColor; 16],
 }
 
+/// 桌面工作台 UI 完整语义化主题调色板。
 #[derive(Debug, Clone, Copy)]
 pub struct AppTheme {
+    /// 唯一标识符。
     pub id: ThemeId,
+    /// 界面显示标签。
     pub label: &'static str,
+    /// 主题明暗变体。
     pub variant: ThemeVariant,
+    /// 配置/状态字段 `bg_canvas`（类型 `u32`）。
     pub bg_canvas: u32,
+    /// 配置/状态字段 `bg_titlebar`（类型 `u32`）。
     pub bg_titlebar: u32,
+    /// 配置/状态字段 `bg_sidebar`（类型 `u32`）。
     pub bg_sidebar: u32,
+    /// 配置/状态字段 `bg_tab_active`（类型 `u32`）。
     pub bg_tab_active: u32,
+    /// 配置/状态字段 `bg_surface`（类型 `u32`）。
     pub bg_surface: u32,
+    /// 配置/状态字段 `bg_hover`（类型 `u32`）。
     pub bg_hover: u32,
+    /// 配置/状态字段 `bg_active`（类型 `u32`）。
     pub bg_active: u32,
+    /// 配置/状态字段 `border`（类型 `u32`）。
     pub border: u32,
+    /// 配置/状态字段 `text_primary`（类型 `u32`）。
     pub text_primary: u32,
+    /// 配置/状态字段 `text_secondary`（类型 `u32`）。
     pub text_secondary: u32,
+    /// 配置/状态字段 `text_muted`（类型 `u32`）。
     pub text_muted: u32,
+    /// 配置/状态字段 `accent`（类型 `u32`）。
     pub accent: u32,
+    /// 配置/状态字段 `success`（类型 `u32`）。
     pub success: u32,
+    /// 配置/状态字段 `warning`（类型 `u32`）。
     pub warning: u32,
+    /// 配置/状态字段 `danger`（类型 `u32`）。
     pub danger: u32,
+    /// 配置/状态字段 `terminal`（类型 `TerminalPalette`）。
     pub terminal: TerminalPalette,
 }
 
@@ -281,47 +311,75 @@ pub fn theme_by_id(id: ThemeId) -> &'static AppTheme {
     THEMES.iter().find(|t| t.id == id).unwrap_or(&THEMES[0])
 }
 
+/// 内置预设终端配色方案定义。
 #[derive(Debug, Clone, Copy)]
 pub struct BuiltinTerminalTheme {
+    /// 唯一标识符。
     pub id: &'static str,
+    /// 界面显示标签。
     pub label: &'static str,
+    /// 终端 16 色与光标配色板。
     pub palette: TerminalPalette,
 }
 
+/// 用户自定义终端配色方案定义。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CustomTerminalTheme {
+    /// 唯一标识符。
     pub id: String,
+    /// 展示名称或别名。
     pub name: String,
+    /// 配置/状态字段 `background`（类型 `String`）。
     pub background: String,
+    /// 配置/状态字段 `foreground`（类型 `String`）。
     pub foreground: String,
+    /// 配置/状态字段 `cursor`（类型 `String`）。
     pub cursor: String,
+    /// 配置/状态字段 `cursor_accent`（类型 `String`）。
     #[serde(default)]
     pub cursor_accent: String,
+    /// 配置/状态字段 `selection_bg`（类型 `String`）。
     pub selection_bg: String,
+    /// 配置/状态字段 `black`（类型 `String`）。
     #[serde(default)]
     pub black: String,
+    /// 配置/状态字段 `red`（类型 `String`）。
     pub red: String,
+    /// 配置/状态字段 `green`（类型 `String`）。
     pub green: String,
+    /// 配置/状态字段 `yellow`（类型 `String`）。
     pub yellow: String,
+    /// 配置/状态字段 `blue`（类型 `String`）。
     pub blue: String,
+    /// 配置/状态字段 `magenta`（类型 `String`）。
     pub magenta: String,
+    /// 配置/状态字段 `cyan`（类型 `String`）。
     pub cyan: String,
+    /// 配置/状态字段 `white`（类型 `String`）。
     #[serde(default)]
     pub white: String,
+    /// 配置/状态字段 `bright_black`（类型 `String`）。
     #[serde(default)]
     pub bright_black: String,
+    /// 配置/状态字段 `bright_red`（类型 `String`）。
     #[serde(default)]
     pub bright_red: String,
+    /// 配置/状态字段 `bright_green`（类型 `String`）。
     #[serde(default)]
     pub bright_green: String,
+    /// 配置/状态字段 `bright_yellow`（类型 `String`）。
     #[serde(default)]
     pub bright_yellow: String,
+    /// 配置/状态字段 `bright_blue`（类型 `String`）。
     #[serde(default)]
     pub bright_blue: String,
+    /// 配置/状态字段 `bright_magenta`（类型 `String`）。
     #[serde(default)]
     pub bright_magenta: String,
+    /// 配置/状态字段 `bright_cyan`（类型 `String`）。
     #[serde(default)]
     pub bright_cyan: String,
+    /// 配置/状态字段 `bright_white`（类型 `String`）。
     #[serde(default)]
     pub bright_white: String,
 }

@@ -11,6 +11,13 @@ use std::time::Duration;
 
 /// Renders a sleek, translucent vertical overlay scrollbar bound to a GPUI `ScrollHandle`.
 /// Returns `None` when the content fits inside the viewport without scrolling.
+///
+/// # 参数
+/// - `handle` (`&ScrollHandle`)
+/// - `theme` (`&AppTheme`)
+///
+/// # 返回
+/// - `Option<Div>`
 pub fn render_v_scrollbar(handle: &ScrollHandle, theme: &AppTheme) -> Option<Div> {
     let max_y: f32 = handle.max_offset().y.into();
     if max_y <= 1.0 {
@@ -58,6 +65,15 @@ pub fn render_v_scrollbar(handle: &ScrollHandle, theme: &AppTheme) -> Option<Div
 /// Wraps a scrollable `Stateful<Div>` with `track_scroll(handle)` inside a `relative()`
 /// container and overlays an automatic thin vertical scrollbar whenever content overflows.
 /// Reserves a stable right gutter so overflow changes do not shift the content.
+///
+/// # 参数
+/// - `scroll_el` (`gpui::Stateful<Div>`)
+/// - `handle` (`&ScrollHandle`)
+/// - `flex_fill` (`bool`)
+/// - `theme` (`&AppTheme`)
+///
+/// # 返回
+/// - `Div`
 pub fn wrap_v_scroll(
     scroll_el: gpui::Stateful<Div>,
     handle: &ScrollHandle,
@@ -87,6 +103,14 @@ pub fn wrap_v_scroll(
 }
 
 /// Renders a centered GPU-animated rotating loading overlay inside any `relative()` container.
+///
+/// # 参数
+/// - `id` (`impl Into<ElementId>`)
+/// - `label` (`impl Into<String>`)
+/// - `theme` (`&AppTheme`)
+///
+/// # 返回
+/// - `Div`
 pub fn render_loading_overlay(
     id: impl Into<ElementId>,
     label: impl Into<String>,

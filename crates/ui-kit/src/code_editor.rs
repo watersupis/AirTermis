@@ -26,6 +26,14 @@ pub struct CodeEditor {
 
 impl CodeEditor {
     /// 创建多行代码编辑器并加载初始文本内容。
+    ///
+    /// # 参数
+    /// - `initial` (`&str`)
+    /// - `theme` (`AppTheme`)
+    /// - `cx` (`&mut Context<Self>`)
+    ///
+    /// # 返回
+    /// - `Self`
     pub fn new(initial: &str, theme: AppTheme, cx: &mut Context<Self>) -> Self {
         let lines = split_lines(initial);
         Self {
@@ -44,27 +52,46 @@ impl CodeEditor {
     }
 
     /// 更新编辑器渲染主题。
+    ///
+    /// # 参数
+    /// - `theme` (`AppTheme`)
     pub fn set_theme(&mut self, theme: AppTheme) {
         self.theme = theme;
     }
 
     /// 获取焦点句柄。
+    ///
+    /// # 返回
+    /// - `&FocusHandle`
     pub fn focus_handle(&self) -> &FocusHandle {
         &self.focus_handle
     }
 
     /// 导出编辑器当前文本内容（使用指定的行尾符）。
+    ///
+    /// # 参数
+    /// - `crlf` (`bool`)
+    ///
+    /// # 返回
+    /// - `String`
     pub fn value_with_line_ending(&self, crlf: bool) -> String {
         let sep = if crlf { "\r\n" } else { "\n" };
         self.lines.join(sep)
     }
 
     /// 导出编辑器当前文本内容（LF 换行）。
+    ///
+    /// # 返回
+    /// - `String`
     pub fn value(&self) -> String {
         self.lines.join("\n")
     }
 
     /// 替换全部内容（记录撤销快照并标记为已修改）。
+    ///
+    /// # 参数
+    /// - `text` (`&str`)
+    /// - `cx` (`&mut Context<Self>`)
     pub fn set_value(&mut self, text: &str, cx: &mut Context<Self>) {
         self.push_undo();
         self.lines = split_lines(text);
@@ -77,65 +104,105 @@ impl CodeEditor {
     }
 
     /// 返回当前光标位置（1-based 行、列）。
+    ///
+    /// # 返回
+    /// - `(usize, usize)`
     pub fn cursor_pos(&self) -> (usize, usize) {
         (self.cursor_row + 1, self.cursor_col + 1)
     }
 
     /// 返回总行数。
+    ///
+    /// # 返回
+    /// - `usize`
     pub fn line_count(&self) -> usize {
         self.lines.len()
     }
 
     /// 返回当前文本总字节数。
+    ///
+    /// # 返回
+    /// - `usize`
     pub fn byte_len(&self) -> usize {
         self.lines.iter().map(|l| l.len()).sum::<usize>() + self.lines.len().saturating_sub(1)
     }
 
     /// 是否存在未保存的修改。
+    ///
+    /// # 返回
+    /// - `bool`
     pub fn is_modified(&self) -> bool {
         self.modified
     }
 
     /// 标记当前内容已保存。
+    ///
+    /// # 参数
+    /// - `cx` (`&mut Context<Self>`)
     pub fn mark_saved(&mut self, cx: &mut Context<Self>) {
         self.modified = false;
         cx.notify();
     }
 
     /// 获取当前字号。
+    ///
+    /// # 返回
+    /// - `f32`
     pub fn font_size(&self) -> f32 {
         self.font_size
     }
 
     /// 调整字号（限制在 10..=24）。
+    ///
+    /// # 参数
+    /// - `delta` (`f32`)
+    /// - `cx` (`&mut Context<Self>`)
     pub fn adjust_font_size(&mut self, delta: f32, cx: &mut Context<Self>) {
         self.font_size = (self.font_size + delta).clamp(10.0, 24.0);
         cx.notify();
     }
 
     /// 是否显示行号。
+    ///
+    /// # 返回
+    /// - `bool`
     pub fn show_line_numbers(&self) -> bool {
         self.show_line_numbers
     }
 
     /// 切换行号显示。
+    ///
+    /// # 参数
+    /// - `cx` (`&mut Context<Self>`)
     pub fn toggle_line_numbers(&mut self, cx: &mut Context<Self>) {
         self.show_line_numbers = !self.show_line_numbers;
         cx.notify();
     }
 
     /// 是否启用自动换行。
+    ///
+    /// # 返回
+    /// - `bool`
     pub fn word_wrap(&self) -> bool {
         self.word_wrap
     }
 
     /// 切换自动换行。
+    ///
+    /// # 参数
+    /// - `cx` (`&mut Context<Self>`)
     pub fn toggle_word_wrap(&mut self, cx: &mut Context<Self>) {
         self.word_wrap = !self.word_wrap;
         cx.notify();
     }
 
     /// 撤销上一步编辑。
+    ///
+    /// # 参数
+    /// - `cx` (`&mut Context<Self>`)
+    ///
+    /// # 返回
+    /// - `bool`
     pub fn undo(&mut self, cx: &mut Context<Self>) -> bool {
         if let Some((prev_lines, r, c)) = self.undo_stack.pop() {
             self.lines = prev_lines;
@@ -150,6 +217,9 @@ impl CodeEditor {
     }
 
     /// 清除所有行的行尾空白字符。
+    ///
+    /// # 参数
+    /// - `cx` (`&mut Context<Self>`)
     pub fn trim_trailing_whitespace(&mut self, cx: &mut Context<Self>) {
         self.push_undo();
         for line in &mut self.lines {
@@ -383,6 +453,14 @@ impl CodeEditor {
     }
 
     /// 按当前主题渲染 EditPlus 风格行号槽与多行编辑区。
+    ///
+    /// # 参数
+    /// - `theme` (`&AppTheme`)
+    /// - `window` (`&mut Window`)
+    /// - `cx` (`&mut Context<Self>`)
+    ///
+    /// # 返回
+    /// - `gpui::Stateful<gpui::Div>`
     pub fn render_themed(
         &self,
         theme: &AppTheme,

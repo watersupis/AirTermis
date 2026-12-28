@@ -86,6 +86,13 @@ fn zip_dir_recursive(
 }
 
 /// Package an external plugin directory (must contain `plugin.json`) into a `.hsplugin` archive.
+///
+/// # 参数
+/// - `plugin_dir` (`&Path`)
+/// - `output_path` (`Option<&Path>`)
+///
+/// # 返回
+/// - `Result<PathBuf>`
 pub fn package_external_plugin(plugin_dir: &Path, output_path: Option<&Path>) -> Result<PathBuf> {
     let manifest_path = plugin_dir.join("plugin.json");
     let raw = fs::read_to_string(&manifest_path)
@@ -116,6 +123,13 @@ pub fn package_external_plugin(plugin_dir: &Path, output_path: Option<&Path>) ->
 
 /// Install or update an external plugin from a `.hsplugin` (or `.zip`) package into `~/.oxtermis/plugins/<id>/`.
 /// Returns `(descriptor, was_update)`.
+///
+/// # 参数
+/// - `package_path` (`&Path`)
+/// - `existing_ids` (`&[String]`)
+///
+/// # 返回
+/// - `Result<(PluginDescriptor, bool)>`
 pub fn install_or_update_external_plugin(
     package_path: &Path,
     existing_ids: &[String],
@@ -193,6 +207,12 @@ pub fn install_or_update_external_plugin(
 }
 
 /// Install an external plugin from a `.hsplugin` (or `.zip`) package into `~/.oxtermis/plugins/<id>/`.
+///
+/// # 参数
+/// - `package_path` (`&Path`)
+///
+/// # 返回
+/// - `Result<PluginDescriptor>`
 pub fn install_external_plugin(package_path: &Path) -> Result<PluginDescriptor> {
     let (desc, _) = install_or_update_external_plugin(package_path, &[])?;
     Ok(desc)
@@ -200,6 +220,12 @@ pub fn install_external_plugin(package_path: &Path) -> Result<PluginDescriptor> 
 
 /// Uninstall an external plugin. Removes `~/.oxtermis/plugins/<id>/` if present.
 /// Returns `Ok(true)` if a directory was removed, `Ok(false)` if it was a bundled external plugin.
+///
+/// # 参数
+/// - `plugin_id` (`&str`)
+///
+/// # 返回
+/// - `Result<bool>`
 pub fn uninstall_external_plugin(plugin_id: &str) -> Result<bool> {
     validate_plugin_id(plugin_id)?;
     let target = external_plugins_dir().join(plugin_id);
@@ -212,6 +238,9 @@ pub fn uninstall_external_plugin(plugin_id: &str) -> Result<bool> {
 }
 
 /// Core + built-in plugin crates registered via `OxTermisPlugin` trait.
+///
+/// # 返回
+/// - `Vec<PluginDescriptor>`
 pub fn builtin_plugins() -> Vec<PluginDescriptor> {
     let crate_plugins: Vec<Box<dyn OxTermisPlugin>> = vec![
         Box::new(sftp::SftpPlugin),
@@ -324,6 +353,9 @@ pub fn builtin_plugins() -> Vec<PluginDescriptor> {
 
 /// External plugin crates (`org.*`) + dynamically discovered user plugins in `~/.oxtermis/plugins/*/plugin.json`.
 /// User-installed packages override bundled external plugins with the same `id`.
+///
+/// # 返回
+/// - `Vec<PluginDescriptor>`
 pub fn discover_external_plugins() -> Vec<PluginDescriptor> {
     let official_external: Vec<Box<dyn OxTermisPlugin>> = vec![
         Box::new(host_monitor::HostMonitorPlugin),
@@ -388,6 +420,12 @@ pub fn list_active_plugins(uninstalled_ids: &[String]) -> Vec<PluginDescriptor> 
 }
 
 /// Scaffold a runnable external plugin template under `~/.oxtermis/plugins/org.oxtermis.<slug>/`.
+///
+/// # 参数
+/// - `slug` (`&str`)
+///
+/// # 返回
+/// - `Result<PathBuf>`
 pub fn scaffold_external_plugin(slug: &str) -> Result<PathBuf> {
     let clean: String = slug
         .chars()
@@ -459,6 +497,14 @@ pub fn scaffold_external_plugin(slug: &str) -> Result<PathBuf> {
 
 /// Permission-gated execution gateway for external plugins and their UI slot contributions.
 /// Injects only non-secret context environment variables (never passwords or private keys).
+///
+/// # 参数
+/// - `plugin` (`&PluginDescriptor`)
+/// - `contribution` (`Option<&PluginContribution>`)
+/// - `inv_ctx` (`&PluginInvocationContext`)
+///
+/// # 返回
+/// - `Result<String>`
 pub fn run_plugin_contribution(
     plugin: &PluginDescriptor,
     contribution: Option<&PluginContribution>,

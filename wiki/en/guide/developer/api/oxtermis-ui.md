@@ -6,7 +6,7 @@
 
 | Module | Lines | Description (`//!`) |
 | :--- | ---: | :--- |
-| `crates/ui/src/context_menu.rs` | 1139 | 全局浮动右键菜单状态模型、颜色圆点选择器与动作分发器。 |
+| `crates/ui/src/context_menu.rs` | 1166 | 全局浮动右键菜单状态模型、颜色圆点选择器与动作分发器。 |
 | `crates/ui/src/full_stubs.rs` | 298 | 独立 SFTP 构建（`--no-default-features`，剔除 `terminal / mcp / plugins` 依赖）所需的零开销类型与方法占位。  仅在 `#[cfg(not(feature = "full"))]` 下编译，所有非 SFTP 路径在 `LaunchMode::SftpOnly` 中均不可达， Release 构建时会被编译器完全内联消除。 |
 | `crates/ui/src/lib.rs` | 22 | OxTermis 主桌面 UI 库：装配工作区、页签分屏、弹窗、右键菜单、右侧边栏、运维面板与 SFTP 面板。 |
 | `crates/ui/src/modals/file_editor.rs` | 650 | EditPlus 风格弹窗代码编辑器（支持行号、自动缩进、内置 JSON/XML/HTML/代码格式化与直接保存）。 |
@@ -44,11 +44,11 @@
 | `crates/ui/src/sftp_standalone.rs` | 50 | 独立 SFTP 桌面应用启动入口（供 `apps/oxtermis-sftp` 调用，复用 `crates/ui` 内同一套 SFTP 引擎）。 |
 | `crates/ui/src/toast.rs` | 213 | 右下角上滑式统一消息提示卡片（带 3 秒倒计时进度条与手动关闭）。 |
 | `crates/ui/src/workspace/actions.rs` | 1312 | 主机属性采集、连通性与延迟探测、导入导出、主题/语言/更新检测、表单保存与 MCP 启停。 |
-| `crates/ui/src/workspace/handoff.rs` | 179 | 跨进程 SFTP 标签页交接（Handoff）：支持在主程序 `oxtermis` 与独立 `oxtermis-sftp` 之间拆出与移回标签页。 |
-| `crates/ui/src/workspace/mod.rs` | 769 | 主工作区核心结构体 `OxTermisWorkspace`、初始化构造（含 `SftpOnly` 隔离）与单元测试。 |
+| `crates/ui/src/workspace/handoff.rs` | 626 | 跨进程 SFTP 标签页交接（Handoff）：支持在主程序 `oxtermis` 与独立 `oxtermis-sftp` 之间拆出与移回标签页。 |
+| `crates/ui/src/workspace/mod.rs` | 776 | 主工作区核心结构体 `OxTermisWorkspace`、初始化构造（含 `SftpOnly` 隔离）与单元测试。 |
 | `crates/ui/src/workspace/ops_actions.rs` | 660 | 监控/进程/容器后台定时器刷新、进程终止、容器操作、隧道启停与全局快捷键处理。 |
 | `crates/ui/src/workspace/plugins_ext.rs` | 724 | 工作区插件能力/权限门控、声明式插槽调用、插件安装/卸载/打包与广播快捷指令控制。 |
-| `crates/ui/src/workspace/render.rs` | 2358 | 主窗口无边框标题栏、活动栏、左侧边栏、欢迎页快速连接与底部状态栏渲染。 |
+| `crates/ui/src/workspace/render.rs` | 2411 | 主窗口无边框标题栏、活动栏、左侧边栏、欢迎页快速连接与底部状态栏渲染。 |
 | `crates/ui/src/workspace/sessions.rs` | 973 | 会话生命周期管理：本地/SSH/单实例页签打开、分屏编排、会话恢复、欢迎页快速连接与录制。 |
 | `crates/ui/src/workspace/tabs_render.rs` | 1077 | 页签栏平移渲染、终端浮动工具栏与递归分屏容器渲染。 |
 | `crates/ui/src/workspace/types.rs` | 759 | 工作区共享状态类型：`LaunchMode`、`SessionKind`、`SftpState`、`SplitNode` 分屏树与本地目录枚举。 |
@@ -60,7 +60,7 @@
 | `struct` | **`StandaloneSftpConfig`** | `sftp_standalone.rs:11` | Launch configuration for the standalone OxTermis SFTP desktop application. |
 | `enum` | **`ToastLevel`** | `toast.rs:16` | — |
 | `struct` | **`ToastItem`** | `toast.rs:24` | — |
-| `struct` | **`OxTermisWorkspace`** | `workspace/mod.rs:96` | — |
+| `struct` | **`OxTermisWorkspace`** | `workspace/mod.rs:97` | — |
 | `enum` | **`LaunchMode`** | `workspace/types.rs:6` | — |
 | `enum` | **`SessionKind`** | `workspace/types.rs:12` | — |
 
@@ -331,7 +331,7 @@ pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self
 ```
 
 - **Description**: 以默认完整桌面工作台模式创建 `OxTermisWorkspace` 实例。
-- **Source**: `workspace/mod.rs:217`
+- **Source**: `workspace/mod.rs:219`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -349,7 +349,7 @@ pub fn new_with_mode(mode: LaunchMode, _window: &mut Window, cx: &mut Context<Se
 ```
 
 - **Description**: 按指定启动模式（完整模式或独立 SFTP 模式）初始化工作台状态与后台任务。
-- **Source**: `workspace/mod.rs:230`
+- **Source**: `workspace/mod.rs:232`
 
 | Parameter | Type |
 | :--- | :--- |

@@ -6,25 +6,27 @@
 
 | 模块文件 | 行数 | 职责说明 (`//!`) |
 | :--- | ---: | :--- |
-| `crates/plugin-api/src/lib.rs` | 153 | OxTermis 插件契约定义：插件清单 `PluginManifest`、能力枚举 `PluginCapability`、权限模型 `PluginPermission` 与声明式 UI 插槽 `PluginSlot`。 |
+| `crates/plugin-api/src/lib.rs` | 176 | OxTermis 插件契约定义：插件清单 `PluginManifest`、能力枚举 `PluginCapability`、权限模型 `PluginPermission` 与声明式 UI 插槽 `PluginSlot`。 |
 
 ## 类型摘要（Class / Struct / Enum / Trait Summary）
 
 | 类型 | 名称 | 定义位置 | 说明 |
 | :--- | :--- | :--- | :--- |
-| `enum` | **`PluginCategory`** | `lib.rs:8` | — |
-| `enum` | **`PluginPermission`** | `lib.rs:16` | Fine-grained permissions a plugin must declare to access host resources. |
-| `enum` | **`PluginCapability`** | `lib.rs:48` | Decoupled capabilities/slots contributed by plugins. The host UI queries capabilities rather than hardcoding specific plugin IDs. |
-| `enum` | **`PluginSlot`** | `lib.rs:66` | Generic UI extension slots that any external or built-in plugin can contribute to via `plugin.json` without hardcoding anything in the host UI framework. |
-| `struct` | **`PluginContribution`** | `lib.rs:89` | A declarative UI contribution registered by a plugin in `plugin.json`. |
-| `struct` | **`PluginInvocationContext`** | `lib.rs:108` | Safe, non-secret runtime context passed to a plugin invocation (never contains credentials). |
-| `trait` | **`HostContext`** | `lib.rs:115` | Permission-checked gateway through which plugins request host services. |
-| `struct` | **`PluginDescriptor`** | `lib.rs:121` | — |
-| `trait` | **`OxTermisPlugin`** | `lib.rs:143` | Unified Rust trait implemented by every built-in and external OxTermis plugin crate. |
+| `enum` | **`PluginCategory`** | `lib.rs:9` | 插件功能分类枚举。 |
+| `enum` | **`PluginPermission`** | `lib.rs:17` | Fine-grained permissions a plugin must declare to access host resources. |
+| `enum` | **`PluginCapability`** | `lib.rs:49` | Decoupled capabilities/slots contributed by plugins. The host UI queries capabilities rather than hardcoding specific plugin IDs. |
+| `enum` | **`PluginSlot`** | `lib.rs:67` | Generic UI extension slots that any external or built-in plugin can contribute to via `plugin.json` without hardcoding anything in the host UI framework. |
+| `struct` | **`PluginContribution`** | `lib.rs:90` | A declarative UI contribution registered by a plugin in `plugin.json`. |
+| `struct` | **`PluginInvocationContext`** | `lib.rs:116` | Safe, non-secret runtime context passed to a plugin invocation (never contains credentials). |
+| `trait` | **`HostContext`** | `lib.rs:126` | Permission-checked gateway through which plugins request host services. |
+| `struct` | **`PluginDescriptor`** | `lib.rs:133` | 插件完整元数据清单（含版本、权限、能力、插槽与入口命令）。 |
+| `trait` | **`OxTermisPlugin`** | `lib.rs:166` | Unified Rust trait implemented by every built-in and external OxTermis plugin crate. |
 
 ## 字段与枚举变体（Field / Variant Summary）
 
 ### `enum PluginCategory`
+
+插件功能分类枚举。
 
 | 字段 / 变体 | 类型 |
 | :--- | :--- |
@@ -106,6 +108,8 @@ Safe, non-secret runtime context passed to a plugin invocation (never contains c
 
 ### `struct PluginDescriptor`
 
+插件完整元数据清单（含版本、权限、能力、插槽与入口命令）。
+
 | 字段 / 变体 | 类型 |
 | :--- | :--- |
 | `id` | `String` |
@@ -135,7 +139,7 @@ pub fn label_zh(self) -> &'static str
 ```
 
 - **作用**：返回插件能力或权限的简体中文显示名称。
-- **源码**：`lib.rs:31`
+- **源码**：`lib.rs:32`
 
 - **返回值**：`&'static str`
 

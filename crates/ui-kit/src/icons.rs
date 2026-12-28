@@ -75,6 +75,7 @@ pub const ICON_INFO: &str = "icons/info.svg";
 pub const ICON_OX_RING: &str = "icons/ox-ring.svg";
 pub const ICON_OX_PROMPT: &str = "icons/ox-prompt.svg";
 
+/// 编译期嵌入到可执行文件中的 SVG 图标静态资源提供者。
 pub struct EmbeddedAssets;
 
 impl AssetSource for EmbeddedAssets {

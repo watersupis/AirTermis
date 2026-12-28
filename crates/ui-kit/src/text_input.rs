@@ -75,6 +75,7 @@ fn rgb_hsla(hex: u32) -> Hsla {
     rgb(hex).into()
 }
 
+/// 支持选区、剪贴板、IME 输入法与软换行的纯 GPUI 文本输入框组件。
 pub struct TextInput {
     value: String,
     placeholder: SharedString,

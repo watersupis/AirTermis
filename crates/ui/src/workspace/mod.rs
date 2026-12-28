@@ -4,6 +4,7 @@ mod actions;
 mod handoff;
 pub(crate) use handoff::{
     DragSftpTab, SftpTabHandoff, send_handoff_to_main, send_handoff_to_sftp,
+    spawn_desktop_drag_tracker,
 };
 #[cfg(feature = "full")]
 mod ops_actions;
@@ -197,6 +198,7 @@ pub struct OxTermisWorkspace {
     pub(crate) sftp_drawer_height: f32,
     pub(crate) active_resize: Option<ActiveResize>,
     pub(crate) dragging_sftp_tab: Option<(usize, bool)>,
+    pub(crate) desktop_drag_active: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub(crate) sftp_missing_sha_hosts: HashMap<String, String>,
     pub(crate) welcome_quick_connect: bool,
     pub(crate) welcome_qc_host: Entity<TextInput>,
@@ -346,6 +348,10 @@ impl OxTermisWorkspace {
         } else {
             settings.saved_sessions.clone()
         };
+        let init_sidebar_w = settings.sidebar_width.clamp(170.0, 440.0);
+        let init_right_sidebar_w = settings.right_sidebar_width.clamp(240.0, 560.0);
+        let init_sftp_split = settings.sftp_split_ratio.clamp(0.22, 0.78);
+        let init_sftp_drawer_h = settings.sftp_drawer_height.clamp(90.0, 420.0);
         let ready = t(settings.locale, "Ready");
 
         let mut workspace = Self {
@@ -491,12 +497,13 @@ impl OxTermisWorkspace {
             toasts: Vec::new(),
             next_toast_id: 1,
             open_dropdown_id: None,
-            sidebar_width: 240.0,
-            right_sidebar_width: 320.0,
-            sftp_split_ratio: 0.5,
-            sftp_drawer_height: 150.0,
+            sidebar_width: init_sidebar_w,
+            right_sidebar_width: init_right_sidebar_w,
+            sftp_split_ratio: init_sftp_split,
+            sftp_drawer_height: init_sftp_drawer_h,
             active_resize: None,
             dragging_sftp_tab: None,
+            desktop_drag_active: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
             sftp_missing_sha_hosts: HashMap::new(),
             welcome_quick_connect: false,
             welcome_qc_host: cx.new(|cx| TextInput::new("主机名或 IP 地址", cx)),

@@ -724,6 +724,8 @@ impl OxTermisWorkspace {
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
 
         let mut host_color_rendered = false;
+        let mut active_submenu: Option<(usize, f32, Vec<(String, ContextAction)>)> = None;
+        let mut cur_y_offset: f32 = 5.0;
         for (idx, item) in menu.items.iter().enumerate() {
             // Render host color picker right before "上次连接" / "连接历史" to match Electron host menu order
             if !host_color_rendered
@@ -827,8 +829,11 @@ impl OxTermisWorkspace {
                 }
             }
             if item.separator_before {
+                cur_y_offset += 7.0;
                 list = list.child(div().my(px(3.0)).h(px(1.0)).w_full().bg(rgb(theme.border)));
             }
+            let row_y = cur_y_offset;
+            cur_y_offset += 28.0;
             let action = item.action.clone();
             let is_noop = matches!(action, ContextAction::Noop);
             let sub_items_opt = match &action {
@@ -877,6 +882,9 @@ impl OxTermisWorkspace {
                 );
 
             if let Some(sub_items) = sub_items_opt {
+                if is_submenu_open {
+                    active_submenu = Some((idx, row_y, sub_items));
+                }
                 row = row
                     .cursor_pointer()
                     .bg(rgb(if is_submenu_open {
@@ -895,53 +903,17 @@ impl OxTermisWorkspace {
                                 }
                             }
                         }
-                    }));
-                if is_submenu_open {
-                    let mut sub_list = div()
-                        .min_w(px(172.0))
-                        .py(px(4.0))
-                        .rounded(px(8.0))
-                        .bg(rgb(theme.bg_surface))
-                        .border_1()
-                        .border_color(rgb(theme.border))
-                        .shadow_lg()
-                        .flex()
-                        .flex_col();
-                    for (s_idx, (sub_label, sub_act)) in sub_items.into_iter().enumerate() {
-                        sub_list = sub_list.child(
-                            div()
-                                .id(("ctx-sub-item", idx * 100 + s_idx))
-                                .mx(px(4.0))
-                                .px(px(10.0))
-                                .py(px(5.0))
-                                .rounded(px(4.0))
-                                .text_xs()
-                                .text_color(rgb(theme.text_primary))
-                                .flex()
-                                .items_center()
-                                .gap(px(8.0))
-                                .cursor_pointer()
-                                .hover(move |s| s.bg(rgb(theme.bg_hover)))
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(move |this, _ev, window, cx| {
-                                        cx.stop_propagation();
-                                        this.execute_context_action(sub_act.clone(), window, cx);
-                                    }),
-                                )
-                                .child(icon(crate::icons::ICON_TERMINAL, 12.0, theme.text_secondary))
-                                .child(sub_label),
-                        );
-                    }
-                    row = row.child(
-                        div()
-                            .absolute()
-                            .left_full()
-                            .top(px(-4.0))
-                            .pl(px(4.0))
-                            .child(sub_list),
+                    }))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _ev, _w, cx| {
+                            cx.stop_propagation();
+                            if let Some(ref mut cm) = this.context_menu {
+                                cm.hovered_submenu_idx = Some(idx);
+                                cx.notify();
+                            }
+                        }),
                     );
-                }
             } else if !is_noop {
                 row = row
                     .cursor_pointer()
@@ -1111,6 +1083,60 @@ impl OxTermisWorkspace {
                 .child(dots);
         }
 
+        let sub_panel = active_submenu.map(|(p_idx, row_y, sub_items)| {
+            let sub_w = 188.0f32;
+            let sub_h = (sub_items.len() as f32) * 28.0 + 12.0;
+            let sub_left = if left + menu_w + sub_w + 8.0 <= vw {
+                left + menu_w - 2.0
+            } else {
+                (left - sub_w + 2.0).max(6.0)
+            };
+            let sub_top = (top + row_y - 4.0).min((vh - sub_h - 16.0).max(8.0)).max(8.0);
+            let mut sub_list = div()
+                .id("ctx-submenu-panel")
+                .absolute()
+                .left(px(sub_left))
+                .top(px(sub_top))
+                .w(px(sub_w))
+                .py(px(4.0))
+                .rounded(px(8.0))
+                .bg(rgb(theme.bg_surface))
+                .border_1()
+                .border_color(rgb(theme.border))
+                .shadow_lg()
+                .flex()
+                .flex_col()
+                .occlude()
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
+            for (s_idx, (sub_label, sub_act)) in sub_items.into_iter().enumerate() {
+                sub_list = sub_list.child(
+                    div()
+                        .id(("ctx-sub-item", p_idx * 100 + s_idx))
+                        .mx(px(4.0))
+                        .px(px(10.0))
+                        .py(px(5.0))
+                        .rounded(px(4.0))
+                        .text_xs()
+                        .text_color(rgb(theme.text_primary))
+                        .flex()
+                        .items_center()
+                        .gap(px(8.0))
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _ev, window, cx| {
+                                cx.stop_propagation();
+                                this.execute_context_action(sub_act.clone(), window, cx);
+                            }),
+                        )
+                        .child(icon(crate::icons::ICON_TERMINAL, 12.0, theme.text_secondary))
+                        .child(sub_label),
+                );
+            }
+            sub_list
+        });
+
         Some(
             div()
                 .absolute()
@@ -1133,7 +1159,8 @@ impl OxTermisWorkspace {
                         cx.notify();
                     }),
                 )
-                .child(list),
+                .child(list)
+                .children(sub_panel),
         )
     }
 }

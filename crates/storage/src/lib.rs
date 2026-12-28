@@ -14,16 +14,24 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use uuid::Uuid;
 
+/// 单次 SSH 主机连接历史记录条目。
 #[derive(Debug, Clone)]
 pub struct ConnectionHistoryEntry {
+    /// 唯一标识符。
     pub id: i64,
+    /// 配置/状态字段 `host_id`（类型 `Option<String>`）。
     pub host_id: Option<String>,
+    /// 配置/状态字段 `host_name`（类型 `String`）。
     pub host_name: String,
+    /// 配置/状态字段 `target`（类型 `String`）。
     pub target: String,
+    /// 配置/状态字段 `kind`（类型 `String`）。
     pub kind: String,
+    /// 配置/状态字段 `connected_at`（类型 `String`）。
     pub connected_at: String,
 }
 
+/// 基于 SQLite（WAL 模式）的线程安全本地持久化存储封装。
 #[derive(Clone)]
 pub struct Storage {
     conn: Arc<Mutex<Connection>>,

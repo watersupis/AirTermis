@@ -6,39 +6,41 @@
 
 | Module | Lines | Description (`//!`) |
 | :--- | ---: | :--- |
-| `crates/core/src/config.rs` | 731 | 应用与主机持久化配置结构（`AppSettings`、`SshHostEntry`、`SftpSettings`、`McpSettings` 等）及 `~/.oxtermis` 配置目录解析。 |
-| `crates/core/src/duration.rs` | 47 | 时长解析与格式化辅助工具。 |
-| `crates/core/src/i18n.rs` | 91 | 中英文国际化词典与 `Locale` / `t()` 翻译辅助函数。 |
+| `crates/core/src/config.rs` | 889 | 应用与主机持久化配置结构（`AppSettings`、`SshHostEntry`、`SftpSettings`、`McpSettings` 等）及 `~/.oxtermis` 配置目录解析。 |
+| `crates/core/src/duration.rs` | 54 | 时长解析与格式化辅助工具。 |
+| `crates/core/src/i18n.rs` | 92 | 中英文国际化词典与 `Locale` / `t()` 翻译辅助函数。 |
 | `crates/core/src/lib.rs` | 19 | OxTermis 核心基础库：配置模型、国际化词典、应用/终端主题调色板与公共类型导出。 |
-| `crates/core/src/theme.rs` | 531 | 15 套内置应用主题（11 深色 + 4 浅色）、7 套内置终端 ANSI 调色板及 20 色自定义终端主题解析。 |
+| `crates/core/src/theme.rs` | 589 | 15 套内置应用主题（11 深色 + 4 浅色）、7 套内置终端 ANSI 调色板及 20 色自定义终端主题解析。 |
 
 ## Type Summary
 
 | Kind | Name | Source | Description |
 | :--- | :--- | :--- | :--- |
-| `struct` | **`SshHostEntry`** | `config.rs:10` | — |
-| `struct` | **`TunnelProfile`** | `config.rs:57` | — |
-| `struct` | **`SystemLogEntry`** | `config.rs:68` | — |
-| `struct` | **`McpSettings`** | `config.rs:78` | — |
-| `struct` | **`FileTypeMapping`** | `config.rs:161` | — |
-| `struct` | **`SftpSettings`** | `config.rs:205` | — |
-| `struct` | **`HostExtraConfig`** | `config.rs:300` | — |
-| `struct` | **`QuickCommandSnippet`** | `config.rs:320` | — |
-| `struct` | **`CustomLocalProfile`** | `config.rs:335` | — |
-| `struct` | **`SavedSessionTab`** | `config.rs:446` | — |
-| `struct` | **`AppSettings`** | `config.rs:453` | — |
-| `enum` | **`Locale`** | `i18n.rs:6` | — |
-| `enum` | **`ThemeId`** | `theme.rs:7` | — |
-| `enum` | **`ThemeVariant`** | `theme.rs:28` | — |
-| `struct` | **`RgbColor`** | `theme.rs:34` | — |
-| `struct` | **`TerminalPalette`** | `theme.rs:62` | — |
-| `struct` | **`AppTheme`** | `theme.rs:72` | — |
-| `struct` | **`BuiltinTerminalTheme`** | `theme.rs:285` | — |
-| `struct` | **`CustomTerminalTheme`** | `theme.rs:292` | — |
+| `struct` | **`SshHostEntry`** | `config.rs:11` | 已保存的 SSH 主机连接配置条目（含认证方式、分组与扩展元数据）。 |
+| `struct` | **`TunnelProfile`** | `config.rs:69` | SSH 本地端口转发隧道配置条目。 |
+| `struct` | **`SystemLogEntry`** | `config.rs:88` | SQLite 系统审计日志条目（记录 SSH / SFTP / MCP / 插件操作）。 |
+| `struct` | **`McpSettings`** | `config.rs:105` | 内置 MCP HTTP/JSON-RPC 服务配置（端口、令牌、权限与指令拒绝规则）。 |
+| `struct` | **`FileTypeMapping`** | `config.rs:201` | SFTP 文件扩展名到中英文展示类型标签的映射项。 |
+| `struct` | **`SftpSettings`** | `config.rs:249` | SFTP 文件管理器传输、校验、归档与默认目录配置。 |
+| `struct` | **`HostExtraConfig`** | `config.rs:354` | 按主机 ID 存储的附加显示配置（颜色标记、标签与备注）。 |
+| `struct` | **`QuickCommandSnippet`** | `config.rs:383` | 快捷指令中心中的自定义命令片段（支持分组与多行命令）。 |
+| `struct` | **`CustomLocalProfile`** | `config.rs:406` | 用户自定义的本地终端配置文件（程序路径、参数与颜色标记）。 |
+| `struct` | **`SavedSessionTab`** | `config.rs:527` | 用于会话恢复的已打开标签页状态快照。 |
+| `struct` | **`AppSettings`** | `config.rs:538` | OxTermis 全局应用配置（主题、终端、SFTP、MCP、备份与界面布局比例）。 |
+| `enum` | **`Locale`** | `i18n.rs:7` | 应用界面显示语言枚举（简体中文 / 英文）。 |
+| `enum` | **`ThemeId`** | `theme.rs:8` | 内置应用主题标识枚举。 |
+| `enum` | **`ThemeVariant`** | `theme.rs:30` | 主题明暗变体枚举（浅色 / 深色）。 |
+| `struct` | **`RgbColor`** | `theme.rs:37` | 24 位 sRGB 颜色三元组 `(R, G, B)`。 |
+| `struct` | **`TerminalPalette`** | `theme.rs:66` | 终端模拟器完整 16 色 ANSI 调色板与光标/选区配色。 |
+| `struct` | **`AppTheme`** | `theme.rs:83` | 桌面工作台 UI 完整语义化主题调色板。 |
+| `struct` | **`BuiltinTerminalTheme`** | `theme.rs:316` | 内置预设终端配色方案定义。 |
+| `struct` | **`CustomTerminalTheme`** | `theme.rs:327` | 用户自定义终端配色方案定义。 |
 
 ## Field & Variant Summary
 
 ### `struct SshHostEntry`
+
+已保存的 SSH 主机连接配置条目（含认证方式、分组与扩展元数据）。
 
 | Field / Variant | Type |
 | :--- | :--- |
@@ -55,6 +57,8 @@
 
 ### `struct TunnelProfile`
 
+SSH 本地端口转发隧道配置条目。
+
 | Field / Variant | Type |
 | :--- | :--- |
 | `id` | `String` |
@@ -67,6 +71,8 @@
 
 ### `struct SystemLogEntry`
 
+SQLite 系统审计日志条目（记录 SSH / SFTP / MCP / 插件操作）。
+
 | Field / Variant | Type |
 | :--- | :--- |
 | `id` | `i64` |
@@ -77,6 +83,8 @@
 | `detail` | `Option<String>` |
 
 ### `struct McpSettings`
+
+内置 MCP HTTP/JSON-RPC 服务配置（端口、令牌、权限与指令拒绝规则）。
 
 | Field / Variant | Type |
 | :--- | :--- |
@@ -93,6 +101,8 @@
 
 ### `struct FileTypeMapping`
 
+SFTP 文件扩展名到中英文展示类型标签的映射项。
+
 | Field / Variant | Type |
 | :--- | :--- |
 | `extension` | `String` |
@@ -101,6 +111,8 @@
 | `label` | `String` |
 
 ### `struct SftpSettings`
+
+SFTP 文件管理器传输、校验、归档与默认目录配置。
 
 | Field / Variant | Type |
 | :--- | :--- |
@@ -116,6 +128,8 @@
 
 ### `struct HostExtraConfig`
 
+按主机 ID 存储的附加显示配置（颜色标记、标签与备注）。
+
 | Field / Variant | Type |
 | :--- | :--- |
 | `auth_method` | `String` |
@@ -129,6 +143,8 @@
 
 ### `struct QuickCommandSnippet`
 
+快捷指令中心中的自定义命令片段（支持分组与多行命令）。
+
 | Field / Variant | Type |
 | :--- | :--- |
 | `id` | `String` |
@@ -140,6 +156,8 @@
 | `created_at` | `u64` |
 
 ### `struct CustomLocalProfile`
+
+用户自定义的本地终端配置文件（程序路径、参数与颜色标记）。
 
 | Field / Variant | Type |
 | :--- | :--- |
@@ -155,6 +173,8 @@
 
 ### `struct SavedSessionTab`
 
+用于会话恢复的已打开标签页状态快照。
+
 | Field / Variant | Type |
 | :--- | :--- |
 | `kind` | `String` |
@@ -162,6 +182,8 @@
 | `label` | `String` |
 
 ### `struct AppSettings`
+
+OxTermis 全局应用配置（主题、终端、SFTP、MCP、备份与界面布局比例）。
 
 | Field / Variant | Type |
 | :--- | :--- |
@@ -193,21 +215,10 @@
 | `sftp_keepalive_secs` | `u32` |
 | `sftp_auto_hide_transfers` | `bool` |
 | `sftp_file_concurrency` | `u8` |
-| `sftp_chunk_threads` | `u8` |
-| `sftp` | `SftpSettings` |
-| `mcp` | `McpSettings` |
-| `disabled_plugins` | `Vec<String>` |
-| `uninstalled_plugins` | `Vec<String>` |
-| `hidden_local_shells` | `Vec<String>` |
-| `saved_sessions` | `Vec<SavedSessionTab>` |
-| `host_extras` | `std::collections::HashMap<String` |
-| `host_tags_catalog` | `Vec<String>` |
-| `custom_local_profiles` | `Vec<CustomLocalProfile>` |
-| `quick_snippets` | `Option<Vec<QuickCommandSnippet>>` |
-| `auto_backup_enabled` | `bool` |
-| `auto_backup_interval_hours` | `u32` |
 
 ### `enum Locale`
+
+应用界面显示语言枚举（简体中文 / 英文）。
 
 | Field / Variant | Type |
 | :--- | :--- |
@@ -215,6 +226,8 @@
 | `En` | `variant` |
 
 ### `enum ThemeId`
+
+内置应用主题标识枚举。
 
 | Field / Variant | Type |
 | :--- | :--- |
@@ -236,12 +249,16 @@
 
 ### `enum ThemeVariant`
 
+主题明暗变体枚举（浅色 / 深色）。
+
 | Field / Variant | Type |
 | :--- | :--- |
 | `Dark` | `variant` |
 | `Light` | `variant` |
 
 ### `struct TerminalPalette`
+
+终端模拟器完整 16 色 ANSI 调色板与光标/选区配色。
 
 | Field / Variant | Type |
 | :--- | :--- |
@@ -253,6 +270,8 @@
 | `ansi` | `[RgbColor; 16]` |
 
 ### `struct AppTheme`
+
+桌面工作台 UI 完整语义化主题调色板。
 
 | Field / Variant | Type |
 | :--- | :--- |
@@ -278,6 +297,8 @@
 
 ### `struct BuiltinTerminalTheme`
 
+内置预设终端配色方案定义。
+
 | Field / Variant | Type |
 | :--- | :--- |
 | `id` | `&'static str` |
@@ -285,6 +306,8 @@
 | `palette` | `TerminalPalette` |
 
 ### `struct CustomTerminalTheme`
+
+用户自定义终端配色方案定义。
 
 | Field / Variant | Type |
 | :--- | :--- |
@@ -347,7 +370,7 @@ pub fn default_mcp_denied_commands() -> Vec<String>
 ```
 
 - **Description**: 返回推荐的 MCP 高危与防敏感信息泄露默认拒绝规则列表。
-- **Source**: `config.rs:103`
+- **Source**: `config.rs:142`
 
 - **Returns**: `Vec<String>`
 
@@ -360,7 +383,7 @@ pub fn display_label(&self, locale: Locale) -> &str
 ```
 
 - **Description**: 返回 SSH 主机的展示标签（优先使用自定义名称，否则回退为 `username@hostname`）。
-- **Source**: `config.rs:180`
+- **Source**: `config.rs:223`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -377,7 +400,7 @@ pub fn default_file_type_mappings() -> Vec<FileTypeMapping>
 ```
 
 - **Description**: 返回内置默认 SFTP 文件扩展名到文件类型名称的映射表。
-- **Source**: `config.rs:238`
+- **Source**: `config.rs:291`
 
 - **Returns**: `Vec<FileTypeMapping>`
 
@@ -390,7 +413,7 @@ pub fn resolved_backup_dir(&self) -> PathBuf
 ```
 
 - **Description**: 解析 SFTP 删前备份目录的最终绝对路径（留空时回退到 `~/.oxtermis/backups`）。
-- **Source**: `config.rs:358`
+- **Source**: `config.rs:438`
 
 - **Returns**: `PathBuf`
 
@@ -403,7 +426,7 @@ pub fn resolve_file_type_label( name: &str, is_dir: bool, locale: Locale, mappin
 ```
 
 - **Description**: 根据文件名与语言环境解析对应的文件类型描述文本（支持自定义类型映射）。
-- **Source**: `config.rs:388`
+- **Source**: `config.rs:468`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -423,7 +446,7 @@ pub fn config_dir() -> PathBuf
 ```
 
 - **Description**: 获取 OxTermis 配置与数据根目录（`~/.oxtermis`，首次自动从旧目录迁移）。
-- **Source**: `config.rs:612`
+- **Source**: `config.rs:770`
 
 - **Returns**: `PathBuf`
 
@@ -436,7 +459,7 @@ pub fn db_path() -> PathBuf
 ```
 
 - **Description**: 返回默认 SQLite 数据库文件路径（`~/.oxtermis/oxtermis.db`）。
-- **Source**: `config.rs:647`
+- **Source**: `config.rs:805`
 
 - **Returns**: `PathBuf`
 
@@ -449,7 +472,7 @@ pub fn hosts_config_path() -> PathBuf
 ```
 
 - **Description**: 返回旧版 JSON 主机配置文件路径。
-- **Source**: `config.rs:655`
+- **Source**: `config.rs:813`
 
 - **Returns**: `PathBuf`
 
@@ -462,7 +485,7 @@ pub fn settings_config_path() -> PathBuf
 ```
 
 - **Description**: 返回旧版 JSON 应用配置文件路径。
-- **Source**: `config.rs:663`
+- **Source**: `config.rs:821`
 
 - **Returns**: `PathBuf`
 
@@ -475,7 +498,7 @@ pub fn load_settings() -> AppSettings
 ```
 
 - **Description**: 从旧版 JSON 文件加载应用设置（缺失时返回默认设置）。
-- **Source**: `config.rs:671`
+- **Source**: `config.rs:829`
 
 - **Returns**: `AppSettings`
 
@@ -488,7 +511,7 @@ pub fn save_settings(settings: &AppSettings)
 ```
 
 - **Description**: 将应用设置序列化写入 JSON 文件。
-- **Source**: `config.rs:683`
+- **Source**: `config.rs:841`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -503,7 +526,7 @@ pub fn load_ssh_hosts() -> Vec<SshHostEntry>
 ```
 
 - **Description**: 从旧版 JSON 文件加载 SSH 主机列表。
-- **Source**: `config.rs:697`
+- **Source**: `config.rs:855`
 
 - **Returns**: `Vec<SshHostEntry>`
 
@@ -516,7 +539,7 @@ pub fn format_uptime(raw: &str, locale: Locale) -> String
 ```
 
 - **Description**: Format Linux uptime output compactly, including values from older cached snapshots.
-- **Source**: `duration.rs:6`
+- **Source**: `duration.rs:13`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -534,7 +557,7 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str
 ```
 
 - **Description**: 按当前语言环境 `locale` 将英文界面键翻译为对应文案。
-- **Source**: `i18n.rs:21`
+- **Source**: `i18n.rs:22`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -552,7 +575,7 @@ pub const fn hex(hex: u32) -> Self
 ```
 
 - **Description**: 从 24 位十六进制 RGB 整数（如 `0x07111f`）构造 `RgbColor`。
-- **Source**: `theme.rs:44`
+- **Source**: `theme.rs:47`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -569,7 +592,7 @@ pub const fn to_u32(self) -> u32
 ```
 
 - **Description**: 将 `RgbColor` 转换为 24 位 `0xRRGGBB` 整数。
-- **Source**: `theme.rs:56`
+- **Source**: `theme.rs:59`
 
 - **Returns**: `u32`
 
@@ -582,7 +605,7 @@ pub fn all_themes() -> &'static [AppTheme]
 ```
 
 - **Description**: 返回全部 15 套内置应用主题（11 套深色 + 4 套浅色）。
-- **Source**: `theme.rs:269`
+- **Source**: `theme.rs:299`
 
 - **Returns**: `&'static [AppTheme]`
 
@@ -595,7 +618,7 @@ pub fn theme_by_id(id: ThemeId) -> &'static AppTheme
 ```
 
 - **Description**: 按 `ThemeId` 查找对应的内置 `AppTheme` 配置。
-- **Source**: `theme.rs:280`
+- **Source**: `theme.rs:310`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -612,7 +635,7 @@ pub fn to_palette(&self) -> TerminalPalette
 ```
 
 - **Description**: 将用户自定义的 20 色终端主题配置解析为运行时 `TerminalPalette`。
-- **Source**: `theme.rs:343`
+- **Source**: `theme.rs:401`
 
 - **Returns**: `TerminalPalette`
 
@@ -625,7 +648,7 @@ pub fn builtin_terminal_themes() -> &'static [BuiltinTerminalTheme]
 ```
 
 - **Description**: 返回全部 7 套内置终端 ANSI 主题（Default / Dracula / Monokai 等）。
-- **Source**: `theme.rs:505`
+- **Source**: `theme.rs:563`
 
 - **Returns**: `&'static [BuiltinTerminalTheme]`
 
@@ -638,7 +661,7 @@ pub fn resolve_terminal_palette( terminal_theme_id: &str, custom_themes: &[Custo
 ```
 
 - **Description**: 按终端主题 ID 解析最终生效的 `TerminalPalette`（优先匹配内置，其次自定义主题）。
-- **Source**: `theme.rs:517`
+- **Source**: `theme.rs:575`
 
 | Parameter | Type |
 | :--- | :--- |

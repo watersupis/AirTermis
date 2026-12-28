@@ -10,21 +10,36 @@ use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+/// 远程 Linux/Unix 主机系统属性与实时资源监控快照。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct HostSystemProperties {
+    /// 配置/状态字段 `os_name`（类型 `String`）。
     pub os_name: String,
+    /// 远程主机地址或域名。
     pub hostname: String,
+    /// 配置/状态字段 `kernel`（类型 `String`）。
     pub kernel: String,
+    /// 配置/状态字段 `arch`（类型 `String`）。
     pub arch: String,
+    /// 配置/状态字段 `cpu`（类型 `String`）。
     pub cpu: String,
+    /// 配置/状态字段 `memory`（类型 `String`）。
     pub memory: String,
+    /// 配置/状态字段 `uptime`（类型 `String`）。
     pub uptime: String,
+    /// 配置/状态字段 `kex_algorithm`（类型 `Option<String>`）。
     pub kex_algorithm: Option<String>,
+    /// 配置/状态字段 `host_key_algorithm`（类型 `Option<String>`）。
     pub host_key_algorithm: Option<String>,
+    /// 配置/状态字段 `cipher_c2s`（类型 `Option<String>`）。
     pub cipher_c2s: Option<String>,
+    /// 配置/状态字段 `mac_c2s`（类型 `Option<String>`）。
     pub mac_c2s: Option<String>,
+    /// 配置/状态字段 `cipher_s2c`（类型 `Option<String>`）。
     pub cipher_s2c: Option<String>,
+    /// 配置/状态字段 `mac_s2c`（类型 `Option<String>`）。
     pub mac_s2c: Option<String>,
+    /// 配置/状态字段 `collected_at`（类型 `String`）。
     pub collected_at: String,
 }
 

@@ -78,6 +78,12 @@ impl<T> std::future::Future for SftpTask<T> {
 }
 
 /// 将 SFTP 异步任务投递到独立的 `oxtermis-sftp` Tokio 运行时并返回可 `.await` 的句柄。
+///
+/// # 参数
+/// - `fut` (`F`)
+///
+/// # 返回
+/// - `SftpTask<T> where F: std::future::Future<Output = T> + Send + 'static, T: Send + 'static,`
 pub fn spawn_sftp<F, T>(fut: F) -> SftpTask<T>
 where
     F: std::future::Future<Output = T> + Send + 'static,
@@ -91,6 +97,12 @@ where
 }
 
 /// 返回用于日志与错误提示的安全主机别名（绝不回退到 IP、端口或用户名）。
+///
+/// # 参数
+/// - `host` (`&SshHostEntry`)
+///
+/// # 返回
+/// - `&str`
 pub fn host_alias(host: &SshHostEntry) -> &str {
     let trimmed = host.name.trim();
     if trimmed.is_empty() {
@@ -101,6 +113,13 @@ pub fn host_alias(host: &SshHostEntry) -> &str {
 }
 
 /// 对底层错误文本进行脱敏，抹除主机的 IP/主机名、端口、用户名、私钥路径与密码/口令。
+///
+/// # 参数
+/// - `host` (`&SshHostEntry`)
+/// - `raw` (`&str`)
+///
+/// # 返回
+/// - `String`
 pub fn sanitize_host_error(host: &SshHostEntry, raw: &str) -> String {
     let alias = host_alias(host);
     let mut s = raw.to_string();
@@ -221,10 +240,14 @@ pub(crate) async fn connect_and_auth(
     Ok(session)
 }
 
+/// 远程 SSH 单次命令执行的输出结果（标准输出、标准错误与退出码）。
 #[derive(Debug, Clone)]
 pub struct ExecOutput {
+    /// 命令标准输出内容。
     pub stdout: String,
+    /// 命令标准错误内容。
     pub stderr: String,
+    /// 进程退出状态码。
     pub exit_code: u32,
 }
 
@@ -299,6 +322,7 @@ enum SshControl {
     Close,
 }
 
+/// 交互式 SSH 会话的阻塞读取端适配器（实现 `std::io::Read`）。
 pub struct SshStreamReader {
     rx: mpsc::Receiver<Vec<u8>>,
     buf: Vec<u8>,
@@ -336,6 +360,7 @@ impl Read for SshStreamReader {
     }
 }
 
+/// 交互式 SSH 会话的写入端适配器（实现 `std::io::Write`）。
 pub struct SshStreamWriter {
     tx: tokio_mpsc::UnboundedSender<SshControl>,
 }
@@ -359,9 +384,13 @@ impl Drop for SshStreamWriter {
     }
 }
 
+/// 交互式 SSH PTY 会话的读写流与终端尺寸变更回调集合。
 pub struct SshStreams {
+    /// 终端输入写入流。
     pub writer: SshStreamWriter,
+    /// 终端输出读取流。
     pub reader: SshStreamReader,
+    /// 窗口行列尺寸变更回调函数。
     pub resizer: Box<dyn Fn(usize, usize) + Send + Sync>,
 }
 

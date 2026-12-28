@@ -3,6 +3,13 @@
 use crate::Locale;
 
 /// Format Linux uptime output compactly, including values from older cached snapshots.
+///
+/// # 参数
+/// - `raw` (`&str`)
+/// - `locale` (`Locale`)
+///
+/// # 返回
+/// - `String`
 pub fn format_uptime(raw: &str, locale: Locale) -> String {
     let text = raw.trim().strip_prefix("up ").unwrap_or(raw.trim());
     let tokens: Vec<_> = text.split(|c: char| c == ',' || c.is_whitespace()).filter(|s| !s.is_empty()).collect();

@@ -6,23 +6,34 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+/// 已保存的 SSH 主机连接配置条目（含认证方式、分组与扩展元数据）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SshHostEntry {
+    /// 唯一标识符。
     #[serde(default = "default_host_id")]
     pub id: String,
+    /// 展示名称或别名。
     pub name: String,
+    /// 远程主机地址或域名。
     pub hostname: String,
+    /// 网络连接端口号。
     #[serde(default = "default_port")]
     pub port: u16,
+    /// SSH 登录用户名。
     pub username: String,
+    /// 所属分组名称。
     #[serde(default = "default_group")]
     pub group_name: String,
+    /// 十六进制颜色标记（如 `#10b981`）。
     #[serde(default = "default_color")]
     pub color: String,
+    /// 密码认证凭据（可选）。
     #[serde(default)]
     pub password: Option<String>,
+    /// SSH 私钥文件路径（可选）。
     #[serde(default)]
     pub identity_file: Option<String>,
+    /// 私钥解密口令（可选）。
     #[serde(default)]
     pub passphrase: Option<String>,
 }
@@ -53,45 +64,70 @@ fn default_color() -> String {
     "#059669".to_string()
 }
 
+/// SSH 本地端口转发隧道配置条目。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TunnelProfile {
+    /// 唯一标识符。
     pub id: String,
+    /// 配置/状态字段 `host_id`（类型 `String`）。
     pub host_id: String,
+    /// 展示名称或别名。
     pub name: String,
+    /// 配置/状态字段 `local_host`（类型 `String`）。
     pub local_host: String,
+    /// 配置/状态字段 `local_port`（类型 `u16`）。
     pub local_port: u16,
+    /// 配置/状态字段 `remote_host`（类型 `String`）。
     pub remote_host: String,
+    /// 配置/状态字段 `remote_port`（类型 `u16`）。
     pub remote_port: u16,
 }
 
+/// SQLite 系统审计日志条目（记录 SSH / SFTP / MCP / 插件操作）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SystemLogEntry {
+    /// 唯一标识符。
     pub id: i64,
+    /// 记录时间戳字符串。
     pub timestamp: String,
+    /// 日志级别（INFO / WARN / ERROR）。
     pub level: String,
+    /// 日志来源模块标识。
     pub source: String,
+    /// 日志摘要消息。
     pub message: String,
+    /// 日志完整详情文本（可选）。
     pub detail: Option<String>,
 }
 
+/// 内置 MCP HTTP/JSON-RPC 服务配置（端口、令牌、权限与指令拒绝规则）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct McpSettings {
+    /// 是否启用该功能。
     #[serde(default = "default_true")]
     pub enabled: bool,
+    /// 服务绑定地址（如 `127.0.0.1` 或 `0.0.0.0`）。
     #[serde(default = "default_mcp_host")]
     pub host: String,
+    /// 网络连接端口号。
     #[serde(default = "default_mcp_port")]
     pub port: u16,
+    /// Bearer 访问认证令牌。
     #[serde(default = "default_mcp_token")]
     pub token: String,
+    /// 是否允许执行本地终端命令。
     #[serde(default = "default_true")]
     pub allow_local_exec: bool,
+    /// 是否允许执行远程 SSH 命令。
     #[serde(default = "default_true")]
     pub allow_remote_exec: bool,
+    /// 是否允许远程浏览、读取与下载文件。
     #[serde(default = "default_true")]
     pub allow_file_read: bool,
+    /// 是否允许远程写入与上传文件。
     #[serde(default = "default_true")]
     pub allow_file_write: bool,
+    /// 操作超时时间（秒）。
     #[serde(default = "default_timeout_secs")]
     pub timeout_secs: u64,
     /// MCP 指令拒绝规则（每条为不区分大小写的子串匹配；命中则拒绝执行）。
@@ -100,6 +136,9 @@ pub struct McpSettings {
 }
 
 /// 返回推荐的 MCP 高危与防敏感信息泄露默认拒绝规则列表。
+///
+/// # 返回
+/// - `Vec<String>`
 pub fn default_mcp_denied_commands() -> Vec<String> {
     vec![
         "rm -rf /".to_string(),
@@ -157,11 +196,15 @@ impl Default for McpSettings {
     }
 }
 
+/// SFTP 文件扩展名到中英文展示类型标签的映射项。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FileTypeMapping {
+    /// 配置/状态字段 `extension`（类型 `String`）。
     pub extension: String,
+    /// 配置/状态字段 `label_zh`（类型 `String`）。
     #[serde(default)]
     pub label_zh: String,
+    /// 配置/状态字段 `label_en`（类型 `String`）。
     #[serde(default)]
     pub label_en: String,
     /// Legacy single-language field kept for backward compatibility.
@@ -201,24 +244,34 @@ impl FileTypeMapping {
     }
 }
 
+/// SFTP 文件管理器传输、校验、归档与默认目录配置。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SftpSettings {
+    /// 配置/状态字段 `default_local_dir`（类型 `String`）。
     #[serde(default)]
     pub default_local_dir: String,
+    /// 配置/状态字段 `default_remote_dir`（类型 `String`）。
     #[serde(default)]
     pub default_remote_dir: String,
+    /// 配置/状态字段 `max_concurrent_transfers`（类型 `u32`）。
     #[serde(default = "default_max_concurrent_transfers")]
     pub max_concurrent_transfers: u32,
+    /// 配置/状态字段 `enable_resume`（类型 `bool`）。
     #[serde(default = "default_true")]
     pub enable_resume: bool,
+    /// 配置/状态字段 `verify_upload_sha256`（类型 `bool`）。
     #[serde(default)]
     pub verify_upload_sha256: bool,
+    /// 配置/状态字段 `sha256_helper_path`（类型 `String`）。
     #[serde(default)]
     pub sha256_helper_path: String,
+    /// 配置/状态字段 `chunk_size_kb`（类型 `u32`）。
     #[serde(default = "default_chunk_size_kb")]
     pub chunk_size_kb: u32,
+    /// 配置/状态字段 `backup_dir`（类型 `String`）。
     #[serde(default)]
     pub backup_dir: String,
+    /// 配置/状态字段 `file_type_mappings`（类型 `Vec<FileTypeMapping>`）。
     #[serde(default = "default_file_type_mappings")]
     pub file_type_mappings: Vec<FileTypeMapping>,
 }
@@ -296,56 +349,83 @@ impl Default for SftpSettings {
     }
 }
 
+/// 按主机 ID 存储的附加显示配置（颜色标记、标签与备注）。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct HostExtraConfig {
+    /// 配置/状态字段 `auth_method`（类型 `String, // "key" | "password" | "agent"`）。
     #[serde(default)]
     pub auth_method: String, // "key" | "password" | "agent"
+    /// 配置/状态字段 `tags`（类型 `Vec<String>`）。
     #[serde(default)]
     pub tags: Vec<String>,
+    /// 配置/状态字段 `env_vars`（类型 `Vec<(String, String)>`）。
     #[serde(default)]
     pub env_vars: Vec<(String, String)>,
+    /// 配置/状态字段 `proxy_jump`（类型 `String`）。
     #[serde(default)]
     pub proxy_jump: String,
+    /// 配置/状态字段 `keepalive_secs`（类型 `Option<u32>`）。
     #[serde(default)]
     pub keepalive_secs: Option<u32>,
+    /// 配置/状态字段 `auto_reconnect`（类型 `bool`）。
     #[serde(default)]
     pub auto_reconnect: bool,
+    /// 配置/状态字段 `detect_tmux`（类型 `bool`）。
     #[serde(default)]
     pub detect_tmux: bool,
+    /// 配置/状态字段 `show_running_cmd`（类型 `bool`）。
     #[serde(default = "default_true")]
     pub show_running_cmd: bool,
 }
 
+/// 快捷指令中心中的自定义命令片段（支持分组与多行命令）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct QuickCommandSnippet {
+    /// 唯一标识符。
     pub id: String,
+    /// 配置/状态字段 `title`（类型 `String`）。
     pub title: String,
+    /// 配置/状态字段 `command`（类型 `String`）。
     pub command: String,
+    /// 配置/状态字段 `group`（类型 `String`）。
     #[serde(default)]
     pub group: String,
+    /// 配置/状态字段 `use_count`（类型 `u32`）。
     #[serde(default)]
     pub use_count: u32,
+    /// 配置/状态字段 `last_used_at`（类型 `u64`）。
     #[serde(default)]
     pub last_used_at: u64,
+    /// 配置/状态字段 `created_at`（类型 `u64`）。
     #[serde(default)]
     pub created_at: u64,
 }
 
+/// 用户自定义的本地终端配置文件（程序路径、参数与颜色标记）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CustomLocalProfile {
+    /// 唯一标识符。
     pub id: String,
+    /// 展示名称或别名。
     pub name: String,
+    /// 配置/状态字段 `executable`（类型 `String`）。
     pub executable: String,
+    /// 启动命令行参数列表。
     #[serde(default)]
     pub args: String,
+    /// 配置/状态字段 `starting_dir`（类型 `String`）。
     #[serde(default)]
     pub starting_dir: String,
+    /// 配置/状态字段 `claude_code_session`（类型 `bool`）。
     #[serde(default)]
     pub claude_code_session: bool,
+    /// 配置/状态字段 `icon`（类型 `String, // "pwsh" | "cmd" | "wsl" | "terminal" | "shell"`）。
     #[serde(default)]
     pub icon: String, // "pwsh" | "cmd" | "wsl" | "terminal" | "shell"
+    /// 十六进制颜色标记（如 `#10b981`）。
     #[serde(default)]
     pub color: String,
+    /// 配置/状态字段 `env_vars`（类型 `Vec<(String, String)>`）。
     #[serde(default)]
     pub env_vars: Vec<(String, String)>,
 }
@@ -442,95 +522,169 @@ pub fn resolve_file_type_label(
     }
 }
 
+/// 用于会话恢复的已打开标签页状态快照。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SavedSessionTab {
+    /// 配置/状态字段 `kind`（类型 `String, // "local" | "ssh" | "sftp"`）。
     pub kind: String, // "local" | "ssh" | "sftp"
+    /// 配置/状态字段 `target_id`（类型 `String`）。
     pub target_id: String,
+    /// 界面显示标签。
     pub label: String,
 }
 
+/// OxTermis 全局应用配置（主题、终端、SFTP、MCP、备份与界面布局比例）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppSettings {
+    /// 配置/状态字段 `theme`（类型 `ThemeId`）。
     pub theme: ThemeId,
+    /// 配置/状态字段 `preferred_dark_theme`（类型 `ThemeId`）。
     pub preferred_dark_theme: ThemeId,
+    /// 配置/状态字段 `preferred_light_theme`（类型 `ThemeId`）。
     pub preferred_light_theme: ThemeId,
+    /// 配置/状态字段 `locale`（类型 `Locale`）。
     pub locale: Locale,
+    /// 字体大小（像素）。
     pub font_size: f32,
+    /// 首选等宽字体名称（留空自动检测）。
     pub font_family: Option<String>,
+    /// 配置/状态字段 `session_recovery_prompt`（类型 `bool`）。
     #[serde(default = "default_true")]
     pub session_recovery_prompt: bool,
+    /// 配置/状态字段 `crash_recovery_prompt`（类型 `bool`）。
     #[serde(default = "default_true")]
     pub crash_recovery_prompt: bool,
+    /// 配置/状态字段 `show_running_program_in_tab`（类型 `bool`）。
     #[serde(default = "default_true")]
     pub show_running_program_in_tab: bool,
+    /// 配置/状态字段 `confirm_on_close`（类型 `bool`）。
     #[serde(default = "default_true")]
     pub confirm_on_close: bool,
+    /// 配置/状态字段 `enable_telnet`（类型 `bool`）。
     #[serde(default)]
     pub enable_telnet: bool,
+    /// 配置/状态字段 `credential_cache_enabled`（类型 `bool`）。
     #[serde(default = "default_true")]
     pub credential_cache_enabled: bool,
+    /// 配置/状态字段 `credential_cache_ttl_minutes`（类型 `u32`）。
     #[serde(default = "default_cache_ttl")]
     pub credential_cache_ttl_minutes: u32,
+    /// 配置/状态字段 `auto_record_sessions`（类型 `bool`）。
     #[serde(default)]
     pub auto_record_sessions: bool,
+    /// 配置/状态字段 `idle_disconnect_minutes`（类型 `u32`）。
     #[serde(default)]
     pub idle_disconnect_minutes: u32,
+    /// 配置/状态字段 `line_height`（类型 `f32`）。
     #[serde(default = "default_line_height")]
     pub line_height: f32,
+    /// 是否启用光标闪烁。
     #[serde(default = "default_true")]
     pub cursor_blink: bool,
+    /// 配置/状态字段 `terminal_auto_highlight`（类型 `bool`）。
     #[serde(default = "default_true")]
     pub terminal_auto_highlight: bool,
+    /// 配置/状态字段 `scrollback_lines`（类型 `usize`）。
     #[serde(default = "default_scrollback")]
     pub scrollback_lines: usize,
+    /// 配置/状态字段 `copy_on_select`（类型 `bool`）。
     #[serde(default = "default_true")]
     pub copy_on_select: bool,
+    /// 配置/状态字段 `sync_terminal_theme`（类型 `bool`）。
     #[serde(default)]
     pub sync_terminal_theme: bool,
+    /// 配置/状态字段 `terminal_theme`（类型 `String`）。
     #[serde(default = "default_terminal_theme")]
     pub terminal_theme: String,
+    /// 配置/状态字段 `custom_terminal_themes`（类型 `Vec<crate::theme::CustomTerminalTheme>`）。
     #[serde(default)]
     pub custom_terminal_themes: Vec<crate::theme::CustomTerminalTheme>,
+    /// 配置/状态字段 `sftp_show_hidden`（类型 `bool`）。
     #[serde(default = "default_true")]
     pub sftp_show_hidden: bool,
+    /// 配置/状态字段 `sftp_allow_multiple`（类型 `bool`）。
     #[serde(default = "default_true")]
     pub sftp_allow_multiple: bool,
+    /// 配置/状态字段 `sftp_keepalive_secs`（类型 `u32`）。
     #[serde(default = "default_keepalive")]
     pub sftp_keepalive_secs: u32,
+    /// 配置/状态字段 `sftp_auto_hide_transfers`（类型 `bool`）。
     #[serde(default = "default_true")]
     pub sftp_auto_hide_transfers: bool,
+    /// 配置/状态字段 `sftp_file_concurrency`（类型 `u8`）。
     #[serde(default = "default_file_concurrency")]
     pub sftp_file_concurrency: u8,
+    /// 配置/状态字段 `sftp_chunk_threads`（类型 `u8`）。
     #[serde(default = "default_chunk_threads")]
     pub sftp_chunk_threads: u8,
+    /// 配置/状态字段 `sftp`（类型 `SftpSettings`）。
     #[serde(default)]
     pub sftp: SftpSettings,
+    /// 配置/状态字段 `mcp`（类型 `McpSettings`）。
     #[serde(default)]
     pub mcp: McpSettings,
+    /// 配置/状态字段 `disabled_plugins`（类型 `Vec<String>`）。
     #[serde(default)]
     pub disabled_plugins: Vec<String>,
+    /// 配置/状态字段 `uninstalled_plugins`（类型 `Vec<String>`）。
     #[serde(default)]
     pub uninstalled_plugins: Vec<String>,
+    /// 配置/状态字段 `hidden_local_shells`（类型 `Vec<String>`）。
     #[serde(default)]
     pub hidden_local_shells: Vec<String>,
+    /// 配置/状态字段 `saved_sessions`（类型 `Vec<SavedSessionTab>`）。
     #[serde(default)]
     pub saved_sessions: Vec<SavedSessionTab>,
+    /// 配置/状态字段 `host_extras`（类型 `std::collections::HashMap<String, HostExtraConfig>`）。
     #[serde(default)]
     pub host_extras: std::collections::HashMap<String, HostExtraConfig>,
+    /// 配置/状态字段 `host_tags_catalog`（类型 `Vec<String>`）。
     #[serde(default)]
     pub host_tags_catalog: Vec<String>,
+    /// 配置/状态字段 `custom_local_profiles`（类型 `Vec<CustomLocalProfile>`）。
     #[serde(default)]
     pub custom_local_profiles: Vec<CustomLocalProfile>,
+    /// 配置/状态字段 `quick_snippets`（类型 `Option<Vec<QuickCommandSnippet>>`）。
     #[serde(default)]
     pub quick_snippets: Option<Vec<QuickCommandSnippet>>,
+    /// 是否启用数据库定时自动备份。
     #[serde(default)]
     pub auto_backup_enabled: bool,
+    /// 自动备份时间间隔（小时）。
     #[serde(default = "default_auto_backup_interval_hours")]
     pub auto_backup_interval_hours: u32,
+    /// 左侧边栏持久化宽度（像素）。
+    #[serde(default = "default_sidebar_width")]
+    pub sidebar_width: f32,
+    /// 右侧边栏持久化宽度（像素）。
+    #[serde(default = "default_right_sidebar_width")]
+    pub right_sidebar_width: f32,
+    /// SFTP 左右双窗格持久化分隔比例（`0.22..=0.78`）。
+    #[serde(default = "default_sftp_split_ratio")]
+    pub sftp_split_ratio: f32,
+    /// SFTP 底部抽屉持久化高度（像素）。
+    #[serde(default = "default_sftp_drawer_height")]
+    pub sftp_drawer_height: f32,
 }
 
 fn default_auto_backup_interval_hours() -> u32 {
     24
+}
+
+fn default_sidebar_width() -> f32 {
+    240.0
+}
+
+fn default_right_sidebar_width() -> f32 {
+    320.0
+}
+
+fn default_sftp_split_ratio() -> f32 {
+    0.5
+}
+
+fn default_sftp_drawer_height() -> f32 {
+    150.0
 }
 
 fn default_cache_ttl() -> u32 {
@@ -601,6 +755,10 @@ impl Default for AppSettings {
             quick_snippets: None,
             auto_backup_enabled: false,
             auto_backup_interval_hours: default_auto_backup_interval_hours(),
+            sidebar_width: default_sidebar_width(),
+            right_sidebar_width: default_right_sidebar_width(),
+            sftp_split_ratio: default_sftp_split_ratio(),
+            sftp_drawer_height: default_sftp_drawer_height(),
         }
     }
 }

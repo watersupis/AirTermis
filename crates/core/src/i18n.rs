@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+/// 应用界面显示语言枚举（简体中文 / 英文）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Locale {
     #[serde(rename = "zh-CN")]

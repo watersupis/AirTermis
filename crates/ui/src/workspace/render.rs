@@ -2205,8 +2205,8 @@ impl Render for OxTermisWorkspace {
                 s
             })
             .on_drag_move::<DragSftpTab>(cx.listener(
-                |this, ev: &gpui::DragMoveEvent<DragSftpTab>, window, _cx| {
-                    let drag = ev.drag(_cx);
+                |this, ev: &gpui::DragMoveEvent<DragSftpTab>, window, cx| {
+                    let drag = ev.drag(cx);
                     let cur_x: f32 = ev.event.position.x.into();
                     let cur_y: f32 = ev.event.position.y.into();
                     let vp = window.viewport_size();
@@ -2230,9 +2230,49 @@ impl Render for OxTermisWorkspace {
                         };
                     }
                     this.dragging_sftp_tab = Some((drag.tab_id, armed));
+                    // 启动跨窗口桌面置顶跟随浮窗，鼠标拖出窗口外依然可见且松手立刻触发
+                    if !this
+                        .desktop_drag_active
+                        .swap(true, std::sync::atomic::Ordering::Relaxed)
+                    {
+                        let tab_id_d = drag.tab_id;
+                        let sftp_only_d = drag.sftp_only;
+                        let pill_label = if sftp_only_d {
+                            format!("松手移回 OxTermis 主窗口 · {}", drag.title)
+                        } else {
+                            format!("松手拆出到独立 OxTermis SFTP · {}", drag.title)
+                        };
+                        let flag = this.desktop_drag_active.clone();
+                        let rx = spawn_desktop_drag_tracker(
+                            pill_label,
+                            drag.bg,
+                            drag.border,
+                            drag.fg,
+                            flag,
+                        );
+                        cx.spawn_in(window, async move |this, cx| {
+                            let released_outside = cx
+                                .background_executor()
+                                .spawn(async move { rx.recv().unwrap_or(false) })
+                                .await;
+                            if released_outside {
+                                let _ = this.update_in(cx, |this, window, cx| {
+                                    this.dragging_sftp_tab = None;
+                                    if sftp_only_d {
+                                        this.dock_sftp_tab_to_main(tab_id_d, window, cx);
+                                    } else {
+                                        this.detach_sftp_tab_to_standalone(tab_id_d, window, cx);
+                                    }
+                                });
+                            }
+                        })
+                        .detach();
+                    }
                 },
             ))
             .on_drop(cx.listener(|this, drag: &DragSftpTab, window, cx| {
+                this.desktop_drag_active
+                    .store(false, std::sync::atomic::Ordering::Relaxed);
                 if let Some((tab_id, armed)) = this.dragging_sftp_tab.take() {
                     if armed && tab_id == drag.tab_id {
                         if this.sftp_only {
@@ -2331,7 +2371,20 @@ impl Render for OxTermisWorkspace {
                             }
                         }
                     }
-                    if this.active_resize.take().is_some() {
+                    if let Some(finished) = this.active_resize.take() {
+                        match finished {
+                            ActiveResize::LeftSidebar { .. }
+                            | ActiveResize::RightSidebar { .. }
+                            | ActiveResize::SftpSplit { .. }
+                            | ActiveResize::SftpDrawer { .. } => {
+                                this.settings.sidebar_width = this.sidebar_width;
+                                this.settings.right_sidebar_width = this.right_sidebar_width;
+                                this.settings.sftp_split_ratio = this.sftp_split_ratio;
+                                this.settings.sftp_drawer_height = this.sftp_drawer_height;
+                                this.persist_settings();
+                            }
+                            _ => {}
+                        }
                         cx.notify();
                     }
                 }),

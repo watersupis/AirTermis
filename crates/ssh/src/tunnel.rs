@@ -7,7 +7,9 @@ use std::sync::Arc;
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
 
+/// 运行中的 SSH 本地端口转发隧道控制句柄（Drop 时自动释放监听）。
 pub struct TunnelHandle {
+    /// 配置/状态字段 `profile_id`（类型 `String`）。
     pub profile_id: String,
     stop_tx: Option<oneshot::Sender<()>>,
 }

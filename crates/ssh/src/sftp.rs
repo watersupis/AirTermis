@@ -17,16 +17,25 @@ use tokio::sync::Mutex as TokioMutex;
 
 const SFTP_OP_TIMEOUT: Duration = Duration::from_secs(12);
 
+/// SFTP 远程目录列表中的单个文件或目录元数据条目。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RemoteFileEntry {
+    /// 展示名称或别名。
     pub name: String,
+    /// 文件或目录完整路径。
     pub path: String,
+    /// 是否为目录。
     pub is_dir: bool,
+    /// 文件大小（字节）。
     pub size: u64,
+    /// 插件声明的权限列表。
     pub permissions: u32,
+    /// 最后修改时间（Unix 时间戳，秒）。
     pub modified: u32,
+    /// 文件所有者用户 ID。
     #[serde(default)]
     pub uid: u32,
+    /// 文件所属组 ID。
     #[serde(default)]
     pub gid: u32,
 }
@@ -734,6 +743,12 @@ pub fn sftp_remote_sha256_tool_available(host: &SshHostEntry) -> Result<bool> {
 }
 
 /// 根据远端系统的包管理器返回建议安装 SHA-256 工具的命令提示。
+///
+/// # 参数
+/// - `host` (`&SshHostEntry`)
+///
+/// # 返回
+/// - `String`
 pub fn sftp_detect_sha256_install_cmd(host: &SshHostEntry) -> String {
     let probe = "if command -v apt-get >/dev/null 2>&1; then echo apt; elif command -v dnf >/dev/null 2>&1; then echo dnf; elif command -v yum >/dev/null 2>&1; then echo yum; elif command -v apk >/dev/null 2>&1; then echo apk; elif command -v pacman >/dev/null 2>&1; then echo pacman; elif command -v zypper >/dev/null 2>&1; then echo zypper; elif command -v brew >/dev/null 2>&1; then echo brew; else echo unknown; fi";
     let pm = crate::exec_ssh_command(host, probe, 8)

@@ -6,7 +6,7 @@
 
 | Module | Lines | Description (`//!`) |
 | :--- | ---: | :--- |
-| `crates/plugins/src/lib.rs` | 537 | 插件生命周期管理器：内置与外置插件发现、启停/卸载/打包（`.hsplugin`）与声明式贡献点分发。 |
+| `crates/plugins/src/lib.rs` | 583 | 插件生命周期管理器：内置与外置插件发现、启停/卸载/打包（`.hsplugin`）与声明式贡献点分发。 |
 
 ## Method Summary
 
@@ -61,7 +61,7 @@ pub fn package_external_plugin(plugin_dir: &Path, output_path: Option<&Path>) ->
 ```
 
 - **Description**: Package an external plugin directory (must contain `plugin.json`) into a `.hsplugin` archive.
-- **Source**: `lib.rs:89`
+- **Source**: `lib.rs:96`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -79,7 +79,7 @@ pub fn install_or_update_external_plugin( package_path: &Path, existing_ids: &[S
 ```
 
 - **Description**: Install or update an external plugin from a `.hsplugin` (or `.zip`) package into `~/.oxtermis/plugins/<id>/`. Returns `(descriptor, was_update)`.
-- **Source**: `lib.rs:119`
+- **Source**: `lib.rs:133`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -97,7 +97,7 @@ pub fn install_external_plugin(package_path: &Path) -> Result<PluginDescriptor>
 ```
 
 - **Description**: Install an external plugin from a `.hsplugin` (or `.zip`) package into `~/.oxtermis/plugins/<id>/`.
-- **Source**: `lib.rs:196`
+- **Source**: `lib.rs:216`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -114,7 +114,7 @@ pub fn uninstall_external_plugin(plugin_id: &str) -> Result<bool>
 ```
 
 - **Description**: Uninstall an external plugin. Removes `~/.oxtermis/plugins/<id>/` if present. Returns `Ok(true)` if a directory was removed, `Ok(false)` if it was a bundled external plugin.
-- **Source**: `lib.rs:203`
+- **Source**: `lib.rs:229`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -131,7 +131,7 @@ pub fn builtin_plugins() -> Vec<PluginDescriptor>
 ```
 
 - **Description**: Core + built-in plugin crates registered via `OxTermisPlugin` trait.
-- **Source**: `lib.rs:215`
+- **Source**: `lib.rs:244`
 
 - **Returns**: `Vec<PluginDescriptor>`
 
@@ -144,7 +144,7 @@ pub fn discover_external_plugins() -> Vec<PluginDescriptor>
 ```
 
 - **Description**: External plugin crates (`org.*`) + dynamically discovered user plugins in `~/.oxtermis/plugins/*/plugin.json`. User-installed packages override bundled external plugins with the same `id`.
-- **Source**: `lib.rs:327`
+- **Source**: `lib.rs:359`
 
 - **Returns**: `Vec<PluginDescriptor>`
 
@@ -157,7 +157,7 @@ pub fn list_all_plugins() -> Vec<PluginDescriptor>
 ```
 
 - **Description**: 列出全部内置与外置插件清单（含已卸载标记过滤前的完整集合）。
-- **Source**: `lib.rs:370`
+- **Source**: `lib.rs:402`
 
 - **Returns**: `Vec<PluginDescriptor>`
 
@@ -170,7 +170,7 @@ pub fn list_active_plugins(uninstalled_ids: &[String]) -> Vec<PluginDescriptor>
 ```
 
 - **Description**: 列出排除已卸载插件后的所有可用内置与外置插件清单。
-- **Source**: `lib.rs:383`
+- **Source**: `lib.rs:415`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -187,7 +187,7 @@ pub fn scaffold_external_plugin(slug: &str) -> Result<PathBuf>
 ```
 
 - **Description**: Scaffold a runnable external plugin template under `~/.oxtermis/plugins/org.oxtermis.<slug>/`.
-- **Source**: `lib.rs:391`
+- **Source**: `lib.rs:429`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -204,7 +204,7 @@ pub fn run_plugin_contribution( plugin: &PluginDescriptor, contribution: Option<
 ```
 
 - **Description**: Permission-gated execution gateway for external plugins and their UI slot contributions. Injects only non-secret context environment variables (never passwords or private keys).
-- **Source**: `lib.rs:462`
+- **Source**: `lib.rs:508`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -223,7 +223,7 @@ pub fn run_external_plugin(plugin: &PluginDescriptor) -> Result<String>
 ```
 
 - **Description**: 在子进程中执行指定外置插件入口命令并返回结果输出。
-- **Source**: `lib.rs:535`
+- **Source**: `lib.rs:581`
 
 | Parameter | Type |
 | :--- | :--- |
