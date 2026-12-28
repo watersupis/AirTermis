@@ -545,8 +545,17 @@ impl OxTermisWorkspace {
                                     .items_center()
                                     .justify_center()
                                     .cursor_pointer()
+                                    .bg(rgb(if self.monitor_state.is_refreshing {
+                                        theme.bg_active
+                                    } else {
+                                        theme.bg_sidebar
+                                    }))
                                     .tooltip(text_tooltip(
-                                        "立即刷新",
+                                        if self.monitor_state.is_refreshing {
+                                            "正在刷新监控..."
+                                        } else {
+                                            "立即刷新"
+                                        },
                                         theme.bg_surface,
                                         theme.border,
                                         theme.text_primary,
@@ -558,7 +567,16 @@ impl OxTermisWorkspace {
                                             this.monitor_refresh_all(cx);
                                         }),
                                     )
-                                    .child(icon(ICON_REFRESH, 12.0, theme.text_secondary)),
+                                    .child(oxtermis_ui_kit::refresh_icon(
+                                        "rmon-refresh-spin",
+                                        12.0,
+                                        if self.monitor_state.is_refreshing {
+                                            theme.accent
+                                        } else {
+                                            theme.text_secondary
+                                        },
+                                        self.monitor_state.is_refreshing,
+                                    )),
                             )
                             .child(
                                 div()

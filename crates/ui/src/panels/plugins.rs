@@ -324,13 +324,20 @@ impl OxTermisWorkspace {
                                     ),
                             )
                             .child(
-                                pill_button("plg-reload-all", t(locale, "Refresh"), theme, false)
-                                    .on_mouse_down(
-                                        MouseButton::Left,
-                                        cx.listener(|this, _ev, _window, cx| {
-                                            this.reload_plugins(cx);
-                                        }),
-                                    ),
+                                super::refresh_pill_button(
+                                    "plg-reload-all",
+                                    "plg-reload-spin",
+                                    t(locale, "Refresh"),
+                                    theme,
+                                    self.refreshing_tags.contains("plugins"),
+                                )
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _ev, _window, cx| {
+                                        this.trigger_refresh_pulse("plugins", cx);
+                                        this.reload_plugins(cx);
+                                    }),
+                                ),
                             ),
                     ),
             )

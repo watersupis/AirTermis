@@ -218,8 +218,17 @@ impl OxTermisWorkspace {
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
+                    .bg(rgb(if sftp_state.local_loading {
+                        theme_c.bg_active
+                    } else {
+                        theme_c.bg_surface
+                    }))
                     .tooltip(text_tooltip(
-                        "刷新本地目录",
+                        if sftp_state.local_loading {
+                            "正在刷新本地目录..."
+                        } else {
+                            "刷新本地目录"
+                        },
                         theme_c.bg_surface,
                         theme_c.border,
                         theme_c.text_primary,
@@ -263,7 +272,16 @@ impl OxTermisWorkspace {
                             }
                         }),
                     )
-                    .child(icon(ICON_REFRESH, 12.5, theme_c.text_secondary)),
+                    .child(oxtermis_ui_kit::refresh_icon(
+                        ("sftp-l-ref-spin", tab_id),
+                        12.5,
+                        if sftp_state.local_loading {
+                            theme_c.accent
+                        } else {
+                            theme_c.text_secondary
+                        },
+                        sftp_state.local_loading,
+                    )),
             )
             .children((!drives_list.is_empty()).then(|| {
                 let drives_c = drives_list.clone();

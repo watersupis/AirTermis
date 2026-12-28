@@ -7,6 +7,6 @@ pub mod text_input;
 pub mod tooltip;
 
 pub use code_editor::CodeEditor;
-pub use icons::EmbeddedAssets;
+pub use icons::{EmbeddedAssets, refresh_icon};
 pub use text_input::{TextInput, set_global_input_theme};
 pub use tooltip::text_tooltip;

@@ -264,13 +264,20 @@ impl OxTermisWorkspace {
                                     ),
                             )
                             .child(
-                                pill_button("log-refresh", t(locale, "Refresh"), theme, true)
-                                    .on_mouse_down(
-                                        MouseButton::Left,
-                                        cx.listener(|this, _ev, _window, cx| {
-                                            this.refresh_logs(cx);
-                                        }),
-                                    ),
+                                super::refresh_pill_button(
+                                    "log-refresh",
+                                    "log-refresh-spin",
+                                    t(locale, "Refresh"),
+                                    theme,
+                                    self.refreshing_tags.contains("logs"),
+                                )
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _ev, _window, cx| {
+                                        this.trigger_refresh_pulse("logs", cx);
+                                        this.refresh_logs(cx);
+                                    }),
+                                ),
                             )
                             .child(
                                 pill_button("log-clear", t(locale, "Clear"), theme, false)

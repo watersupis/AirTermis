@@ -115,22 +115,40 @@ impl OxTermisWorkspace {
                                     .child(status_addr),
                             ),
                     )
-                    .child(
+                    .child({
+                        let mcp_refreshing = self.refreshing_tags.contains("mcp");
+                        let color = if mcp_refreshing {
+                            theme.accent
+                        } else {
+                            theme.text_primary
+                        };
                         div()
                             .id("mcp-status-refresh")
                             .px(px(10.0))
                             .py(px(5.0))
                             .rounded(px(6.0))
-                            .bg(rgb(theme.bg_canvas))
+                            .bg(rgb(if mcp_refreshing {
+                                theme.bg_active
+                            } else {
+                                theme.bg_canvas
+                            }))
                             .border_1()
-                            .border_color(rgb(theme.border))
+                            .border_color(rgb(if mcp_refreshing {
+                                theme.accent
+                            } else {
+                                theme.border
+                            }))
+                            .flex()
+                            .items_center()
+                            .gap(px(5.0))
                             .text_xs()
-                            .text_color(rgb(theme.text_primary))
+                            .text_color(rgb(color))
                             .cursor_pointer()
                             .hover(move |s| s.bg(rgb(theme.bg_hover)))
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(|this, _ev, _w, cx| {
+                                    this.trigger_refresh_pulse("mcp", cx);
                                     this.restart_mcp_server(cx);
                                     this.push_toast(
                                         crate::toast::ToastLevel::Info,
@@ -143,8 +161,14 @@ impl OxTermisWorkspace {
                                     );
                                 }),
                             )
-                            .child("刷新"),
-                    ),
+                            .child(oxtermis_ui_kit::refresh_icon(
+                                "mcp-status-refresh-spin",
+                                12.0,
+                                color,
+                                mcp_refreshing,
+                            ))
+                            .child(if mcp_refreshing { "刷新中…" } else { "刷新" })
+                    }),
             )
             // 服务分区
             .child(div().text_size(px(11.0)).text_color(rgb(theme.text_muted)).child("服务"))

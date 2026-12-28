@@ -426,7 +426,12 @@ impl OxTermisWorkspace {
                                     this.containers_refresh(cx);
                                 }),
                             )
-                            .child(icon(ICON_REFRESH, 11.5, theme.accent))
+                            .child(oxtermis_ui_kit::refresh_icon(
+                                "ctr-refresh-spin",
+                                11.5,
+                                theme.accent,
+                                self.container_state.is_loading,
+                            ))
                             .child(if self.container_state.is_loading { "刷新中…" } else { t(locale, "Refresh") }),
                     )
                     .child(div().w(px(240.0)).child(self.container_state.filter_input.clone()))

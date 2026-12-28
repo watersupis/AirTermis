@@ -698,7 +698,12 @@ impl OxTermisWorkspace {
                                     this.ops_refresh(cx);
                                 }),
                             )
-                            .child(icon(ICON_REFRESH, 11.5, theme.accent))
+                            .child(oxtermis_ui_kit::refresh_icon(
+                                "ops-refresh-spin",
+                                11.5,
+                                theme.accent,
+                                self.ops_state.is_loading,
+                            ))
                             .child(if self.ops_state.is_loading { "刷新中…" } else { t(locale, "Refresh") }),
                     )
                     .child(

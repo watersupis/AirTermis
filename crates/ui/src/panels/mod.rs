@@ -10,7 +10,7 @@ mod tunnels;
 use crate::context_menu::{ContextAction, ContextMenuItem};
 use crate::icons::{
     ICON_ACTIVITY, ICON_BOX, ICON_CHEVRON_DOWN, ICON_CHEVRON_RIGHT, ICON_CPU,
-    ICON_DOCKER, ICON_LOGS, ICON_NETWORK, ICON_PAUSE, ICON_PLAY, ICON_REFRESH, ICON_SERVER,
+    ICON_DOCKER, ICON_LOGS, ICON_NETWORK, ICON_PAUSE, ICON_PLAY, ICON_SERVER,
     ICON_TRASH, icon,
 };
 use crate::scrollbar::{render_loading_overlay, render_v_scrollbar, wrap_v_scroll};
@@ -314,6 +314,47 @@ pub(super) fn pill_button(
         }))
         .cursor_pointer()
         .child(label.to_string())
+}
+
+/// 渲染带旋转指示图标的统一“刷新”胶囊按钮。
+pub(super) fn refresh_pill_button(
+    id: impl Into<gpui::ElementId>,
+    anim_id: &'static str,
+    label: &str,
+    theme: &AppTheme,
+    spinning: bool,
+) -> gpui::Stateful<Div> {
+    let color = if spinning {
+        theme.accent
+    } else {
+        theme.text_primary
+    };
+    let hover_bg = theme.bg_hover;
+    div()
+        .id(id)
+        .px(px(10.0))
+        .py(px(4.0))
+        .rounded(px(5.0))
+        .border_1()
+        .border_color(rgb(if spinning { theme.accent } else { theme.border }))
+        .bg(rgb(if spinning {
+            theme.bg_active
+        } else {
+            theme.bg_surface
+        }))
+        .flex()
+        .items_center()
+        .gap(px(5.0))
+        .text_xs()
+        .text_color(rgb(color))
+        .cursor_pointer()
+        .hover(move |s| s.bg(rgb(hover_bg)))
+        .child(oxtermis_ui_kit::refresh_icon(anim_id, 12.0, color, spinning))
+        .child(if spinning {
+            "刷新中…".to_string()
+        } else {
+            label.to_string()
+        })
 }
 
 

@@ -830,11 +830,16 @@ impl OxTermisWorkspace {
                                         if dest.exists() {
                                             dest = dest_dir.join(format!("{stem}-imported-{}", std::process::id()));
                                         }
-                                        let output = std::process::Command::new("puttygen")
-                                            .arg(&path)
+                                        let mut pcmd = std::process::Command::new("puttygen");
+                                        pcmd.arg(&path)
                                             .args(["-O", "private-openssh", "-o"])
-                                            .arg(&dest)
-                                            .output()?;
+                                            .arg(&dest);
+                                        #[cfg(windows)]
+                                        {
+                                            use std::os::windows::process::CommandExt;
+                                            pcmd.creation_flags(0x0800_0000);
+                                        }
+                                        let output = pcmd.output()?;
                                         if !output.status.success() {
                                             return Err(std::io::Error::other(String::from_utf8_lossy(&output.stderr).trim().to_string()));
                                         }
@@ -959,8 +964,10 @@ impl OxTermisWorkspace {
         let putty_action: Box<dyn Fn(&mut OxTermisWorkspace, &mut Window, &mut Context<OxTermisWorkspace>) + 'static> = Box::new(|this, _window, cx| {
             #[cfg(windows)]
             {
+                use std::os::windows::process::CommandExt;
                 let output = std::process::Command::new("reg")
                     .args(["query", "HKCU\\Software\\SimonTatham\\PuTTY\\Sessions", "/s"])
+                    .creation_flags(0x0800_0000)
                     .output();
                 let parsed = output.ok().filter(|result| result.status.success()).map(|result| {
                     let text = String::from_utf8_lossy(&result.stdout);
@@ -1515,7 +1522,16 @@ impl OxTermisWorkspace {
                                                     this.check_for_updates(false, cx);
                                                 }),
                                             )
-                                            .child(icon(ICON_REFRESH, 12.0, theme.text_secondary))
+                                            .child(oxtermis_ui_kit::refresh_icon(
+                                                "upd-check-spin",
+                                                12.0,
+                                                if checking {
+                                                    theme.accent
+                                                } else {
+                                                    theme.text_secondary
+                                                },
+                                                checking,
+                                            ))
                                             .child(if checking { "检查中..." } else { "检查更新" }),
                                     )
                                     .child(

@@ -524,10 +524,17 @@ async fn handle_tool_call(
             let mut cmd = if cfg!(windows) {
                 let mut c = tokio::process::Command::new("pwsh.exe");
                 c.args(["-NoLogo", "-NoProfile", "-Command", command]);
+                c.stdin(std::process::Stdio::null());
+                #[cfg(windows)]
+                {
+                    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+                    c.creation_flags(CREATE_NO_WINDOW);
+                }
                 c
             } else {
                 let mut c = tokio::process::Command::new("/bin/sh");
                 c.args(["-c", command]);
+                c.stdin(std::process::Stdio::null());
                 c
             };
             if let Some(dir) = cwd {

@@ -292,3 +292,33 @@ pub fn oxtermis_logo_badge(size_px: f32) -> gpui::Div {
                 .child(icon(ICON_OX_PROMPT, inner, 0x38bdf8)),
         )
 }
+
+/// 渲染刷新图标；当 `spinning` 为 `true` 时持续 360° 平滑旋转以清晰提示正在刷新。
+///
+/// # 参数
+/// - `anim_id` (`impl Into<gpui::ElementId>`): 动画唯一标识。
+/// - `size_px` (`f32`): 图标尺寸（像素）。
+/// - `color` (`u32`): 图标前景色（`0xRRGGBB`）。
+/// - `spinning` (`bool`): 是否处于刷新旋转状态。
+///
+/// # 返回
+/// - `gpui::AnyElement`
+pub fn refresh_icon(
+    anim_id: impl Into<gpui::ElementId>,
+    size_px: f32,
+    color: u32,
+    spinning: bool,
+) -> gpui::AnyElement {
+    use gpui::{Animation, AnimationExt, IntoElement, Transformation, percentage};
+    if spinning {
+        icon(ICON_REFRESH, size_px, color)
+            .with_animation(
+                anim_id,
+                Animation::new(std::time::Duration::from_millis(800)).repeat(),
+                |svg_el, delta| svg_el.with_transformation(Transformation::rotate(percentage(delta))),
+            )
+            .into_any_element()
+    } else {
+        icon(ICON_REFRESH, size_px, color).into_any_element()
+    }
+}

@@ -752,7 +752,13 @@ impl Render for OxTermisWorkspace {
                                     )
                                     .child(icon(ICON_PLUS, 12.5, theme.text_muted)),
                             )
-                            .child(
+                            .child({
+                                let rescanning = self.refreshing_tags.contains("local-rescan");
+                                let icon_color = if rescanning {
+                                    theme.accent
+                                } else {
+                                    theme.text_muted
+                                };
                                 div()
                                     .id("btn-rescan-local")
                                     .w(px(22.0))
@@ -762,9 +768,18 @@ impl Render for OxTermisWorkspace {
                                     .items_center()
                                     .justify_center()
                                     .cursor_pointer()
+                                    .bg(rgb(if rescanning {
+                                        theme.bg_active
+                                    } else {
+                                        theme.bg_sidebar
+                                    }))
                                     .hover(move |s| s.bg(rgb(theme.bg_hover)))
                                     .tooltip(text_tooltip(
-                                        "重新扫描本地终端",
+                                        if rescanning {
+                                            "正在重新扫描本地终端…"
+                                        } else {
+                                            "重新扫描本地终端"
+                                        },
                                         theme.bg_surface,
                                         theme.border,
                                         theme.text_primary,
@@ -772,11 +787,17 @@ impl Render for OxTermisWorkspace {
                                     .on_mouse_down(
                                         MouseButton::Left,
                                         cx.listener(|this, _ev, _window, cx| {
+                                            this.trigger_refresh_pulse("local-rescan", cx);
                                             this.rescan_local_shells(cx);
                                         }),
                                     )
-                                    .child(icon(crate::icons::ICON_REFRESH, 12.0, theme.text_muted)),
-                            )
+                                    .child(oxtermis_ui_kit::refresh_icon(
+                                        "local-rescan-spin",
+                                        12.0,
+                                        icon_color,
+                                        rescanning,
+                                    ))
+                            })
                             .child(
                                 div()
                                     .id("btn-show-hidden-local")

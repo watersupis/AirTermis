@@ -205,6 +205,8 @@ pub struct OxTermisWorkspace {
     pub(crate) welcome_qc_port: Entity<TextInput>,
     pub(crate) welcome_qc_user: Entity<TextInput>,
     pub(crate) welcome_qc_pass: Entity<TextInput>,
+    /// 同步刷新类按钮的短暂视觉脉冲集合（确保快速完成的本地/SQLite 刷新也有清晰旋转反馈）。
+    pub(crate) refreshing_tags: HashSet<&'static str>,
 }
 
 impl OxTermisWorkspace {
@@ -218,6 +220,26 @@ impl OxTermisWorkspace {
     /// - `Self`
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         Self::new_with_mode(LaunchMode::Normal, window, cx)
+    }
+
+    /// 为快速同步完成的刷新操作触发约 520ms 的旋转脉冲状态，提供清晰的“正在刷新”视觉反馈。
+    ///
+    /// # 参数
+    /// - `tag` (`&'static str`): 刷新按钮标识
+    /// - `cx` (`&mut Context<Self>`)
+    pub(crate) fn trigger_refresh_pulse(&mut self, tag: &'static str, cx: &mut Context<Self>) {
+        self.refreshing_tags.insert(tag);
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(520))
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.refreshing_tags.remove(tag);
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     /// 按指定启动模式（完整模式或独立 SFTP 模式）初始化工作台状态与后台任务。
@@ -510,6 +532,7 @@ impl OxTermisWorkspace {
             welcome_qc_port: cx.new(|cx| TextInput::new("22", cx).with_value("22")),
             welcome_qc_user: cx.new(|cx| TextInput::new("用户名", cx)),
             welcome_qc_pass: cx.new(|cx| TextInput::new("密码（可选）", cx).password()),
+            refreshing_tags: HashSet::new(),
         };
 
         if !is_sftp_only {

@@ -492,7 +492,12 @@ impl OxTermisWorkspace {
                                     this.monitor_refresh_all(cx);
                                         }),
                                     )
-                                    .child(icon(ICON_REFRESH, 11.5, theme.accent))
+                                    .child(oxtermis_ui_kit::refresh_icon(
+                                        "mon-refresh-spin",
+                                        11.5,
+                                        theme.accent,
+                                        self.monitor_state.is_refreshing,
+                                    ))
                                     .child(if self.monitor_state.is_refreshing { "刷新中…" } else { t(locale, "Refresh") }),
                             ),
                     ),

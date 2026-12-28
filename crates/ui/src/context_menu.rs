@@ -605,8 +605,10 @@ impl OxTermisWorkspace {
                 } else {
                     #[cfg(target_os = "windows")]
                     {
+                        use std::os::windows::process::CommandExt;
                         let _ = std::process::Command::new("cmd")
                             .args(["/C", "start", "", &path.display().to_string()])
+                            .creation_flags(0x0800_0000)
                             .spawn();
                     }
                     #[cfg(not(target_os = "windows"))]

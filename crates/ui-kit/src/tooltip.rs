@@ -12,17 +12,21 @@ pub struct SimpleTooltip {
 
 impl Render for SimpleTooltip {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .px(px(8.0))
-            .py(px(4.0))
-            .rounded(px(5.0))
-            .bg(rgb(self.bg))
-            .border_1()
-            .border_color(rgb(self.border))
-            .shadow_md()
-            .text_xs()
-            .text_color(rgb(self.fg))
-            .child(self.text.clone())
+        // 向下/向右偏移，避免鼠标小手光标遮挡前几个字
+        div().pt(px(22.0)).pl(px(12.0)).child(
+            div()
+                .px(px(8.0))
+                .py(px(4.0))
+                .rounded(px(5.0))
+                .bg(rgb(self.bg))
+                .border_1()
+                .border_color(rgb(self.border))
+                .shadow_md()
+                .text_xs()
+                .text_color(rgb(self.fg))
+                .whitespace_nowrap()
+                .child(self.text.clone()),
+        )
     }
 }
 

@@ -157,15 +157,22 @@ impl OxTermisWorkspace {
                             .items_center()
                             .gap(px(8.0))
                             .child(
-                                pill_button("tun-refresh-btn", t(locale, "Refresh"), theme, false)
-                                    .on_mouse_down(
-                                        MouseButton::Left,
-                                        cx.listener(|this, _ev, _w, cx| {
-                                            this.tunnels =
-                                                this.storage.list_tunnels().unwrap_or_default();
-                                            cx.notify();
-                                        }),
-                                    ),
+                                super::refresh_pill_button(
+                                    "tun-refresh-btn",
+                                    "tun-refresh-spin",
+                                    t(locale, "Refresh"),
+                                    theme,
+                                    self.refreshing_tags.contains("tunnels"),
+                                )
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _ev, _w, cx| {
+                                        this.trigger_refresh_pulse("tunnels", cx);
+                                        this.tunnels =
+                                            this.storage.list_tunnels().unwrap_or_default();
+                                        cx.notify();
+                                    }),
+                                ),
                             )
                             .child(
                                 pill_button("add-tunnel-btn", "+ 新增隧道", theme, true)

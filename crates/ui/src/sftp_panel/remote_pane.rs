@@ -183,8 +183,17 @@ impl OxTermisWorkspace {
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
+                    .bg(rgb(if sftp_state.remote_loading {
+                        theme_c.bg_active
+                    } else {
+                        theme_c.bg_surface
+                    }))
                     .tooltip(text_tooltip(
-                        "刷新远程目录",
+                        if sftp_state.remote_loading {
+                            "正在刷新远程目录..."
+                        } else {
+                            "刷新远程目录"
+                        },
                         theme_c.bg_surface,
                         theme_c.border,
                         theme_c.text_primary,
@@ -206,7 +215,16 @@ impl OxTermisWorkspace {
                             }
                         }),
                     )
-                    .child(icon(ICON_REFRESH, 12.5, theme_c.text_secondary)),
+                    .child(oxtermis_ui_kit::refresh_icon(
+                        ("sftp-r-ref-spin", tab_id),
+                        12.5,
+                        if sftp_state.remote_loading {
+                            theme_c.accent
+                        } else {
+                            theme_c.text_secondary
+                        },
+                        sftp_state.remote_loading,
+                    )),
             )
             .child(
                 div()

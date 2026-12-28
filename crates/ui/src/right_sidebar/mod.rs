@@ -6,7 +6,7 @@ mod quick_commands;
 
 use crate::icons::{
     ICON_BROADCAST, ICON_CHECK_ALL, ICON_CHEVRON_DOWN, ICON_CHEVRON_RIGHT, ICON_CLOSE, ICON_EDIT,
-    ICON_PAUSE, ICON_PLAY, ICON_PLUS, ICON_REFRESH, ICON_TRASH, icon,
+    ICON_PAUSE, ICON_PLAY, ICON_PLUS, ICON_TRASH, icon,
 };
 use crate::scrollbar::{render_v_scrollbar, wrap_v_scroll};
 use crate::text_input::TextInput;
