@@ -349,24 +349,30 @@ def render_crate_javadoc(c: CrateInfo, lang: str) -> str:
 
     # 3. Method Summary Table (Javadoc-style)
     if c.methods:
+        seen_anchors: dict[str, int] = {}
+        method_anchors: list[str] = []
+        for m in c.methods:
+            base = f"{m.owner.lower()}-{m.name.lower()}" if m.owner else m.name.lower()
+            count = seen_anchors.get(base, 0) + 1
+            seen_anchors[base] = count
+            method_anchors.append(base if count == 1 else f"{base}-{count}")
+
         out.append("## 方法摘要（Method Summary）" if is_zh else "## Method Summary")
         out.append("")
         out.append("| 所属类型 | 方法 | 返回值 | 作用说明 |" if is_zh else "| Owner | Method | Returns | Summary |")
         out.append("| :--- | :--- | :--- | :--- |")
-        for m in c.methods:
+        for m, anchor in zip(c.methods, method_anchors):
             owner_lbl = f"`{m.owner}`" if m.owner else ("*模块函数*" if is_zh else "*free fn*")
             ret_lbl = f"`{m.returns}`" if m.returns else "`()`"
             safe = (m.summary or "—").replace("|", "\\|")
-            anchor = f"{m.owner.lower()}-{m.name.lower()}" if m.owner else m.name.lower()
             out.append(f"| {owner_lbl} | [`{m.name}`](#{anchor}) | {esc(ret_lbl)} | {safe} |")
         out.append("")
 
         # 4. Method Detail (Javadoc-style with Signature, Parameters, Returns)
         out.append("## 方法详情（Method Detail）" if is_zh else "## Method Detail")
         out.append("")
-        for m in c.methods:
+        for m, anchor in zip(c.methods, method_anchors):
             full_name = f"{m.owner}::{m.name}" if m.owner else m.name
-            anchor = f"{m.owner.lower()}-{m.name.lower()}" if m.owner else m.name.lower()
             short = m.rel_file.split("/src/", 1)[-1]
             out.append(f"### `{full_name}` {{#{anchor}}}")
             out.append("")

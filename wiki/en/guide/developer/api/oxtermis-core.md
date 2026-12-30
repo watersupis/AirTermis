@@ -376,7 +376,7 @@ OxTermis 全局应用配置（主题、终端、SFTP、MCP、备份与界面布�
 | *free fn* | [`detect_local_shells`](#detect_local_shells) | `Vec<LocalShellProfile>` | 自动扫描本机可用的本地 Shell（PowerShell 7 / Windows PowerShell / CMD / Git Bash / WSL / Zsh / Bash）。 |
 | *free fn* | [`install_panic_hook`](#install_panic_hook) | `()` | 安装全局 Panic 崩溃日志钩子，将回溯信息追加写入 `~/.oxtermis/<log_file_name>`。 |
 | *free fn* | [`activate_existing_instance`](#activate_existing_instance) | `Option<InstanceGuard>` | 尝试获取命名单实例锁；若同名实例已运行，则按**精确窗口标题**将其恢复并置前，返回 `None`。 |
-| *free fn* | [`activate_existing_instance`](#activate_existing_instance) | `Option<InstanceGuard>` | — |
+| *free fn* | [`activate_existing_instance`](#activate_existing_instance-2) | `Option<InstanceGuard>` | — |
 | `RgbColor` | [`hex`](#rgbcolor-hex) | `Self` | 从 24 位十六进制 RGB 整数（如 `0x07111f`）构造 `RgbColor`。 |
 | `RgbColor` | [`to_u32`](#rgbcolor-to_u32) | `u32` | 将 `RgbColor` 转换为 24 位 `0xRRGGBB` 整数。 |
 | *free fn* | [`all_themes`](#all_themes) | `&'static [AppTheme]` | 返回全部 15 套内置应用主题（11 套深色 + 4 套浅色）。 |
@@ -672,7 +672,7 @@ pub fn activate_existing_instance( mutex_name: &str, exact_window_title: &str, )
 
 ---
 
-### `activate_existing_instance` {#activate_existing_instance}
+### `activate_existing_instance` {#activate_existing_instance-2}
 
 ```rust
 pub fn activate_existing_instance( _mutex_name: &str, _exact_window_title: &str, ) -> Option<InstanceGuard>
