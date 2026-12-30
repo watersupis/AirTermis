@@ -32,10 +32,7 @@ use gpui::{
 use oxtermis_core::{
     AppTheme, Locale, ThemeVariant, all_themes, builtin_terminal_themes, config_dir, db_path, t,
 };
-#[cfg(feature = "full")]
-use oxtermis_plugins::PluginSlot;
-#[cfg(not(feature = "full"))]
-use crate::full_stubs::PluginSlot;
+use oxtermis_plugin_api::PluginSlot;
 
 pub(super) const HOST_COLORS: &[&str] = &[
     "#ef4444", "#f97316", "#eab308", "#22c55e", "#0284c7", "#3b82f6", "#8b5cf6", "#ec4899",
@@ -108,7 +105,7 @@ pub(super) fn checkbox_box(checked: bool, theme: &AppTheme) -> Div {
         .child(if checked { "✓" } else { "" })
 }
 
-pub(super) fn scan_ssh_key_files() -> Vec<String> {
+pub(crate) fn scan_ssh_key_files() -> Vec<String> {
     let mut keys = Vec::new();
     if let Some(ssh_dir) = dirs::home_dir().map(|h| h.join(".ssh")) {
         if let Ok(rd) = std::fs::read_dir(&ssh_dir) {
@@ -168,42 +165,6 @@ pub(super) fn toggle_switch(
                 .bg(rgb(0xffffff))
                 .ml(px(if checked { 16.0 } else { 0.0 })),
         )
-}
-
-#[allow(dead_code)]
-pub(super) fn dropdown_btn(
-    id: impl Into<gpui::ElementId>,
-    label: impl Into<String>,
-    theme: &AppTheme,
-) -> gpui::Stateful<Div> {
-    let bg_hover = theme.bg_hover;
-    div()
-        .id(id)
-        .w(px(140.0))
-        .h(px(28.0))
-        .px(px(10.0))
-        .rounded(px(6.0))
-        .bg(rgb(theme.bg_surface))
-        .border_1()
-        .border_color(rgb(theme.border))
-        .flex()
-        .items_center()
-        .justify_between()
-        .gap(px(6.0))
-        .text_xs()
-        .text_color(rgb(theme.text_primary))
-        .cursor_pointer()
-        .hover(move |s| s.bg(rgb(bg_hover)))
-        .child(
-            div()
-                .min_w_0()
-                .flex_1()
-                .whitespace_nowrap()
-                .overflow_hidden()
-                .text_ellipsis()
-                .child(label.into()),
-        )
-        .child(icon(ICON_CHEVRON_DOWN, 12.0, theme.text_muted))
 }
 
 pub(super) fn stepper_box<F1, F2>(
@@ -530,9 +491,6 @@ impl OxTermisWorkspace {
                 theme,
                 cx,
             ),
-            ActiveModal::SftpHashToolConfirm { decision, message, install_failed } => {
-                self.render_sftp_hash_tool_confirm_modal(decision.clone(), message, *install_failed, theme, cx)
-            }
             ActiveModal::SftpFileEditor {
                 file_path,
                 is_local,
@@ -555,8 +513,7 @@ impl OxTermisWorkspace {
             self.modal,
             ActiveModal::PluginRestartRequired {
                 force_mandatory: true
-            } | ActiveModal::SftpHashToolConfirm { .. }
-                | ActiveModal::SftpFileEditor { .. }
+            } | ActiveModal::SftpFileEditor { .. }
         );
 
         Some(

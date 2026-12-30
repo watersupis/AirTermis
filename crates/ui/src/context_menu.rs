@@ -50,14 +50,10 @@ pub(crate) enum ContextAction {
     // Host actions
     OpenSshHost(String),
     OpenSftpHost(String),
-    #[allow(dead_code)]
-    AddMonitorHost(String),
     EditHost(String),
     DuplicateHost(String),
     SetHostColor(String, String),
     CopyText(String),
-    #[allow(dead_code)]
-    OpenLogs,
     ShowHostInfo(String),
     ShowHostHistory(String),
     DeleteHost(String),
@@ -83,10 +79,6 @@ pub(crate) enum ContextAction {
     // SFTP actions
     SftpEnterOrPreview(usize, String, bool),
     SftpDownload(usize, String, String),
-    #[allow(dead_code)]
-    SftpUpload(usize, std::path::PathBuf),
-    #[allow(dead_code)]
-    SftpDelete(usize, String, bool),
     SftpRenamePrompt {
         tab_id: usize,
         is_remote: bool,
@@ -95,13 +87,8 @@ pub(crate) enum ContextAction {
     },
     SftpRemotePropsPrompt(usize, oxtermis_ssh::RemoteFileEntry),
     SftpRevealLocal(std::path::PathBuf),
-    #[allow(dead_code)]
     SftpLocalMkdirOpen(usize),
-    #[allow(dead_code)]
-    SftpDeleteLocal(usize, std::path::PathBuf, bool),
     SftpOpenTerminalAt(usize, String),
-    #[allow(dead_code)]
-    SftpOpenLocalTerminalAt(std::path::PathBuf),
     SftpOpenLocalTerminalWithProfile(String, std::path::PathBuf),
     Submenu(Vec<(String, ContextAction)>),
     SftpRefreshPane {
@@ -271,18 +258,6 @@ impl OxTermisWorkspace {
             ContextAction::OpenSftpHost(host_id) => {
                 self.open_sftp_tab(Some(host_id), cx);
             }
-            ContextAction::AddMonitorHost(host_id) => {
-                if !self.monitor_state.watched_host_ids.contains(&host_id) {
-                    self.monitor_state.watched_host_ids.push(host_id);
-                }
-                self.open_singleton_tab(
-                    crate::workspace::SessionKind::Monitor,
-                    "Host Monitor",
-                    crate::icons::ICON_ACTIVITY,
-                    cx,
-                );
-                self.monitor_refresh_all(cx);
-            }
             ContextAction::EditHost(host_id) => {
                 if let Some(host) = self.ssh_hosts.iter().find(|h| h.id == host_id).cloned() {
                     self.open_host_form(Some(&host), window, cx);
@@ -304,14 +279,6 @@ impl OxTermisWorkspace {
                     self.ssh_hosts = self.storage.list_hosts().unwrap_or_default();
                     self.status_message = format!("已更新 {} 颜色标记", host.name).into();
                 }
-            }
-            ContextAction::OpenLogs => {
-                self.open_singleton_tab(
-                    crate::workspace::SessionKind::Logs,
-                    "系统日志",
-                    crate::icons::ICON_LOGS,
-                    cx,
-                );
             }
             ContextAction::ShowHostInfo(host_id) => {
                 self.load_cached_host_properties(&host_id);
@@ -417,12 +384,6 @@ impl OxTermisWorkspace {
             ContextAction::SftpDownload(tab_id, rpath, name) => {
                 self.sftp_download_remote_file(tab_id, rpath, name, cx);
             }
-            ContextAction::SftpUpload(tab_id, local_path) => {
-                self.sftp_upload_local_file(tab_id, local_path, cx);
-            }
-            ContextAction::SftpDelete(tab_id, rpath, is_dir) => {
-                self.sftp_delete_remote(tab_id, rpath, is_dir, cx);
-            }
             ContextAction::SftpRenamePrompt {
                 tab_id,
                 is_remote,
@@ -438,35 +399,10 @@ impl OxTermisWorkspace {
                 self.reveal_in_explorer(&path, cx);
             }
             ContextAction::SftpLocalMkdirOpen(tab_id) => {
-                if let Some(s) = self.sftp_state_mut(tab_id) {
-                    s.local_mkdir_open = true;
-                }
-            }
-            ContextAction::SftpDeleteLocal(tab_id, path, is_dir) => {
-                self.sftp_delete_local(tab_id, path, is_dir, cx);
+                self.sftp_create_local_dir_inline(tab_id, window, cx);
             }
             ContextAction::SftpOpenTerminalAt(tab_id, dir) => {
                 self.sftp_open_terminal_at(tab_id, dir, window, cx);
-            }
-            ContextAction::SftpOpenLocalTerminalAt(dir) => {
-                #[cfg(feature = "full")]
-                {
-                    if self.is_plugin_enabled("local-terminal") {
-                        if let Some(profile) = self
-                            .local_shells
-                            .iter()
-                            .find(|s| !s.id.starts_with("wsl"))
-                            .or_else(|| self.local_shells.first())
-                            .cloned()
-                        {
-                            self.open_local_tab_in_dir(profile, Some(dir), false, window, cx);
-                        }
-                    }
-                }
-                #[cfg(not(feature = "full"))]
-                {
-                    let _ = dir;
-                }
             }
             ContextAction::SftpOpenLocalTerminalWithProfile(profile_id, dir) => {
                 #[cfg(feature = "full")]
@@ -498,22 +434,13 @@ impl OxTermisWorkspace {
                 }
             }
             ContextAction::SftpRemoteMkdirOpen(tab_id) => {
-                if let Some(s) = self.sftp_state_mut(tab_id) {
-                    s.mkdir_open = true;
-                    s.new_file_open = false;
-                }
+                self.sftp_create_remote_entry_inline(tab_id, true, cx);
             }
             ContextAction::SftpRemoteNewFileOpen(tab_id) => {
-                if let Some(s) = self.sftp_state_mut(tab_id) {
-                    s.new_file_open = true;
-                    s.mkdir_open = false;
-                }
+                self.sftp_create_remote_entry_inline(tab_id, false, cx);
             }
             ContextAction::SftpEditRemote(tab_id, remote_path) => {
                 self.sftp_preview_remote_file(tab_id, remote_path, cx);
-                if let Some(s) = self.sftp_state_mut(tab_id) {
-                    s.preview_editing = true;
-                }
             }
             ContextAction::SftpCopySelected(tab_id, is_cut) => {
                 self.sftp_copy_selected(tab_id, is_cut, cx);

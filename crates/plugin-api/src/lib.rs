@@ -122,12 +122,6 @@ pub struct PluginInvocationContext {
     pub active_tab_title: Option<String>,
 }
 
-/// Permission-checked gateway through which plugins request host services.
-pub trait HostContext: Send + Sync {
-    fn check_permission(&self, plugin_id: &str, perm: PluginPermission) -> Result<(), String>;
-    fn append_audit_log(&self, plugin_id: &str, level: &str, message: &str, detail: Option<&str>);
-}
-
 /// 插件完整元数据清单（含版本、权限、能力、插槽与入口命令）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PluginDescriptor {

@@ -39,6 +39,32 @@ pub fn format_uptime(raw: &str, locale: Locale) -> String {
     if parts.is_empty() { format!("0{}", units[2]) } else { parts.join(" ") }
 }
 
+/// 将 `/proc/uptime` 浮点秒数格式化为标准英文 `up X days, Y hours, Z minutes` 字符串（可继续交给 [`format_uptime`] 本地化）。
+pub fn format_uptime_seconds(secs_f: f64) -> String {
+    let total_mins = (secs_f.max(0.0) as u64) / 60;
+    let weeks = total_mins / (60 * 24 * 7);
+    let rem = total_mins % (60 * 24 * 7);
+    let days = rem / (60 * 24);
+    let rem = rem % (60 * 24);
+    let hours = rem / 60;
+    let mins = rem % 60;
+
+    let mut parts = Vec::new();
+    if weeks > 0 {
+        parts.push(format!("{weeks} {}", if weeks == 1 { "week" } else { "weeks" }));
+    }
+    if days > 0 {
+        parts.push(format!("{days} {}", if days == 1 { "day" } else { "days" }));
+    }
+    if hours > 0 {
+        parts.push(format!("{hours} {}", if hours == 1 { "hour" } else { "hours" }));
+    }
+    if mins > 0 || parts.is_empty() {
+        parts.push(format!("{mins} {}", if mins == 1 { "minute" } else { "minutes" }));
+    }
+    format!("up {}", parts.join(", "))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

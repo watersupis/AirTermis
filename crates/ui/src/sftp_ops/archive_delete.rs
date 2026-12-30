@@ -46,10 +46,11 @@ impl OxTermisWorkspace {
         let dest_c = dest_dir.clone();
         let arch_c = archive_path.clone();
         cx.spawn(async move |this, cx| {
-            let res = cx
-                .background_executor()
-                .spawn(async move { sftp_extract_archive(&host, &arch_c, &dest_c) })
-                .await;
+            let res = oxtermis_ssh::spawn_sftp(async move {
+                oxtermis_ssh::sftp::sftp_extract_archive_async(&host, &arch_c, &dest_c).await
+            })
+            .await
+            .and_then(|inner| inner);
             let _ = this.update(cx, |this, cx| {
                 if let Some(s) = this.sftp_state_mut(tab_id) {
                     s.remote_loading = false;
@@ -105,10 +106,12 @@ impl OxTermisWorkspace {
         cx.notify();
         let arch_c = archive_name.clone();
         cx.spawn(async move |this, cx| {
-            let res = cx
-                .background_executor()
-                .spawn(async move { sftp_compress_paths(&host, &remote_dir, &names, &arch_c) })
-                .await;
+            let res = oxtermis_ssh::spawn_sftp(async move {
+                oxtermis_ssh::sftp::sftp_compress_paths_async(&host, &remote_dir, &names, &arch_c)
+                    .await
+            })
+            .await
+            .and_then(|inner| inner);
             let _ = this.update(cx, |this, cx| {
                 if let Some(s) = this.sftp_state_mut(tab_id) {
                     s.remote_loading = false;
@@ -240,21 +243,23 @@ impl OxTermisWorkspace {
             .join("\n");
         let items_for_bg = items.clone();
         cx.spawn(async move |this, cx| {
-            let res: Result<Option<PathBuf>, String> = cx
-                .background_executor()
-                .spawn(async move {
-                    if with_backup {
-                        sftp_backup_and_delete(&host, &items_for_bg, &backup_dir)
-                            .map(Some)
-                            .map_err(|e| format!("{e:#}"))
-                    } else {
-                        for (path, is_dir) in &items_for_bg {
-                            sftp_remove(&host, path, *is_dir).map_err(|e| format!("{path}: {e:#}"))?;
-                        }
-                        Ok(None)
+            let res: Result<Option<PathBuf>, String> = oxtermis_ssh::spawn_sftp(async move {
+                if with_backup {
+                    oxtermis_ssh::sftp::sftp_backup_and_delete_async(&host, &items_for_bg, &backup_dir)
+                        .await
+                        .map(Some)
+                        .map_err(|e| format!("{e:#}"))
+                } else {
+                    for (path, is_dir) in &items_for_bg {
+                        oxtermis_ssh::sftp::sftp_remove_async(&host, path, *is_dir)
+                            .await
+                            .map_err(|e| format!("{path}: {e:#}"))?;
                     }
-                })
-                .await;
+                    Ok(None)
+                }
+            })
+            .await
+            .unwrap_or_else(|e| Err(format!("{e:#}")));
             let _ = this.update(cx, |this, cx| {
                 if let Some(s) = this.sftp_state_mut(tab_id) {
                     s.remote_loading = false;

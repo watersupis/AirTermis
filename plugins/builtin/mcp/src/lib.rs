@@ -1,6 +1,5 @@
-//! 内置 MCP 服务插件清单与后台 HTTP/JSON-RPC MCP 服务重导出。
+//! 内置 MCP 服务插件清单声明（零运行时耦合，仅依赖 `oxtermis-plugin-api`）。
 
-pub use oxtermis_mcp::{McpServerHandle, run_mcp_server_blocking, spawn_mcp_server_background};
 use oxtermis_plugin_api::{OxTermisPlugin, PluginDescriptor};
 
 pub struct McpPlugin;

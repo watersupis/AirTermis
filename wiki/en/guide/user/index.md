@@ -4,8 +4,8 @@ OxTermis v1.0.0 is a native desktop SSH operations workbench built with **Rust +
 
 ## Getting Started
 
-- [First Connection & File Transfer](./first-connection): Add hosts, configure key/password auth, open terminals and dual-pane SFTP.
-- [Local Shells & Serial](./local-and-serial): Auto-detect PowerShell / CMD / WSL and configure custom local profiles.
+- [First Connection & File Transfer](./first-connection): Add hosts, configure key/password auth, open terminals, tear out standalone SFTP tabs, and use the built-in code editor.
+- [Local Shells & WSL](./local-and-serial): Auto-detect PowerShell / CMD / Git Bash / WSL and configure custom local profiles.
 - [Settings & Data](./settings): Configure themes, terminal options, SFTP transfer policies, MCP server, and SQLite backups.
 - [Features & Plugin Catalog](./features): Full feature matrix, built-in/external plugin list, and versioning rules.
 - [Releases](./releases): Highlights of the v1.0.0 Rust + GPUI rewrite and legacy archive info.

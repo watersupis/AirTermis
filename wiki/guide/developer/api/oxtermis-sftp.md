@@ -6,4 +6,4 @@
 
 | 模块文件 | 行数 | 职责说明 (`//!`) |
 | :--- | ---: | :--- |
-| `apps/oxtermis-sftp/src/main.rs` | 111 | OxTermis 独立 SFTP 文件管理器入口（独立单实例锁，通过 `oxtermis-sftp-ui` 启动）。 |
+| `apps/oxtermis-sftp/src/main.rs` | 35 | OxTermis 独立 SFTP 文件管理器入口（独立单实例锁，通过 `oxtermis-ui` 精简模式启动）。 |

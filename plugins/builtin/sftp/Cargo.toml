@@ -5,5 +5,4 @@ edition.workspace = true
 
 [dependencies]
 oxtermis-plugin-api = { path = "../../../crates/plugin-api" }
-oxtermis-ssh = { path = "../../../crates/ssh" }
 serde_json.workspace = true

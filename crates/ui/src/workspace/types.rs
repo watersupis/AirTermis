@@ -45,7 +45,6 @@ pub(crate) struct SftpClipboardItem {
 }
 
 #[derive(Debug, Clone)]
-#[allow(dead_code)]
 pub(crate) struct SftpState {
     pub host_id: Option<String>,
     pub local_dir: PathBuf,
@@ -62,21 +61,8 @@ pub(crate) struct SftpState {
     pub selected_remote: Option<String>,
     pub remote_sort: (SftpSortField, bool),
     pub search_open: bool,
-    pub mkdir_open: bool,
-    pub new_file_open: bool,
-    pub local_mkdir_open: bool,
-    pub sync_panel_open: bool,
     pub show_hidden: bool,
-    pub transfer_log_open: bool,
-    pub transfer_log: Vec<String>,
     pub filter_input: Entity<TextInput>,
-    pub mkdir_input: Entity<TextInput>,
-    pub new_file_input: Entity<TextInput>,
-    pub local_mkdir_input: Entity<TextInput>,
-    pub preview_file: Option<(String, String)>,
-    pub preview_is_local: bool,
-    pub preview_editing: bool,
-    pub preview_edit_input: Entity<TextInput>,
     pub inline_rename_local: Option<(PathBuf, Entity<TextInput>)>,
     pub inline_rename_remote: Option<(String, Entity<TextInput>)>,
     pub last_local_click: Option<(PathBuf, std::time::Instant)>,
@@ -459,12 +445,6 @@ pub(crate) enum ActiveModal {
         title: String,
         command: String,
         execute_enter: bool,
-    },
-    #[allow(dead_code)]
-    SftpHashToolConfirm {
-        decision: std::sync::Arc<std::sync::atomic::AtomicU8>,
-        message: String,
-        install_failed: bool,
     },
     SftpFileEditor {
         tab_id: usize,

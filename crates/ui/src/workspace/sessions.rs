@@ -100,7 +100,34 @@ impl OxTermisWorkspace {
         opts.scrollback = self.settings.scrollback_lines.max(1000);
         opts.cursor_blink = self.settings.cursor_blink;
         opts.auto_highlight = self.settings.terminal_auto_highlight;
+        opts.copy_on_select = self.settings.copy_on_select;
         opts
+    }
+
+    #[cfg(feature = "full")]
+    fn attach_auto_recording_if_enabled(
+        &self,
+        base_title: &str,
+        view: &Entity<NativeTerminalView>,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.settings.auto_record_sessions {
+            return;
+        }
+        let dir = oxtermis_data_dir().join("recordings");
+        let _ = fs::create_dir_all(&dir);
+        let safe_title: String = base_title
+            .chars()
+            .map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+            .collect();
+        let ts = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let path = dir.join(format!("{safe_title}-{ts}.rec"));
+        if let Ok(file) = fs::File::create(&path) {
+            view.read(cx).set_recording_file(Some(file));
+        }
     }
 
     pub(crate) fn persist_settings(&self) {
@@ -165,9 +192,34 @@ impl OxTermisWorkspace {
                 self.next_tab_id += 1;
 
                 let bcast_router_cb = self.broadcast_router.clone();
+                let ws_weak = cx.entity().downgrade();
+                let base_label_for_title = profile.label.clone();
                 let view = cx.new(|cx| {
                     NativeTerminalView::new(streams.writer, streams.reader, options, cx)
                         .with_resize_callback(resize_cb)
+                        .with_title_callback(move |osc_title, _w, cx| {
+                            let osc_trimmed = osc_title.trim().to_string();
+                            let _ = ws_weak.update(cx, |ws, cx| {
+                                if !ws.settings.show_running_program_in_tab {
+                                    return;
+                                }
+                                if let Some(tab) = ws.tabs.iter_mut().find(|t| t.id == tab_id) {
+                                    tab.title = if osc_trimmed.is_empty()
+                                        || osc_trimmed == base_label_for_title
+                                    {
+                                        base_label_for_title.clone().into()
+                                    } else {
+                                        format!(
+                                            "{} · {}",
+                                            base_label_for_title,
+                                            truncate_ellipsis(&osc_trimmed, 24)
+                                        )
+                                        .into()
+                                    };
+                                    cx.notify();
+                                }
+                            });
+                        })
                         .with_input_callback(move |bytes| {
                             let targets: Vec<std::sync::Arc<dyn Fn(&[u8]) + Send + Sync>> = {
                                 let Ok(guard) = bcast_router_cb.lock() else {
@@ -193,6 +245,7 @@ impl OxTermisWorkspace {
                     guard.writers.insert(tab_id, writer_handle);
                 }
                 view.read(cx).focus_handle().clone().focus(window, cx);
+                self.attach_auto_recording_if_enabled(&profile.label, &view, cx);
 
                 let local_accent = self.local_shell_color(&profile.id);
                 self.tab_opened_at.insert(tab_id, std::time::Instant::now());
@@ -318,16 +371,55 @@ impl OxTermisWorkspace {
         let options = self.current_terminal_options();
         let cols = options.cols as u16;
         let rows = options.rows as u16;
-        let streams = spawn_ssh_session(host.clone(), cols, rows);
+        let extra = self
+            .settings
+            .host_extras
+            .get(&host.id)
+            .cloned()
+            .unwrap_or_default();
+        let idle_secs = (self.settings.idle_disconnect_minutes > 0)
+            .then_some(self.settings.idle_disconnect_minutes as u64 * 60);
+        let ssh_opts = oxtermis_ssh::SshSessionOptions {
+            keepalive_secs: extra.keepalive_secs,
+            idle_timeout_secs: idle_secs,
+            env_vars: extra.env_vars.clone(),
+            auto_reconnect: extra.auto_reconnect,
+        };
+        let streams =
+            oxtermis_ssh::spawn_ssh_session_with_options(host.clone(), cols, rows, ssh_opts);
 
         let tab_id = self.next_tab_id;
         self.next_tab_id += 1;
 
         let resizer = streams.resizer;
         let bcast_router_cb = self.broadcast_router.clone();
+        let ws_weak = cx.entity().downgrade();
+        let base_ssh_title = format!("{}@{}", host.username, host.name);
+        let host_show_cmd = extra.show_running_cmd;
         let view = cx.new(|cx| {
             NativeTerminalView::new(streams.writer, streams.reader, options, cx)
                 .with_resize_callback(move |c, r| resizer(c, r))
+                .with_title_callback(move |osc_title, _w, cx| {
+                    let osc_trimmed = osc_title.trim().to_string();
+                    let _ = ws_weak.update(cx, |ws, cx| {
+                        if !ws.settings.show_running_program_in_tab || !host_show_cmd {
+                            return;
+                        }
+                        if let Some(tab) = ws.tabs.iter_mut().find(|t| t.id == tab_id) {
+                            tab.title = if osc_trimmed.is_empty() || osc_trimmed == base_ssh_title {
+                                base_ssh_title.clone().into()
+                            } else {
+                                format!(
+                                    "{} · {}",
+                                    base_ssh_title,
+                                    truncate_ellipsis(&osc_trimmed, 24)
+                                )
+                                .into()
+                            };
+                            cx.notify();
+                        }
+                    });
+                })
                 .with_input_callback(move |bytes| {
                     let targets: Vec<std::sync::Arc<dyn Fn(&[u8]) + Send + Sync>> = {
                         let Ok(guard) = bcast_router_cb.lock() else {
@@ -353,6 +445,22 @@ impl OxTermisWorkspace {
             guard.writers.insert(tab_id, writer_handle);
         }
         view.read(cx).focus_handle().clone().focus(window, cx);
+        let safe_label_for_rec = format!("{}@{}", host.username, host.name);
+        self.attach_auto_recording_if_enabled(&safe_label_for_rec, &view, cx);
+        if extra.detect_tmux {
+            let v_tmux = view.clone();
+            cx.spawn(async move |_this, cx| {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(1100))
+                    .await;
+                let _ = v_tmux.update(cx, |term, _cx| {
+                    term.send_text(
+                        "if command -v tmux >/dev/null 2>&1; then tmux ls 2>/dev/null || true; fi\n",
+                    );
+                });
+            })
+            .detach();
+        }
 
         let host_accent = parse_hex_color(&host.color, 0x059669);
         self.tab_opened_at.insert(tab_id, std::time::Instant::now());

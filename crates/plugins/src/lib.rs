@@ -3,8 +3,8 @@
 use anyhow::{Context, Result};
 use oxtermis_core::config_dir;
 pub use oxtermis_plugin_api::{
-    HostContext, OxTermisPlugin, PluginCapability, PluginCategory, PluginContribution,
-    PluginDescriptor, PluginInvocationContext, PluginPermission, PluginSlot,
+    OxTermisPlugin, PluginCapability, PluginCategory, PluginContribution, PluginDescriptor,
+    PluginInvocationContext, PluginPermission, PluginSlot,
 };
 pub use oxtermis_plugin_docker_manager as docker_manager;
 pub use oxtermis_plugin_host_monitor as host_monitor;

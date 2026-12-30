@@ -85,14 +85,14 @@ impl OxTermisWorkspace {
         };
         let td_bg = target_dir.clone();
         cx.spawn(async move |this, cx| {
-            let names = cx
-                .background_executor()
-                .spawn(async move {
-                    sftp_list_dir(&host, &td_bg)
-                        .map(|entries| entries.into_iter().map(|e| e.name).collect())
-                        .unwrap_or_default()
-                })
-                .await;
+            let names: std::collections::HashSet<String> = oxtermis_ssh::spawn_sftp(async move {
+                oxtermis_ssh::sftp::sftp_list_dir_async(&host, &td_bg)
+                    .await
+                    .map(|entries| entries.into_iter().map(|e| e.name).collect())
+                    .unwrap_or_default()
+            })
+            .await
+            .unwrap_or_default();
             let _ = this.update(cx, |this, cx| {
                 this.sftp_dispatch_conflict_or_run(
                     tab_id,
@@ -107,9 +107,9 @@ impl OxTermisWorkspace {
         .detach();
     }
 
-    pub(crate) fn sftp_resolve_conflict_all(
+    fn sftp_execute_resolved_conflicts(
         &mut self,
-        resolution: ConflictResolution,
+        override_all: Option<ConflictResolution>,
         cx: &mut Context<Self>,
     ) {
         let modal = std::mem::replace(&mut self.modal, ActiveModal::None);
@@ -130,7 +130,10 @@ impl OxTermisWorkspace {
             .map(|it| it.dst_path.clone())
             .collect();
         for c in conflicts {
-            match resolution {
+            let decision = override_all
+                .or(c.resolution)
+                .unwrap_or(ConflictResolution::Skip);
+            match decision {
                 ConflictResolution::Replace => {
                     used_dsts.insert(c.item.dst_path.clone());
                     non_conflicts.push(c.item);
@@ -164,57 +167,16 @@ impl OxTermisWorkspace {
         self.sftp_run_transfer_batch(tab_id, direction, target_dir, non_conflicts, cx);
     }
 
+    pub(crate) fn sftp_resolve_conflict_all(
+        &mut self,
+        resolution: ConflictResolution,
+        cx: &mut Context<Self>,
+    ) {
+        self.sftp_execute_resolved_conflicts(Some(resolution), cx);
+    }
+
     pub(crate) fn sftp_apply_conflict_decisions(&mut self, cx: &mut Context<Self>) {
-        let modal = std::mem::replace(&mut self.modal, ActiveModal::None);
-        let ActiveModal::SftpConflict {
-            tab_id,
-            direction,
-            target_dir,
-            mut non_conflicts,
-            conflicts,
-            ..
-        } = modal
-        else {
-            return;
-        };
-        let is_remote_dst = direction.is_remote_dst();
-        let mut used_dsts: std::collections::HashSet<String> = non_conflicts
-            .iter()
-            .map(|it| it.dst_path.clone())
-            .collect();
-        for c in conflicts {
-            match c.resolution.unwrap_or(ConflictResolution::Skip) {
-                ConflictResolution::Replace => {
-                    used_dsts.insert(c.item.dst_path.clone());
-                    non_conflicts.push(c.item);
-                }
-                ConflictResolution::Skip => {}
-                ConflictResolution::RenameCopy => {
-                    let mut it = c.item;
-                    let mut cand = make_copy_path(&it.dst_path, is_remote_dst);
-                    while used_dsts.contains(&cand)
-                        || (!is_remote_dst && PathBuf::from(&cand).exists())
-                    {
-                        cand = make_copy_path(&cand, is_remote_dst);
-                    }
-                    it.dst_path = cand.clone();
-                    used_dsts.insert(cand);
-                    it.name = it
-                        .dst_path
-                        .rsplit(['/', '\\'])
-                        .next()
-                        .unwrap_or(&it.name)
-                        .to_string();
-                    non_conflicts.push(it);
-                }
-            }
-        }
-        if non_conflicts.is_empty() {
-            self.push_toast(ToastLevel::Info, "已跳过所有冲突文件", "没有需要处理的文件", cx);
-            cx.notify();
-            return;
-        }
-        self.sftp_run_transfer_batch(tab_id, direction, target_dir, non_conflicts, cx);
+        self.sftp_execute_resolved_conflicts(None, cx);
     }
 
     pub(crate) fn sftp_run_transfer_batch(
@@ -285,7 +247,10 @@ impl OxTermisWorkspace {
             SftpTransferDirection::Upload | SftpTransferDirection::Download
         ) && self.settings.sftp.verify_upload_sha256;
         let verify_uploads = direction == SftpTransferDirection::Upload && verify_sha;
-        let helper_path = self.sftp_hash_helpers.get(&host.id).cloned();
+        let helper_path = {
+            let trimmed = self.settings.sftp.sha256_helper_path.trim();
+            (!trimmed.is_empty()).then(|| PathBuf::from(trimmed))
+        };
         let sha_verified_ok = Arc::new(AtomicBool::new(false));
         let sha_missing_cmd: Arc<std::sync::Mutex<Option<String>>> =
             Arc::new(std::sync::Mutex::new(None));

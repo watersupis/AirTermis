@@ -6,10 +6,10 @@
 
 | Module | Lines | Description (`//!`) |
 | :--- | ---: | :--- |
-| `plugins/builtin/sftp/src/lib.rs` | 23 | 内置 SFTP 文件管理插件清单与核心能力重导出。 |
+| `plugins/builtin/sftp/src/lib.rs` | 14 | 内置 SFTP 文件管理插件清单声明（零运行时耦合，仅依赖 `oxtermis-plugin-api`）。 |
 
 ## Type Summary
 
 | Kind | Name | Source | Description |
 | :--- | :--- | :--- | :--- |
-| `struct` | **`SftpPlugin`** | `lib.rs:14` | — |
+| `struct` | **`SftpPlugin`** | `lib.rs:5` | — |

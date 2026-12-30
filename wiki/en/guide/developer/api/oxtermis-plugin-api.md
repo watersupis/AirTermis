@@ -6,7 +6,7 @@
 
 | Module | Lines | Description (`//!`) |
 | :--- | ---: | :--- |
-| `crates/plugin-api/src/lib.rs` | 176 | OxTermis 插件契约定义：插件清单 `PluginManifest`、能力枚举 `PluginCapability`、权限模型 `PluginPermission` 与声明式 UI 插槽 `PluginSlot`。 |
+| `crates/plugin-api/src/lib.rs` | 170 | OxTermis 插件契约定义：插件清单 `PluginManifest`、能力枚举 `PluginCapability`、权限模型 `PluginPermission` 与声明式 UI 插槽 `PluginSlot`。 |
 
 ## Type Summary
 
@@ -18,9 +18,8 @@
 | `enum` | **`PluginSlot`** | `lib.rs:67` | Generic UI extension slots that any external or built-in plugin can contribute to via `plugin.json` without hardcoding anything in the host UI framework. |
 | `struct` | **`PluginContribution`** | `lib.rs:90` | A declarative UI contribution registered by a plugin in `plugin.json`. |
 | `struct` | **`PluginInvocationContext`** | `lib.rs:116` | Safe, non-secret runtime context passed to a plugin invocation (never contains credentials). |
-| `trait` | **`HostContext`** | `lib.rs:126` | Permission-checked gateway through which plugins request host services. |
-| `struct` | **`PluginDescriptor`** | `lib.rs:133` | 插件完整元数据清单（含版本、权限、能力、插槽与入口命令）。 |
-| `trait` | **`OxTermisPlugin`** | `lib.rs:166` | Unified Rust trait implemented by every built-in and external OxTermis plugin crate. |
+| `struct` | **`PluginDescriptor`** | `lib.rs:127` | 插件完整元数据清单（含版本、权限、能力、插槽与入口命令）。 |
+| `trait` | **`OxTermisPlugin`** | `lib.rs:160` | Unified Rust trait implemented by every built-in and external OxTermis plugin crate. |
 
 ## Field & Variant Summary
 

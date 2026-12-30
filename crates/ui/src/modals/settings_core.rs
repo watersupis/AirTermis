@@ -330,21 +330,8 @@ impl OxTermisWorkspace {
                 ),
             ))
             .child(setting_row(
-                "意外退出恢复提示",
-                "意外关闭后提示重新打开未正常关闭的会话",
-                theme,
-                toggle_switch("sw-crash", self.settings.crash_recovery_prompt, theme).on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|this, _ev, _window, cx| {
-                        this.settings.crash_recovery_prompt = !this.settings.crash_recovery_prompt;
-                        this.persist_settings();
-                        cx.notify();
-                    }),
-                ),
-            ))
-            .child(setting_row(
                 "在标签标题中显示运行程序",
-                "在标签标题、提示和状态栏中显示前台程序名称",
+                "根据终端 OSC 标题在标签页上动态附加当前前台程序/目录摘要",
                 theme,
                 toggle_switch("sw-prog", self.settings.show_running_program_in_tab, theme)
                     .on_mouse_down(
@@ -357,43 +344,18 @@ impl OxTermisWorkspace {
                         }),
                     ),
             ))
-            .child(setting_row(
-                "关闭时确认",
-                "关闭仍有活动会话的窗口前进行确认",
-                theme,
-                toggle_switch("sw-close", self.settings.confirm_on_close, theme).on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|this, _ev, _window, cx| {
-                        this.settings.confirm_on_close = !this.settings.confirm_on_close;
-                        this.persist_settings();
-                        cx.notify();
-                    }),
-                ),
-            ))
-            .child(
-                div()
-                    .pt(px(8.0))
-                    .text_size(px(11.0))
-                    .text_color(rgb(theme.text_muted))
-                    .child("协议"),
-            )
-            .child(setting_row(
-                "启用 Telnet / 原始 TCP",
-                "显示用于网络设备和原始 TCP 服务的快速连接选项",
-                theme,
-                toggle_switch("sw-telnet", self.settings.enable_telnet, theme).on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|this, _ev, _window, cx| {
-                        this.settings.enable_telnet = !this.settings.enable_telnet;
-                        this.persist_settings();
-                        cx.notify();
-                    }),
-                ),
-            ))
     }
 
     pub(super) fn render_settings_security(&self, theme: &AppTheme, cx: &mut Context<Self>) -> Div {
-        let ttl = self.settings.credential_cache_ttl_minutes;
+        let vault_exists = config_dir().join(".vault.key").is_file();
+        let known_hosts_path = config_dir().join("known_hosts.json");
+        let trusted_count = std::fs::read_to_string(&known_hosts_path)
+            .ok()
+            .and_then(|raw| {
+                serde_json::from_str::<std::collections::HashMap<String, String>>(&raw).ok()
+            })
+            .map(|m| m.len())
+            .unwrap_or(0);
         div()
             .flex()
             .flex_col()
@@ -402,49 +364,10 @@ impl OxTermisWorkspace {
                 div()
                     .text_size(px(11.0))
                     .text_color(rgb(theme.text_muted))
-                    .child("认证"),
+                    .child("本地加密与主机公钥校验"),
             )
-            .child(setting_row(
-                "凭据缓存",
-                "在主进程内存中缓存 SSH 密码用于重连（永不写入磁盘）",
-                theme,
-                toggle_switch("sw-cred-cache", self.settings.credential_cache_enabled, theme)
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _ev, _window, cx| {
-                            this.settings.credential_cache_enabled =
-                                !this.settings.credential_cache_enabled;
-                            this.persist_settings();
-                            cx.notify();
-                        }),
-                    ),
-            ))
-            .child(setting_row(
-                "缓存超时（分钟）",
-                "缓存的凭据在此不活动时间后自动过期",
-                theme,
-                stepper_box(
-                    "ttl-dec",
-                    "ttl-inc",
-                    format!("{ttl} 分钟"),
-                    theme,
-                    cx.listener(|this, _ev, _window, cx| {
-                        this.settings.credential_cache_ttl_minutes =
-                            this.settings.credential_cache_ttl_minutes.saturating_sub(5).max(5);
-                        this.persist_settings();
-                        cx.notify();
-                    }),
-                    cx.listener(|this, _ev, _window, cx| {
-                        this.settings.credential_cache_ttl_minutes =
-                            (this.settings.credential_cache_ttl_minutes + 5).min(240);
-                        this.persist_settings();
-                        cx.notify();
-                    }),
-                ),
-            ))
             .child(
                 div()
-                    .mt(px(6.0))
                     .p(px(12.0))
                     .rounded(px(8.0))
                     .bg(rgb(theme.bg_surface))
@@ -453,14 +376,64 @@ impl OxTermisWorkspace {
                     .flex()
                     .flex_col()
                     .gap(px(4.0))
-                    .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).child("纯 Rust 传输加密与本地数据库"))
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(theme.text_primary))
+                            .child(if vault_exists {
+                                "本地凭据加密存储已启用（SHA-256-CTR + MAC 校验）"
+                            } else {
+                                "本地凭据加密存储就绪（首次保存密码/私钥口令时自动生成本地密钥）"
+                            }),
+                    )
                     .child(
                         div()
                             .text_size(px(11.0))
                             .text_color(rgb(theme.text_muted))
-                            .child(format!("SQLite WAL: {}", db_path().display())),
+                            .child(format!(
+                                "SSH 密码与私钥口令在 SQLite 中以 enc:v1 密文形式存储 · 数据库: {}",
+                                db_path().display()
+                            )),
                     ),
             )
+            .child(setting_row(
+                "SSH 服务端公钥首次信任校验 (TOFU)",
+                &format!(
+                    "已记录 {} 台主机的 SHA-256 公钥指纹；若服务端公钥异常变更将自动阻断连接防中间人攻击",
+                    trusted_count
+                ),
+                theme,
+                div()
+                    .id("sec-clear-known-hosts")
+                    .px(px(10.0))
+                    .py(px(5.0))
+                    .rounded(px(6.0))
+                    .bg(rgb(theme.bg_canvas))
+                    .border_1()
+                    .border_color(rgb(theme.border))
+                    .text_xs()
+                    .text_color(rgb(theme.text_primary))
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(rgb(theme.bg_hover)))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _ev, _w, cx| {
+                            for h in &this.ssh_hosts {
+                                oxtermis_ssh::forget_known_host(h);
+                            }
+                            let _ = std::fs::remove_file(config_dir().join("known_hosts.json"));
+                            this.push_toast(
+                                crate::toast::ToastLevel::Info,
+                                "已重置主机公钥指纹",
+                                "下次连接各 SSH 主机时将重新记录并信任其最新公钥",
+                                cx,
+                            );
+                            cx.notify();
+                        }),
+                    )
+                    .child("重置已信任指纹"),
+            ))
     }
 
     pub(super) fn render_settings_terminal(&self, theme: &AppTheme, cx: &mut Context<Self>) -> Div {
@@ -521,12 +494,24 @@ impl OxTermisWorkspace {
                     format!("{fs:.0} px"),
                     theme,
                     cx.listener(|this, _ev, _window, cx| {
-                        this.settings.font_size = (this.settings.font_size - 1.0).max(10.0);
+                        let sz = (this.settings.font_size - 1.0).max(10.0);
+                        this.settings.font_size = sz;
+                        for tab in &this.tabs {
+                            if let crate::workspace::TabBody::Terminal { view, .. } = &tab.body {
+                                view.update(cx, |v, cx| v.set_font_size(sz, cx));
+                            }
+                        }
                         this.persist_settings();
                         cx.notify();
                     }),
                     cx.listener(|this, _ev, _window, cx| {
-                        this.settings.font_size = (this.settings.font_size + 1.0).min(24.0);
+                        let sz = (this.settings.font_size + 1.0).min(24.0);
+                        this.settings.font_size = sz;
+                        for tab in &this.tabs {
+                            if let crate::workspace::TabBody::Terminal { view, .. } = &tab.body {
+                                view.update(cx, |v, cx| v.set_font_size(sz, cx));
+                            }
+                        }
                         this.persist_settings();
                         cx.notify();
                     }),
@@ -542,14 +527,28 @@ impl OxTermisWorkspace {
                     format!("{lh:.2}"),
                     theme,
                     cx.listener(|this, _ev, _window, cx| {
-                        let next = ((this.settings.line_height - 0.05) * 20.0).round() / 20.0;
-                        this.settings.line_height = next.clamp(1.00, 1.80);
+                        let next =
+                            (((this.settings.line_height - 0.05) * 20.0).round() / 20.0)
+                                .clamp(1.00, 1.80);
+                        this.settings.line_height = next;
+                        for tab in &this.tabs {
+                            if let crate::workspace::TabBody::Terminal { view, .. } = &tab.body {
+                                view.update(cx, |v, cx| v.set_line_height(next, cx));
+                            }
+                        }
                         this.persist_settings();
                         cx.notify();
                     }),
                     cx.listener(|this, _ev, _window, cx| {
-                        let next = ((this.settings.line_height + 0.05) * 20.0).round() / 20.0;
-                        this.settings.line_height = next.clamp(1.00, 1.80);
+                        let next =
+                            (((this.settings.line_height + 0.05) * 20.0).round() / 20.0)
+                                .clamp(1.00, 1.80);
+                        this.settings.line_height = next;
+                        for tab in &this.tabs {
+                            if let crate::workspace::TabBody::Terminal { view, .. } = &tab.body {
+                                view.update(cx, |v, cx| v.set_line_height(next, cx));
+                            }
+                        }
                         this.persist_settings();
                         cx.notify();
                     }),
@@ -629,7 +628,13 @@ impl OxTermisWorkspace {
                 toggle_switch("sw-copysel", self.settings.copy_on_select, theme).on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _ev, _window, cx| {
-                        this.settings.copy_on_select = !this.settings.copy_on_select;
+                        let enabled = !this.settings.copy_on_select;
+                        this.settings.copy_on_select = enabled;
+                        for tab in &this.tabs {
+                            if let crate::workspace::TabBody::Terminal { view, .. } = &tab.body {
+                                view.update(cx, |v, cx| v.set_copy_on_select(enabled, cx));
+                            }
+                        }
                         this.persist_settings();
                         cx.notify();
                     }),

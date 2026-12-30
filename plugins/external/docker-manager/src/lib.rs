@@ -71,8 +71,18 @@ pub fn fetch_containers(
     Ok(list)
 }
 
-pub fn fetch_docker_containers(host: &SshHostEntry) -> Result<Vec<DockerContainer>> {
-    fetch_containers(host, ContainerRuntime::Docker)
+fn validate_container_id(container_id: &str) -> Result<&str> {
+    let trimmed = container_id.trim();
+    if trimmed.is_empty()
+        || trimmed.len() > 128
+        || trimmed.starts_with('-')
+        || !trimmed
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
+    {
+        anyhow::bail!("Invalid container identifier: {container_id}");
+    }
+    Ok(trimmed)
 }
 
 pub fn container_action(
@@ -81,14 +91,15 @@ pub fn container_action(
     container_id: &str,
     action: &str,
 ) -> Result<String> {
+    let safe_id = validate_container_id(container_id)?;
     let safe_action = match action {
         "start" | "stop" | "restart" => action,
         _ => anyhow::bail!("Unsupported container action: {}", action),
     };
     let cli = runtime.cli();
-    let out = exec_ssh_command(host, &format!("{cli} {safe_action} {container_id}"), 20)?;
+    let out = exec_ssh_command(host, &format!("{cli} {safe_action} -- {safe_id}"), 20)?;
     if out.exit_code == 0 {
-        Ok(format!("{cli} {safe_action} {container_id} ok"))
+        Ok(format!("{cli} {safe_action} {safe_id} ok"))
     } else {
         anyhow::bail!("{}", out.stderr.trim())
     }
@@ -100,10 +111,11 @@ pub fn fetch_container_logs(
     container_id: &str,
     tail: usize,
 ) -> Result<String> {
+    let safe_id = validate_container_id(container_id)?;
     let cli = runtime.cli();
     let out = exec_ssh_command(
         host,
-        &format!("{cli} logs --tail {tail} {container_id} 2>&1"),
+        &format!("{cli} logs --tail {tail} -- {safe_id} 2>&1"),
         15,
     )?;
     if out.exit_code == 0 {
@@ -111,10 +123,6 @@ pub fn fetch_container_logs(
     } else {
         anyhow::bail!("{}", out.stdout.trim())
     }
-}
-
-pub fn docker_action(host: &SshHostEntry, container_id: &str, action: &str) -> Result<String> {
-    container_action(host, ContainerRuntime::Docker, container_id, action)
 }
 
 pub struct DockerManagerPlugin;
@@ -125,5 +133,20 @@ impl OxTermisPlugin for DockerManagerPlugin {
             .expect("valid docker-manager plugin.json");
         desc.builtin = false;
         desc
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_shell_metacharacters_and_flag_injection_in_container_id() {
+        assert!(validate_container_id("nginx_prod-1.0").is_ok());
+        assert!(validate_container_id("a1b2c3d4e5f6").is_ok());
+        assert!(validate_container_id("").is_err());
+        assert!(validate_container_id("--privileged").is_err());
+        assert!(validate_container_id("web; rm -rf /").is_err());
+        assert!(validate_container_id("$(whoami)").is_err());
     }
 }

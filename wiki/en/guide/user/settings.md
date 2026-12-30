@@ -2,28 +2,42 @@
 
 ## Data Directory Layout
 
-OxTermis (Rust + GPUI) stores configuration and persistent state under `~/.oxtermis/`:
+OxTermis stores all configuration and persistent state under `~/.oxtermis/` (automatically migrating legacy `~/.hypershell` data once on first launch):
 
 | File / Directory | Purpose |
 | --- | --- |
-| `~/.oxtermis/oxtermis.db` | SQLite database: SSH host entries, connection history, cached host system properties, and global system logs |
-| `~/.oxtermis/settings.json` | Global `AppSettings` (theme, terminal font, SFTP settings, MCP settings, `host_extras`, `custom_local_profiles`) |
+| `~/.oxtermis/oxtermis.db` | SQLite WAL database: global `AppSettings` (`settings` table), encrypted SSH host credentials (`hosts` table), connection history (auto-pruned to latest 2,000 rows), cached host properties, tunnels, and global system logs (auto-pruned to latest 5,000 rows) |
+| `~/.oxtermis/.vault.key` | Local 256-bit master key (`0600` on Unix) sealing SQLite `password` & `passphrase` fields (`enc:v1` SHA-256-CTR + MAC) |
+| `~/.oxtermis/known_hosts.json` | TOFU SSH server public key SHA-256 fingerprints |
 | `~/.oxtermis/sftp_bookmarks.json` | Local and remote SFTP bookmarks |
 | `~/.oxtermis/workspaces.json` | Saved multi-session workspace presets |
+| `~/.oxtermis/handoff/` | Atomic cross-process SFTP tab handoff queue |
 | `~/.oxtermis/plugins/` | User-installed external `.hsplugin` packages |
-| `~/.oxtermis/backups/` | Default local backup directory for SFTP backup-before-delete (configurable in SFTP settings) |
+| `~/.oxtermis/backups/` | Manual SQLite backups, scheduled auto-backups (`oxtermis-auto-backup-*.db`, max 5 retained), and SFTP backup-before-delete archives |
 
 ## Key Settings
 
-### SFTP Settings
-- **Initial Directories**: Configure default local and remote directories automatically opened when launching a new dual-pane SFTP tab (leave empty for default home / `/`).
-- **File Browser**: Multi-tab per host toggle, show hidden files, and connection pool keepalive interval.
-- **Transfers**: Max concurrent transfers (1–4), resume support, chunk size, and auto-hide completed transfer popups.
-- **Backup Directory**: Local path where remote items are archived before deletion.
-- **File Type Mappings**: Customizable bilingual (Chinese / English) file type labels by extension.
+### General, Appearance & Terminal
+- **General**: Interface language (ZH/EN), session recovery prompt, and dynamic OSC running-program tab titles.
+- **Appearance**: 15 app themes decoupled from 7 built-in ANSI terminal themes + 20-color custom terminal theme editor (`Cursor Accent`).
+- **Terminal**: Auto session recording, idle auto-disconnect timeout, font size (10–24 px, synced live to open tabs), line height (1.00–1.80, synced live), cursor blink, client-side prompt/log auto-highlight, scrollback buffer (5,000–50,000 lines), and copy-on-select.
 
-### MCP Settings
-- **Enable Local MCP Server**: Start/stop the native HTTP MCP server; top status card shows live state and bound address.
-- **Allow WSL / LAN Access (`0.0.0.0`)**: Bind to `0.0.0.0` (Bearer token required) so WSL2 and LAN CLIs can connect directly.
-- **Port & Access Token**: Customize port (`1024–65535`) with instant server restart; reveal, copy, or reset the access token.
-- **Permissions**: Independently toggle remote command execution (`exec_command`), local shell execution, remote file read/download, and remote file write/upload.
+### Security
+- **Encrypted Local Credential Vault**: Shows live `.vault.key` / `enc:v1` encryption status for saved passwords and passphrases.
+- **SSH Server Public Key Verification (TOFU)**: Displays the count of trusted hosts in `known_hosts.json` and provides a one-click **Reset Trusted Fingerprints** action.
+
+### SFTP
+- **Initial Directories**: Default local and remote directories opened for new SFTP tabs.
+- **File Browser**: Multi-tab per host, show hidden files, and live connection-pool keepalive interval.
+- **Transfers**: Max concurrent transfers (1–4), non-blocking post-transfer SHA-256 verification, optional temporary `sha256sum` helper binary, resume support, chunk size (64–1024 KB), and auto-hide completed transfers.
+- **Backup Directory & File Type Mappings**: Local archive directory for backup-before-delete and customizable bilingual extension labels.
+
+### MCP
+- **Enable Local MCP Server**: Start/stop the native HTTP MCP server with live status and spinning refresh/restart control.
+- **Allow WSL / LAN Access (`0.0.0.0`)**: Binds `0.0.0.0`; non-loopback bindings strictly require a non-empty `Authorization: Bearer <token>` (constant-time check).
+- **Port, Token & Permissions**: Custom port (`1024–65535`), token reveal/copy/reset, and granular read/write/exec toggles.
+- **Command Denylist (`denied_commands`)**: Tag-chip editor with 11 built-in defaults (whitespace-normalized) enforced on both remote and local execution.
+
+### Backup & Updates / About
+- **Manual & Scheduled Auto-Backup**: One-click SQLite hot backup/restore plus configurable auto-backup intervals (1/6/12/24/72h) retaining up to **5** auto-backups without touching manual backups.
+- **Updates & About**: Unified page showing version info, GitHub release check, and complete open-source component licenses.

@@ -1,15 +1,22 @@
-# Local Terminal and Serial
+# Local Shells and WSL
 
-Local Terminal and Serial are optional built-in plugins. Enable them under **Settings > Plugins** and restart when prompted. Once connected, their terminal tabs are managed by the same workspace layout as SSH sessions.
+Local Terminal is provided by the built-in `local-terminal` plugin and can be toggled in **Plugins** (restart when prompted). Local shell tabs share the same split-pane layout, themes, Quick Search, and session recording features as SSH sessions.
 
-## Local terminal
+## Auto-Discovery & Sidebar Controls
 
-After enabling Local Terminal, the sidebar lists available shell profiles. Windows can detect Windows PowerShell, PowerShell, Command Prompt, Git Bash, and WSL distributions. Other platforms try to detect the system's default shell. Double-click a profile to open a session. Rescan from the sidebar after installing a WSL distribution or shell.
+When `local-terminal` is enabled, the **Local** section in the left sidebar automatically discovers available shells:
+- **Windows**: PowerShell 7 (`pwsh.exe`), Windows PowerShell (`powershell.exe`), Command Prompt (`cmd.exe`), Git Bash, and all installed WSL distributions (automatically filtering internal Docker Desktop data distros).
+- **Linux / macOS**: `zsh`, `bash`, and POSIX `/bin/sh`.
 
-When adding or editing a profile, configure its display name, executable, arguments, starting directory, icon/color, and environment variables. Custom environment variables are passed to the shell launched by that profile; take care when changing variables such as `PATH`, `HOME`, and `USERPROFILE`. User edits to detected profiles are preserved when rescanning. Hidden detected entries can be restored from the sidebar's hidden-items view. If an executable is unavailable, fix its path or install the corresponding shell.
+The icon toolbar on the right of the **Local** header provides:
+- **New (`+`)**: Create a custom local shell profile.
+- **Rescan (spinning refresh icon)**: Re-detect newly installed shells or WSL distros on demand.
+- **Show / Hide Hidden Items**: Restore previously hidden auto-detected entries.
 
-## Serial terminal
+## Custom Local Profiles
 
-After enabling Serial, add a serial profile from the sidebar. Select the device port and set the baud rate, data bits, stop bits, parity, and flow control according to the device documentation. Both ends must use matching parameters or output may be garbled and communication may fail. Refresh the port list when needed. Enable local echo only when the device requires it to avoid duplicate characters. DTR/RTS are for devices that require those control lines; if unsure, keep the device's expected defaults.
+When adding or editing a profile, you can configure its display name, executable path, arguments, **starting working directory**, icon/color, and **custom environment variables**. Both the starting directory and custom environment variables are injected directly into the spawned PTY (ConPTY / Unix PTY); take care when overriding system variables such as `PATH`, `HOME`, or `USERPROFILE`.
 
-Save the profile and open its session from the sidebar. If the port is missing, confirm that the device is connected, the operating-system driver is working, and no other program has claimed the port. For USB-to-serial adapters, verify that the selected port belongs to the intended device.
+## Integration with SFTP Local Pane
+
+Right-clicking any file, folder, or blank area in the SFTP local pane and hovering **Open Terminal Here ▸** expands a flyout menu listing all enabled local shells, launching the selected shell directly in that folder.

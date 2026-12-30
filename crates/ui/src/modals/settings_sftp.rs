@@ -5,8 +5,7 @@ use super::*;
 impl OxTermisWorkspace {
     pub(super) fn render_settings_sftp(&self, theme: &AppTheme, cx: &mut Context<Self>) -> Div {
         let ka = self.settings.sftp_keepalive_secs;
-        let fc = self.settings.sftp_file_concurrency;
-        let ct = self.settings.sftp_chunk_threads;
+        let fc = self.settings.sftp.max_concurrent_transfers.clamp(1, 4) as u8;
         let local_init_for_browse = self.sftp_default_local_dir_input.clone();
         div()
             .flex()
@@ -183,6 +182,7 @@ impl OxTermisWorkspace {
                     cx,
                     |this, val, cx| {
                         this.settings.sftp_keepalive_secs = val;
+                        oxtermis_ssh::set_sftp_keepalive_secs(val);
                         this.persist_settings();
                         cx.notify();
                     },
@@ -235,7 +235,7 @@ impl OxTermisWorkspace {
             ))
             .child(setting_row(
                 "临时 SHA-256 程序",
-                "选择可信且适配远端系统/CPU 的 sha256sum 兼容程序；首次提示中授权后临时上传，用后删除",
+                "可选：选择适配远端系统/CPU 的 sha256sum 兼容程序；开启校验后上传时自动临时投递至远端 0700 私有目录，校验完毕立即清理",
                 theme,
                 div().flex().gap(px(6.0))
                     .child(div().id("sftp-sha256-browse").px(px(9.0)).py(px(5.0))
@@ -263,7 +263,6 @@ impl OxTermisWorkspace {
                         .text_xs().text_color(rgb(theme.text_primary))
                         .on_mouse_down(MouseButton::Left, cx.listener(|this, _ev, _w, cx| {
                             this.settings.sftp.sha256_helper_path.clear();
-                            this.sftp_hash_helpers.clear();
                             this.persist_settings();
                             cx.notify();
                         })).child("清除")),
@@ -302,23 +301,6 @@ impl OxTermisWorkspace {
                     cx,
                     |this, val, cx| {
                         this.settings.sftp.chunk_size_kb = val;
-                        this.persist_settings();
-                        cx.notify();
-                    },
-                ),
-            ))
-            .child(setting_row(
-                "传输线程数",
-                "单个大文件分片并行传输线程数",
-                theme,
-                self.render_select_dropdown(
-                    "cycle-sftp-ct",
-                    ct,
-                    vec![(1u8, "1 线程"), (2, "2 线程"), (4, "4 线程")],
-                    theme,
-                    cx,
-                    |this, val, cx| {
-                        this.settings.sftp_chunk_threads = val;
                         this.persist_settings();
                         cx.notify();
                     },

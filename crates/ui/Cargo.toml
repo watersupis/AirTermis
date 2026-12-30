@@ -5,7 +5,7 @@ edition.workspace = true
 
 [features]
 default = ["full"]
-full = ["dep:oxtermis-plugins", "dep:oxtermis-terminal", "dep:portable-pty"]
+full = ["dep:oxtermis-mcp", "dep:oxtermis-plugins", "dep:oxtermis-terminal", "dep:portable-pty"]
 
 [dependencies]
 anyhow.workspace = true
@@ -15,6 +15,8 @@ dirs.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
 oxtermis-core = { path = "../core" }
+oxtermis-mcp = { path = "../mcp", optional = true }
+oxtermis-plugin-api = { path = "../plugin-api" }
 oxtermis-plugins = { path = "../plugins", optional = true }
 oxtermis-ssh = { path = "../ssh" }
 oxtermis-storage = { path = "../storage" }

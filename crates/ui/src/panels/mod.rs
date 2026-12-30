@@ -267,31 +267,6 @@ pub(super) fn render_line_chart_card(
         )
 }
 
-#[allow(dead_code)]
-pub(super) fn progress_bar(percent: f32, theme: &AppTheme) -> Div {
-    let clamped = percent.clamp(0.0, 100.0);
-    let fill_color = if clamped >= 85.0 {
-        theme.danger
-    } else if clamped >= 60.0 {
-        theme.warning
-    } else {
-        theme.success
-    };
-    div()
-        .h(px(6.0))
-        .w_full()
-        .rounded(px(99.0))
-        .bg(rgb(theme.bg_hover))
-        .overflow_hidden()
-        .child(
-            div()
-                .h_full()
-                .w(gpui::relative(clamped / 100.0))
-                .rounded(px(99.0))
-                .bg(rgb(fill_color)),
-        )
-}
-
 pub(super) fn pill_button(
     id: impl Into<gpui::ElementId>,
     label: &str,

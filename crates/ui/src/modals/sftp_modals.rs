@@ -1,85 +1,8 @@
-//! SFTP 专用弹窗：远程属性与权限修改、删前备份确认、文件冲突决策与哈希校验工具安装确认。
+//! SFTP 专用弹窗：远程属性与权限修改、删前备份确认与文件冲突决策。
 
 use super::*;
 
 impl OxTermisWorkspace {
-    pub(super) fn render_sftp_hash_tool_confirm_modal(
-        &self,
-        decision: std::sync::Arc<std::sync::atomic::AtomicU8>,
-        message: &str,
-        install_failed: bool,
-        theme: &AppTheme,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        use std::sync::atomic::Ordering;
-        let skip = decision.clone();
-        let install = decision.clone();
-        let mut actions = div().flex().justify_end().gap(px(8.0))
-            .child(div().id("sftp-hash-skip").px(px(12.0)).py(px(7.0))
-                .rounded(px(6.0)).cursor_pointer().bg(rgb(theme.bg_hover))
-                .text_color(rgb(theme.text_primary)).text_xs()
-                .on_mouse_down(MouseButton::Left, cx.listener(move |this, _ev, _w, cx| {
-                    skip.store(2, Ordering::Release);
-                    this.modal = ActiveModal::None;
-                    cx.notify();
-                })).child("暂不配置"));
-        if !install_failed {
-            actions = actions.child(div().id("sftp-hash-install").px(px(12.0)).py(px(7.0))
-                .rounded(px(6.0)).cursor_pointer().bg(rgb(theme.accent))
-                .text_color(rgb(theme.bg_canvas)).text_xs()
-                .on_mouse_down(MouseButton::Left, cx.listener(move |this, _ev, _w, cx| {
-                    install.store(1, Ordering::Release);
-                    this.modal = ActiveModal::None;
-                    cx.notify();
-                })).child("尝试安装"));
-        }
-        actions = actions.child(div().id("sftp-hash-helper").px(px(12.0)).py(px(7.0))
-            .rounded(px(6.0)).cursor_pointer().bg(rgb(theme.bg_hover))
-            .text_color(rgb(theme.text_primary)).text_xs()
-            .on_mouse_down(MouseButton::Left, cx.listener(move |this, _ev, _w, cx| {
-                if !this.settings.sftp.sha256_helper_path.trim().is_empty() {
-                    decision.store(3, Ordering::Release);
-                    this.modal = ActiveModal::None;
-                    cx.notify();
-                    return;
-                }
-                let rx = cx.prompt_for_paths(PathPromptOptions {
-                    files: true, directories: false, multiple: false,
-                    prompt: Some("选择可信、适配远端系统的 sha256sum 程序并允许临时上传".into()),
-                });
-                let decision = decision.clone();
-                cx.spawn(async move |this, cx| {
-                    if let Ok(Ok(Some(paths))) = rx.await {
-                        if let Some(path) = paths.first() {
-                            let _ = this.update(cx, |this, cx| {
-                                if !matches!(&this.modal, ActiveModal::SftpHashToolConfirm { decision: d, .. } if std::sync::Arc::ptr_eq(d, &decision)) {
-                                    return;
-                                }
-                                this.settings.sftp.sha256_helper_path = path.display().to_string();
-                                this.persist_settings();
-                                decision.store(3, Ordering::Release);
-                                this.modal = ActiveModal::None;
-                                cx.notify();
-                            });
-                        }
-                    }
-                }).detach();
-            })).child(if self.settings.sftp.sha256_helper_path.trim().is_empty() {
-                "选择并允许临时程序"
-            } else { "允许临时程序" }));
-        div().w(px(540.0)).p(px(18.0)).rounded(px(12.0))
-            .bg(rgb(theme.bg_surface)).border_1().border_color(rgb(theme.border))
-            .shadow_lg().flex().flex_col().gap(px(12.0))
-            .on_mouse_down(MouseButton::Left, |_ev, _w, cx| cx.stop_propagation())
-            .child(div().text_sm().font_weight(FontWeight::SEMIBOLD)
-                .text_color(rgb(theme.text_primary)).child("远端缺少 SHA-256 校验工具"))
-            .child(div().text_xs().text_color(rgb(theme.text_secondary)).child(message.to_string()))
-            .child(div().text_xs().text_color(rgb(theme.text_muted)).child(format!(
-                "临时程序：{}", if self.settings.sftp.sha256_helper_path.is_empty() {
-                    "尚未选择" } else { &self.settings.sftp.sha256_helper_path })))
-            .child(actions)
-    }
-
     pub(super) fn render_sftp_remote_props_modal(
         &self,
         entry: &oxtermis_ssh::RemoteFileEntry,

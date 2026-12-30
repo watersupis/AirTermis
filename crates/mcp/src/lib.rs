@@ -7,7 +7,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
     routing::{get, post},
 };
-use oxtermis_core::{McpSettings, SshHostEntry};
+use oxtermis_core::{McpSettings, SshHostEntry, detect_local_shells};
 use oxtermis_ssh::{
     exec_ssh_command_async, sanitize_host_error,
     sftp::{
@@ -16,8 +16,8 @@ use oxtermis_ssh::{
     },
 };
 use oxtermis_storage::Storage;
-use oxtermis_terminal::detect_local_shells;
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 use std::time::Instant;
@@ -39,15 +39,27 @@ fn mcp_runtime() -> &'static Runtime {
     })
 }
 
-/// 检查命令是否命中 MCP 指令拒绝规则（忽略空行与 `#` 注释，不区分大小写子串匹配）。
+/// 将命令中的连续空白折叠为单空格并转小写，降低多空格绕过拒绝规则的风险。
+fn normalize_command_for_match(s: &str) -> String {
+    s.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
+/// 检查命令是否命中 MCP 指令拒绝规则（忽略空行与 `#` 注释，不区分大小写且规整连续空白）。
 fn match_denied_command(command: &str, rules: &[String]) -> Option<String> {
     let cmd_lower = command.to_lowercase();
+    let cmd_norm = normalize_command_for_match(command);
     for raw_rule in rules {
         let rule = raw_rule.trim();
         if rule.is_empty() || rule.starts_with('#') {
             continue;
         }
-        if cmd_lower.contains(&rule.to_lowercase()) {
+        let rule_lower = rule.to_lowercase();
+        let rule_norm = normalize_command_for_match(rule);
+        if cmd_lower.contains(&rule_lower) || (!rule_norm.is_empty() && cmd_norm.contains(&rule_norm))
+        {
             return Some(rule.to_string());
         }
     }
@@ -57,7 +69,9 @@ fn match_denied_command(command: &str, rules: &[String]) -> Option<String> {
 struct McpAppState {
     storage: Storage,
     settings: McpSettings,
-    last_client: std::sync::Mutex<String>,
+    /// 按客户端会话标识（`mcp-session-id` / `x-client-name` / `user-agent`）分别记录客户端名称，避免多 AI 并发串号。
+    clients_by_key: std::sync::Mutex<HashMap<String, String>>,
+    fallback_client: std::sync::Mutex<String>,
 }
 
 /// 后台运行中的 MCP HTTP 服务器控制句柄（支持优雅停机）。
@@ -126,6 +140,11 @@ pub async fn run_mcp_server_blocking(storage: Storage, settings: McpSettings) ->
     run_mcp_server_with_shutdown(storage, settings, rx).await
 }
 
+/// 在 `oxtermis-mcp` 专用独立 Tokio 运行时上以阻塞方式启动无界面 MCP 服务。
+pub fn run_mcp_server_on_dedicated_runtime(storage: Storage, settings: McpSettings) -> Result<()> {
+    mcp_runtime().block_on(run_mcp_server_blocking(storage, settings))
+}
+
 async fn run_mcp_server_with_shutdown(
     storage: Storage,
     settings: McpSettings,
@@ -135,7 +154,8 @@ async fn run_mcp_server_with_shutdown(
     let state = Arc::new(McpAppState {
         storage,
         settings,
-        last_client: std::sync::Mutex::new("未知客户端".to_string()),
+        clients_by_key: std::sync::Mutex::new(HashMap::new()),
+        fallback_client: std::sync::Mutex::new("未知客户端".to_string()),
     });
 
     let app = Router::new()
@@ -156,16 +176,44 @@ async fn health_handler() -> Json<Value> {
     Json(json!({ "status": "ok", "server": "oxtermis-mcp" }))
 }
 
-fn check_auth(headers: &HeaderMap, expected_token: &str) -> bool {
-    if expected_token.trim().is_empty() {
-        return true;
+fn is_loopback_bind_host(host: &str) -> bool {
+    matches!(host.trim(), "127.0.0.1" | "::1" | "[::1]" | "localhost")
+}
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (&x, &y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
+fn check_auth(headers: &HeaderMap, expected_token: &str, bind_host: &str) -> bool {
+    let expected = expected_token.trim();
+    if expected.is_empty() {
+        // 非回环监听（如 0.0.0.0 局域网暴露）严禁无令牌裸奔
+        return is_loopback_bind_host(bind_host);
     }
     headers
         .get("authorization")
         .and_then(|v| v.to_str().ok())
         .and_then(|s| s.strip_prefix("Bearer "))
-        .map(|tok| tok == expected_token)
+        .map(|tok| constant_time_eq(tok.trim().as_bytes(), expected.as_bytes()))
         .unwrap_or(false)
+}
+
+fn client_session_key(headers: &HeaderMap) -> Option<String> {
+    headers
+        .get("mcp-session-id")
+        .or_else(|| headers.get("x-session-id"))
+        .or_else(|| headers.get("x-client-name"))
+        .or_else(|| headers.get("user-agent"))
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
 }
 
 async fn mcp_handler(
@@ -173,10 +221,10 @@ async fn mcp_handler(
     headers: HeaderMap,
     Json(payload): Json<Value>,
 ) -> (StatusCode, Json<Value>) {
-    if !check_auth(&headers, &state.settings.token) {
+    if !check_auth(&headers, &state.settings.token, &state.settings.host) {
         return (
             StatusCode::UNAUTHORIZED,
-            Json(json!({ "error": "Unauthorized: invalid Bearer token" })),
+            Json(json!({ "error": "Unauthorized: invalid or missing Bearer token" })),
         );
     }
 
@@ -193,6 +241,7 @@ async fn mcp_handler(
         .and_then(|v| v.to_str().ok())
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());
+    let sess_key = client_session_key(&headers);
 
     let result = match method {
         "initialize" => {
@@ -204,7 +253,12 @@ async fn mcp_handler(
                 } else {
                     format!("{cname} {cver}")
                 };
-                if let Ok(mut guard) = state.last_client.lock() {
+                if let Some(ref key) = sess_key {
+                    if let Ok(mut map) = state.clients_by_key.lock() {
+                        map.insert(key.clone(), label.clone());
+                    }
+                }
+                if let Ok(mut guard) = state.fallback_client.lock() {
                     *guard = label.clone();
                 }
                 let ts = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
@@ -231,13 +285,24 @@ async fn mcp_handler(
         "notifications/initialized" => Ok(json!({})),
         "tools/list" => Ok(json!({ "tools": tool_definitions() })),
         "tools/call" => {
-            let client_label = state
-                .last_client
-                .lock()
-                .ok()
-                .map(|g| g.clone())
-                .filter(|s| !s.is_empty() && s != "未知客户端")
+            let client_label = sess_key
+                .as_ref()
+                .and_then(|k| {
+                    state
+                        .clients_by_key
+                        .lock()
+                        .ok()
+                        .and_then(|m| m.get(k).cloned())
+                })
                 .or(header_client)
+                .or_else(|| {
+                    state
+                        .fallback_client
+                        .lock()
+                        .ok()
+                        .map(|g| g.clone())
+                        .filter(|s| !s.is_empty() && s != "未知客户端")
+                })
                 .unwrap_or_else(|| "MCP Client".to_string());
             handle_tool_call(&state, &params, &client_label).await
         }
@@ -520,23 +585,55 @@ async fn handle_tool_call(
                     format!("Command rejected by MCP denylist rule: '{rule}'"),
                 ));
             }
+            let shell_id = args
+                .get("shellId")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
             let cwd = args.get("cwd").and_then(|v| v.as_str());
-            let mut cmd = if cfg!(windows) {
-                let mut c = tokio::process::Command::new("pwsh.exe");
-                c.args(["-NoLogo", "-NoProfile", "-Command", command]);
-                c.stdin(std::process::Stdio::null());
-                #[cfg(windows)]
-                {
-                    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-                    c.creation_flags(CREATE_NO_WINDOW);
+            let detected = detect_local_shells();
+            let chosen = if let Some(req_id) = shell_id {
+                Some(
+                    detected
+                        .iter()
+                        .find(|s| s.id.eq_ignore_ascii_case(req_id))
+                        .ok_or_else(|| (-32602, format!("Requested local shellId not found: {req_id}")))?,
+                )
+            } else {
+                detected.first()
+            };
+
+            let mut cmd = if let Some(profile) = chosen {
+                let mut c = tokio::process::Command::new(&profile.program);
+                let id_lower = profile.id.to_ascii_lowercase();
+                if id_lower == "pwsh" || id_lower == "powershell" {
+                    c.args(["-NoLogo", "-NoProfile", "-Command", command]);
+                } else if id_lower == "cmd" {
+                    c.args(["/C", command]);
+                } else if id_lower.starts_with("wsl") {
+                    for arg in &profile.args {
+                        c.arg(arg);
+                    }
+                    c.args(["--", "sh", "-c", command]);
+                } else {
+                    c.args(["-c", command]);
                 }
+                c
+            } else if cfg!(windows) {
+                let mut c = tokio::process::Command::new("powershell.exe");
+                c.args(["-NoLogo", "-NoProfile", "-Command", command]);
                 c
             } else {
                 let mut c = tokio::process::Command::new("/bin/sh");
                 c.args(["-c", command]);
-                c.stdin(std::process::Stdio::null());
                 c
             };
+            cmd.stdin(std::process::Stdio::null());
+            #[cfg(windows)]
+            {
+                const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+                cmd.creation_flags(CREATE_NO_WINDOW);
+            }
             if let Some(dir) = cwd {
                 cmd.current_dir(dir);
             }
@@ -612,5 +709,30 @@ async fn handle_tool_call(
             );
             Err((*code, msg.clone()))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lan_bind_rejects_empty_token_while_loopback_allows_it() {
+        let headers = HeaderMap::new();
+        assert!(check_auth(&headers, "", "127.0.0.1"));
+        assert!(check_auth(&headers, "   ", "localhost"));
+        assert!(!check_auth(&headers, "", "0.0.0.0"));
+
+        let mut authed = HeaderMap::new();
+        authed.insert("authorization", "Bearer hs_secret_tok".parse().unwrap());
+        assert!(check_auth(&authed, "hs_secret_tok", "0.0.0.0"));
+        assert!(!check_auth(&authed, "hs_wrong_tok", "0.0.0.0"));
+    }
+
+    #[test]
+    fn denylist_catches_extra_whitespace_bypass() {
+        let rules = vec!["rm -rf /".to_string(), "# comment".to_string()];
+        assert!(match_denied_command("sudo rm   -rf   /", &rules).is_some());
+        assert!(match_denied_command("ls -la /tmp", &rules).is_none());
     }
 }

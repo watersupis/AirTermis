@@ -1,104 +1,8 @@
-//! SFTP 地址栏导航、本地/远程撤销回滚、哈希工具探测与终端联动打开。
+//! SFTP 地址栏导航、本地/远程撤销回滚与终端联动打开。
 
 use super::*;
 
 impl OxTermisWorkspace {
-    #[allow(dead_code)]
-    pub(crate) fn sftp_check_hash_tool_once(&mut self, host_id: &str, cx: &mut Context<Self>) {
-        if !self.settings.sftp.verify_upload_sha256 || self.sftp_hash_checked_hosts.contains(host_id) {
-            return;
-        }
-        let Some(host) = self.ssh_hosts.iter().find(|h| h.id == host_id).cloned() else { return };
-        self.sftp_hash_checked_hosts.insert(host_id.to_string());
-        cx.spawn(async move |this, cx| {
-            let check_host = host.clone();
-            let available = cx.background_executor().spawn(async move {
-                sftp_remote_sha256_tool_available(&check_host)
-            }).await;
-            match available {
-                Ok(true) => return,
-                Err(err) => {
-                    let _ = this.update(cx, |this, cx| {
-                        this.push_toast(ToastLevel::Warning, "无法检测 SHA-256 工具", format!("{err:#}"), cx);
-                    });
-                    return;
-                }
-                Ok(false) => {}
-            }
-            let mut install_failed = false;
-            let mut message = format!("{}：远端没有 SHA-256 工具。可尝试安装 coreutils（需要 root 或免密 sudo），或允许上传设置中选择的临时程序。关闭提示后不再询问；开启校验的上传若无法校验会标记失败，已上传文件会保留。", host.name);
-            loop {
-                let decision = Arc::new(std::sync::atomic::AtomicU8::new(0));
-                // Serialize prompts without replacing another modal. Stop if all host tabs close.
-                loop {
-                    let state = this.read_with(cx, |this, _| (
-                        this.tabs.iter().any(|t| matches!(&t.body, TabBody::Sftp(s) if s.host_id.as_deref() == Some(host.id.as_str()))),
-                        matches!(this.modal, ActiveModal::None),
-                    ));
-                    match state {
-                        Ok((true, true)) => break,
-                        Ok((false, _)) | Err(_) => return,
-                        _ => cx.background_executor().timer(std::time::Duration::from_millis(120)).await,
-                    }
-                }
-                if this.update(cx, |this, cx| {
-                    this.modal = ActiveModal::SftpHashToolConfirm {
-                        decision: decision.clone(), message: message.clone(), install_failed,
-                    };
-                    cx.notify();
-                }).is_err() { return; }
-                while decision.load(Ordering::Acquire) == 0 {
-                    cx.background_executor().timer(std::time::Duration::from_millis(120)).await;
-                    let still_open = this.read_with(cx, |this, _| {
-                        matches!(&this.modal, ActiveModal::SftpHashToolConfirm { decision: d, .. } if Arc::ptr_eq(d, &decision))
-                    });
-                    if !matches!(still_open, Ok(true)) && decision.load(Ordering::Acquire) == 0 { return; }
-                }
-                match decision.load(Ordering::Acquire) {
-                    1 => {
-                        let install_host = host.clone();
-                        let result = cx.background_executor().spawn(async move {
-                            sftp_install_remote_sha256_tool(&install_host)?;
-                            if !sftp_remote_sha256_tool_available(&install_host)? {
-                                anyhow::bail!("安装后仍未找到 SHA-256 工具");
-                            }
-                            Ok::<(), anyhow::Error>(())
-                        }).await;
-                        match result {
-                            Ok(()) => {
-                                let _ = this.update(cx, |this, cx| this.push_toast(ToastLevel::Success, "SHA-256 工具已就绪", "后续上传会按设置校验", cx));
-                                return;
-                            }
-                            Err(err) => {
-                                install_failed = true;
-                                message = format!("{}：安装失败：{err:#}。可以允许上传设置中选择的 sha256sum 兼容程序。请确保其来源可信且适配远端系统和 CPU；程序仅用于本次应用运行中的校验，每批完成后删除。", host.name);
-                            }
-                        }
-                    }
-                    3 => {
-                        let helper = this.read_with(cx, |this, _| PathBuf::from(&this.settings.sftp.sha256_helper_path));
-                        let Ok(helper) = helper else { return; };
-                        let test_path = helper.clone();
-                        let test_host = host.clone();
-                        let result = cx.background_executor().spawn(async move {
-                            let mut tool = TemporarySha256Tool::upload(&test_host, &test_path)?;
-                            tool.cleanup()
-                        }).await;
-                        let _ = this.update(cx, |this, cx| match result {
-                            Ok(()) => {
-                                this.sftp_hash_helpers.insert(host.id.clone(), helper);
-                                this.push_toast(ToastLevel::Success, "临时 SHA-256 程序已授权", "试运行完成并已删除，后续每批校验会临时上传并清理", cx);
-                            }
-                            Err(err) => this.push_toast(ToastLevel::Warning, "临时 SHA-256 程序不可用", format!("{err:#}"), cx),
-                        });
-                        return;
-                    }
-                    _ => return,
-                }
-            }
-        }).detach();
-    }
-
     pub(crate) fn sftp_navigate_local_input(&mut self, tab_id: usize, cx: &mut Context<Self>) {
         let Some(raw) = self
             .sftp_state(tab_id)
@@ -218,16 +122,34 @@ impl OxTermisWorkspace {
                 if !backup_path.exists() {
                     return Err(format!("本地备份文件不存在: {}", backup_path.display()));
                 }
-                let ts = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map(|d| d.as_secs())
-                    .unwrap_or(0);
-                let remote_tmp = format!("/tmp/hs_restore_{ts}.tar.gz");
-                sftp_upload_file(host, backup_path, &remote_tmp)
-                    .map_err(|e| format!("上传备份包失败: {e:#}"))?;
+                let mk_out = exec_ssh_command(
+                    host,
+                    "umask 077 && mktemp -d /tmp/oxtermis_restore.XXXXXXXXXX",
+                    30,
+                )
+                .map_err(|e| format!("创建远程私有恢复目录失败: {e:#}"))?;
+                let tmp_dir = mk_out.stdout.trim().to_string();
+                if mk_out.exit_code != 0 || !tmp_dir.starts_with("/tmp/oxtermis_restore.") {
+                    return Err(format!("无法创建安全的远程临时目录: {}", mk_out.stderr.trim()));
+                }
+                let remote_tmp = format!("{tmp_dir}/restore.tar.gz");
+                let upload_res = sftp_upload_file(host, backup_path, &remote_tmp)
+                    .map_err(|e| format!("上传备份包失败: {e:#}"));
+                if let Err(err) = upload_res {
+                    let _ = exec_ssh_command(
+                        host,
+                        &format!("rm -rf -- {}", shell_quote_single(&tmp_dir)),
+                        20,
+                    );
+                    return Err(err);
+                }
                 let extract_res = sftp_extract_archive(host, &remote_tmp, "/")
                     .map_err(|e| format!("解压恢复备份失败: {e:#}"));
-                let _ = sftp_remove(host, &remote_tmp, false);
+                let _ = exec_ssh_command(
+                    host,
+                    &format!("rm -rf -- {}", shell_quote_single(&tmp_dir)),
+                    20,
+                );
                 extract_res?;
                 Ok(format!("已从备份恢复: {}", backup_path.display()))
             }

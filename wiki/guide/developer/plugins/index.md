@@ -57,13 +57,13 @@ OxTermis 外置插件以标准 ZIP 归档格式 **`.hsplugin`** 分发，安装�
 ### 方式 B：命令行 CLI
 ```powershell
 # 打包插件目录为 .hsplugin
-cargo run --bin hypershell -- --pack-plugin path/to/my-plugin --out my-plugin-0.1.0.hsplugin
+cargo run --bin oxtermis -- --pack-plugin path/to/my-plugin --out my-plugin-0.1.0.hsplugin
 
 # 安装或更新 .hsplugin
-cargo run --bin hypershell -- --install-plugin my-plugin-0.1.0.hsplugin
+cargo run --bin oxtermis -- --install-plugin my-plugin-0.1.0.hsplugin
 
 # 卸载指定外置插件
-cargo run --bin hypershell -- --uninstall-plugin org.example.health-check
+cargo run --bin oxtermis -- --uninstall-plugin org.example.health-check
 ```
 
 ## 4. 版本递增与工程边界

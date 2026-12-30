@@ -12,7 +12,6 @@ anyhow.workspace = true
 clap.workspace = true
 oxtermis-core = { path = "../../crates/core" }
 oxtermis-mcp = { path = "../../crates/mcp" }
-oxtermis-ssh = { path = "../../crates/ssh" }
 oxtermis-storage = { path = "../../crates/storage" }
 
 [target.'cfg(windows)'.build-dependencies]

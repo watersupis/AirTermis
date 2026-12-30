@@ -4,8 +4,8 @@ OxTermis v1.0.0 是基于 **Rust + GPUI** 构建的原生桌面 SSH 运维工作
 
 ## 开始使用
 
-- [首次连接与文件传输](./first-connection)：添加主机、配置密钥/密码认证、打开终端与双栏 SFTP。
-- [本地终端与串口](./local-and-serial)：自动探测 PowerShell / CMD / WSL 并自定义本地终端配置。
+- [首次连接与文件传输](./first-connection)：添加主机、配置密钥/密码认证、打开终端、跨进程拆出 SFTP 与内置代码编辑器。
+- [本地终端与 WSL](./local-and-serial)：自动探测 PowerShell / CMD / Git Bash / WSL 并自定义本地终端配置。
 - [设置与数据](./settings)：配置外观主题、终端参数、SFTP 传输策略、MCP 服务与数据库备份。
 - [功能与插件目录](./features)：查看当前版本完整功能清单、内置/外置插件与版本规范。
 - [版本更新记录](./releases)：查看 v1.0.0 原生 Rust + GPUI 重构亮点及历史归档说明。

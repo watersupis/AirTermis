@@ -1,6 +1,7 @@
 //! OxTermis 独立无界面 MCP 服务端入口（零 GPUI 依赖，共享 `~/.oxtermis/oxtermis.db`）。
 
 use clap::Parser;
+use oxtermis_core::install_panic_hook;
 use oxtermis_storage::Storage;
 
 #[derive(Parser, Debug)]
@@ -23,24 +24,8 @@ struct Cli {
     token: Option<String>,
 }
 
-fn install_panic_hook() {
-    std::panic::set_hook(Box::new(|info| {
-        let log_path = oxtermis_core::config_dir().join("crash-mcp.log");
-        if let Some(parent) = log_path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        let bt = std::backtrace::Backtrace::force_capture();
-        let entry = format!("=== PANIC ===\n{info}\n{bt}\n\n");
-        let _ = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&log_path)
-            .and_then(|mut f| std::io::Write::write_all(&mut f, entry.as_bytes()));
-    }));
-}
-
 fn main() {
-    install_panic_hook();
+    install_panic_hook("crash-mcp.log");
     let cli = Cli::parse();
 
     let storage = Storage::open_default().expect("Failed to open OxTermis SQLite database");
@@ -70,7 +55,6 @@ fn main() {
         None,
     );
 
-    oxtermis_ssh::runtime()
-        .block_on(oxtermis_mcp::run_mcp_server_blocking(storage, settings.mcp))
+    oxtermis_mcp::run_mcp_server_on_dedicated_runtime(storage, settings.mcp)
         .expect("MCP server exited with error");
 }

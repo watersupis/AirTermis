@@ -47,9 +47,9 @@ OxTermis 的插件契约由 [`crates/plugin-api/src/lib.rs`](https://github.com/
 
 `PluginContribution` 支持字段：`id`、`slot`、`label`、`icon`（可选：`folder` / `server` / `docker` / `network` / `activity` / `logs` / `terminal` / `puzzle`）、`tooltip`、`required_permissions`、`command`、`args`。
 
-## 4. 宿主权限网关与安全上下文（`HostContext`）
+## 4. 宿主权限网关与安全上下文（`PluginInvocationContext`）
 
-- 宿主通过 `run_plugin_contribution` 网关执行外置插件扩展项，仅注入**非敏感环境变量**：
+- 宿主通过 `run_plugin_contribution` 网关执行外置插件扩展项，强校验插件是否声明 `local_exec` 及该贡献项的全部 `required_permissions`，并仅注入**非敏感环境变量**：
   - `OXTERMIS_PLUGIN_ID`
   - `OXTERMIS_PLUGIN_VERSION`
   - `OXTERMIS_HOST_ID`（如有）
@@ -57,7 +57,8 @@ OxTermis 的插件契约由 [`crates/plugin-api/src/lib.rs`](https://github.com/
   - `OXTERMIS_ACTIVE_TAB`（如有）
 - 宿主**绝不**向插件进程透传密码、私钥内容或明文凭据；执行输出与错误自动写入 SQLite `system_logs` 并弹出 Toast。
 
-## 5. 生命周期与重启语义
+## 5. 生命周期、依赖级联与重启语义
 
-- 所有插件均可在「插件管理」中独立启用/禁用；所有外置插件支持卸载及多选 `.hsplugin` 批量安装/更新（同 ID 覆盖更新，新 ID 新增安装）。
+- 所有插件均可在「插件管理」中独立启用/禁用；禁用核心插件（如 `ssh`）时自动级联停用依赖它的下游功能（`sftp`、`tunnels`、`host-monitor`、`process-manager`、`docker-manager`），禁用 `mcp` 或 `tunnels` 会即时停止对应后台监听。
+- 所有外置插件支持卸载及多选 `.hsplugin` 批量安装/更新（同 ID 覆盖更新，新 ID 新增安装）。
 - 任一装卸/启停操作会立即刷新可见槽位并弹出**可关闭**重启提示框（方便连续操作多个插件）；当关闭「插件管理」页签时若存在未生效变更，将弹出**不可关闭**的强制重启弹窗以确保所有插件状态与后台服务完全同步。

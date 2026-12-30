@@ -8,30 +8,18 @@
 | :--- | ---: | :--- |
 | `crates/terminal/src/input.rs` | 130 | 键盘事件到 VT/ANSI 终端字节序列编码器（兼容 CapsLock、Shift、修饰键与功能键）。 |
 | `crates/terminal/src/lib.rs` | 10 | 原生 GPUI 终端模拟器库：导出 `NativeTerminalView`、`TerminalOptions` 与本地 PTY 启动器。 |
-| `crates/terminal/src/pty.rs` | 262 | 跨平台本地伪终端（ConPTY / Unix PTY）启动器及 Windows/WSL/PowerShell/CMD 本地 Shell 自动发现。 |
-| `crates/terminal/src/view.rs` | 1693 | GPUI Canvas 终端渲染视图：ANSI 16/256/TrueColor 渲染、客户端自动提示符与日志高亮、4 种光标形态与 `Cursor Accent`、IME 输入法与文本选区。 |
+| `crates/terminal/src/pty.rs` | 114 | 跨平台本地伪终端（ConPTY / Unix PTY）启动器，并重导出 `oxtermis-core` 的本地 Shell 发现能力。 |
+| `crates/terminal/src/view.rs` | 1713 | GPUI Canvas 终端渲染视图：ANSI 16/256/TrueColor 渲染、客户端自动提示符与日志高亮、4 种光标形态与 `Cursor Accent`、IME 输入法与文本选区。 |
 
 ## Type Summary
 
 | Kind | Name | Source | Description |
 | :--- | :--- | :--- | :--- |
-| `struct` | **`LocalShellProfile`** | `pty.rs:19` | 检测到的本地 Shell 环境描述（PowerShell / CMD / WSL / Bash）。 |
-| `struct` | **`PtyStreams`** | `pty.rs:31` | 本地伪终端（PTY）子进程的读写流与主控句柄集合。 |
+| `struct` | **`PtyStreams`** | `pty.rs:12` | 本地伪终端（PTY）子进程的读写流与主控句柄集合。 |
 | `struct` | **`TerminalOptions`** | `view.rs:91` | 原生 GPUI 终端视图 `NativeTerminalView` 的初始化与渲染选项。 |
-| `struct` | **`NativeTerminalView`** | `view.rs:146` | 基于 `alacritty_terminal` 的原生 GPUI 终端模拟器视图实体。 |
+| `struct` | **`NativeTerminalView`** | `view.rs:149` | 基于 `alacritty_terminal` 的原生 GPUI 终端模拟器视图实体。 |
 
 ## Field & Variant Summary
-
-### `struct LocalShellProfile`
-
-检测到的本地 Shell 环境描述（PowerShell / CMD / WSL / Bash）。
-
-| Field / Variant | Type |
-| :--- | :--- |
-| `id` | `String` |
-| `label` | `String` |
-| `program` | `String` |
-| `args` | `Vec<String>` |
 
 ### `struct PtyStreams`
 
@@ -60,6 +48,7 @@
 | `palette` | `TerminalPalette` |
 | `cursor_blink` | `bool` |
 | `auto_highlight` | `bool` |
+| `copy_on_select` | `bool` |
 
 ## Method Summary
 
@@ -67,7 +56,6 @@
 | :--- | :--- | :--- | :--- |
 | *free fn* | [`keystroke_to_bytes`](#keystroke_to_bytes) | `Option<Vec<u8>>` | 将 GPUI 键盘事件编码为 VT/ANSI 终端输入字节序列。 |
 | *free fn* | [`keystroke_to_bytes_with_capslock`](#keystroke_to_bytes_with_capslock) | `Option<Vec<u8>>` | 结合 CapsLock 锁定状态将 GPUI 键盘事件编码为终端输入字节序列。 |
-| *free fn* | [`detect_local_shells`](#detect_local_shells) | `Vec<LocalShellProfile>` | 自动扫描本机可用的本地 Shell（PowerShell 7 / Windows PowerShell / CMD / WSL 发行版等）。 |
 | *free fn* | [`spawn_local_pty`](#spawn_local_pty) | `Result<PtyStreams>` | 启动本地伪终端（ConPTY / Unix PTY）进程并返回读写流与子进程句柄。 |
 | *free fn* | [`spawn_local_pty_in_dir`](#spawn_local_pty_in_dir) | `Result<PtyStreams>` | 在指定初始工作目录中启动本地伪终端（PTY）子进程并返回读写流与控制器。 |
 | `TerminalOptions` | [`with_palette`](#terminaloptions-with_palette) | `Self` | 使用指定终端调色板构造默认 `TerminalOptions`。 |
@@ -81,6 +69,8 @@
 | `NativeTerminalView` | [`set_cursor_blink`](#nativeterminalview-set_cursor_blink) | `()` | 动态切换终端光标闪烁开关并触发重绘。 |
 | `NativeTerminalView` | [`set_auto_highlight`](#nativeterminalview-set_auto_highlight) | `()` | 动态切换客户端自动提示符与日志关键词高亮开关并触发重绘。 |
 | `NativeTerminalView` | [`set_font_size`](#nativeterminalview-set_font_size) | `()` | 动态调整终端字号（限制在 `10.0..=28.0`）并触发重绘。 |
+| `NativeTerminalView` | [`set_line_height`](#nativeterminalview-set_line_height) | `()` | 动态调整终端行间距倍数并触发重绘。 |
+| `NativeTerminalView` | [`set_copy_on_select`](#nativeterminalview-set_copy_on_select) | `()` | 动态切换鼠标选中自动复制开关。 |
 | `NativeTerminalView` | [`resolved_font_name`](#nativeterminalview-resolved_font_name) | `SharedString` | 返回当前实际匹配生效的等宽字体名称。 |
 | `NativeTerminalView` | [`send_text`](#nativeterminalview-send_text) | `()` | 向终端写入 UTF-8 文本（自动转为字节发送）。 |
 | `NativeTerminalView` | [`write_raw_bytes`](#nativeterminalview-write_raw_bytes) | `()` | 直接向终端底层的 PTY/SSH 输入通道写入原始字节。 |
@@ -129,19 +119,6 @@ pub fn keystroke_to_bytes_with_capslock( keystroke: &Keystroke, mode: TermMode, 
 
 ---
 
-### `detect_local_shells` {#detect_local_shells}
-
-```rust
-pub fn detect_local_shells() -> Vec<LocalShellProfile>
-```
-
-- **Description**: 自动扫描本机可用的本地 Shell（PowerShell 7 / Windows PowerShell / CMD / WSL 发行版等）。
-- **Source**: `pty.rs:100`
-
-- **Returns**: `Vec<LocalShellProfile>`
-
----
-
 ### `spawn_local_pty` {#spawn_local_pty}
 
 ```rust
@@ -149,7 +126,7 @@ pub fn spawn_local_pty(profile: &LocalShellProfile, cols: u16, rows: u16) -> Res
 ```
 
 - **Description**: 启动本地伪终端（ConPTY / Unix PTY）进程并返回读写流与子进程句柄。
-- **Source**: `pty.rs:193`
+- **Source**: `pty.rs:32`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -168,7 +145,7 @@ pub fn spawn_local_pty_in_dir( profile: &LocalShellProfile, cols: u16, rows: u16
 ```
 
 - **Description**: 在指定初始工作目录中启动本地伪终端（PTY）子进程并返回读写流与控制器。
-- **Source**: `pty.rs:207`
+- **Source**: `pty.rs:46`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -188,7 +165,7 @@ pub fn with_palette(palette: TerminalPalette) -> Self
 ```
 
 - **Description**: 使用指定终端调色板构造默认 `TerminalOptions`。
-- **Source**: `view.rs:122`
+- **Source**: `view.rs:124`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -205,7 +182,7 @@ pub fn new<W, R>( writer: W, mut reader: R, options: TerminalOptions, cx: &mut C
 ```
 
 - **Description**: 创建新的原生 GPUI 终端视图 `NativeTerminalView` 并启动后台输出读取线程。
-- **Source**: `view.rs:319`
+- **Source**: `view.rs:322`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -225,7 +202,7 @@ pub fn with_resize_callback( mut self, callback: impl Fn(usize, usize) + Send + 
 ```
 
 - **Description**: 注册终端行列尺寸变更回调（用于通知本地 PTY 或远程 SSH PTY 同步调整）。
-- **Source**: `view.rs:480`
+- **Source**: `view.rs:483`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -242,7 +219,7 @@ pub fn with_input_callback( mut self, callback: impl Fn(&[u8]) + Send + Sync + '
 ```
 
 - **Description**: 注册用户输入字节监听回调（用于多终端实时命令广播）。
-- **Source**: `view.rs:495`
+- **Source**: `view.rs:498`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -259,7 +236,7 @@ pub fn clone_writer(&self) -> Arc<dyn Fn(&[u8]) + Send + Sync>
 ```
 
 - **Description**: 克隆线程安全的终端标准输入写入句柄（供快捷指令与广播发送使用）。
-- **Source**: `view.rs:507`
+- **Source**: `view.rs:510`
 
 - **Returns**: `Arc<dyn Fn(&[u8]) + Send + Sync>`
 
@@ -272,7 +249,7 @@ pub fn with_title_callback( mut self, callback: impl Fn(String, &mut Window, &mu
 ```
 
 - **Description**: 注册终端 OSC 窗口标题变更回调。
-- **Source**: `view.rs:523`
+- **Source**: `view.rs:526`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -289,7 +266,7 @@ pub fn focus_handle(&self) -> &FocusHandle
 ```
 
 - **Description**: 获取终端视图的 GPUI 焦点句柄。
-- **Source**: `view.rs:535`
+- **Source**: `view.rs:538`
 
 - **Returns**: `&FocusHandle`
 
@@ -302,7 +279,7 @@ pub fn set_palette(&mut self, palette: TerminalPalette, cx: &mut Context<Self>)
 ```
 
 - **Description**: 动态更新终端调色板并触发重绘。
-- **Source**: `view.rs:544`
+- **Source**: `view.rs:547`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -318,7 +295,7 @@ pub fn set_cursor_blink(&mut self, enabled: bool, cx: &mut Context<Self>)
 ```
 
 - **Description**: 动态切换终端光标闪烁开关并触发重绘。
-- **Source**: `view.rs:554`
+- **Source**: `view.rs:557`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -334,7 +311,7 @@ pub fn set_auto_highlight(&mut self, enabled: bool, cx: &mut Context<Self>)
 ```
 
 - **Description**: 动态切换客户端自动提示符与日志关键词高亮开关并触发重绘。
-- **Source**: `view.rs:564`
+- **Source**: `view.rs:567`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -350,11 +327,43 @@ pub fn set_font_size(&mut self, font_size: f32, cx: &mut Context<Self>)
 ```
 
 - **Description**: 动态调整终端字号（限制在 `10.0..=28.0`）并触发重绘。
-- **Source**: `view.rs:574`
+- **Source**: `view.rs:577`
 
 | Parameter | Type |
 | :--- | :--- |
 | `font_size` | `f32` |
+| `cx` | `&mut Context<Self>` |
+
+---
+
+### `NativeTerminalView::set_line_height` {#nativeterminalview-set_line_height}
+
+```rust
+pub fn set_line_height(&mut self, line_height: f32, cx: &mut Context<Self>)
+```
+
+- **Description**: 动态调整终端行间距倍数并触发重绘。
+- **Source**: `view.rs:583`
+
+| Parameter | Type |
+| :--- | :--- |
+| `line_height` | `f32` |
+| `cx` | `&mut Context<Self>` |
+
+---
+
+### `NativeTerminalView::set_copy_on_select` {#nativeterminalview-set_copy_on_select}
+
+```rust
+pub fn set_copy_on_select(&mut self, enabled: bool, cx: &mut Context<Self>)
+```
+
+- **Description**: 动态切换鼠标选中自动复制开关。
+- **Source**: `view.rs:589`
+
+| Parameter | Type |
+| :--- | :--- |
+| `enabled` | `bool` |
 | `cx` | `&mut Context<Self>` |
 
 ---
@@ -366,7 +375,7 @@ pub fn resolved_font_name(&self) -> SharedString
 ```
 
 - **Description**: 返回当前实际匹配生效的等宽字体名称。
-- **Source**: `view.rs:583`
+- **Source**: `view.rs:598`
 
 - **Returns**: `SharedString`
 
@@ -379,7 +388,7 @@ pub fn send_text(&self, text: &str)
 ```
 
 - **Description**: 向终端写入 UTF-8 文本（自动转为字节发送）。
-- **Source**: `view.rs:591`
+- **Source**: `view.rs:606`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -394,7 +403,7 @@ pub fn write_raw_bytes(&self, bytes: &[u8])
 ```
 
 - **Description**: 直接向终端底层的 PTY/SSH 输入通道写入原始字节。
-- **Source**: `view.rs:599`
+- **Source**: `view.rs:614`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -409,7 +418,7 @@ pub fn is_logging_transcript(&self) -> bool
 ```
 
 - **Description**: 返回当前终端是否正在录制纯文本会话日志。
-- **Source**: `view.rs:609`
+- **Source**: `view.rs:624`
 
 - **Returns**: `bool`
 
@@ -422,7 +431,7 @@ pub fn set_transcript_file(&self, file: Option<std::fs::File>)
 ```
 
 - **Description**: 开启或关闭终端纯文本日志记录目标文件。
-- **Source**: `view.rs:617`
+- **Source**: `view.rs:632`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -437,7 +446,7 @@ pub fn is_recording(&self) -> bool
 ```
 
 - **Description**: 返回当前终端是否正在进行带时间戳的回放录制。
-- **Source**: `view.rs:625`
+- **Source**: `view.rs:640`
 
 - **Returns**: `bool`
 
@@ -450,7 +459,7 @@ pub fn set_recording_file(&self, file: Option<std::fs::File>)
 ```
 
 - **Description**: 开启或关闭终端会话回放录制目标文件。
-- **Source**: `view.rs:633`
+- **Source**: `view.rs:648`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -465,7 +474,7 @@ pub fn detect_remote_cwd(&self) -> Option<String>
 ```
 
 - **Description**: Best-effort detection of the remote shell's current working directory from OSC title (e.g. `user@host:/path` or `file://host/path`) or the active prompt line in the terminal grid.
-- **Source**: `view.rs:643`
+- **Source**: `view.rs:658`
 
 - **Returns**: `Option<String>`
 

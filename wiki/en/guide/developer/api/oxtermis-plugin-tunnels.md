@@ -6,10 +6,10 @@
 
 | Module | Lines | Description (`//!`) |
 | :--- | ---: | :--- |
-| `plugins/builtin/tunnels/src/lib.rs` | 15 | 内置 SSH 端口转发隧道插件清单与隧道能力重导出。 |
+| `plugins/builtin/tunnels/src/lib.rs` | 14 | 内置 SSH 端口转发隧道插件清单声明（零运行时耦合，仅依赖 `oxtermis-plugin-api`）。 |
 
 ## Type Summary
 
 | Kind | Name | Source | Description |
 | :--- | :--- | :--- | :--- |
-| `struct` | **`TunnelsPlugin`** | `lib.rs:6` | — |
+| `struct` | **`TunnelsPlugin`** | `lib.rs:5` | — |

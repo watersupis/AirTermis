@@ -1,44 +1,43 @@
 # First Connection and File Transfer
 
-This guide assumes OxTermis is installed and you have authorized access to the SSH host.
+This guide assumes OxTermis is installed and you have authorized access to the target SSH host.
 
-## Add and connect to a host
+## Add and Connect to a Host
 
-1. Create a host entry and enter its name, address, port, and username.
-2. Choose password or private-key authentication. Keep private keys on your machine; do not paste them into notes or plugin settings.
-3. Save the host, then double-click it to connect. Quick Connect (`Ctrl+K`) can connect to an unsaved target.
-4. Verify the server host fingerprint on first connection using an independent trusted channel, such as confirmation from the server administrator. If a previously saved fingerprint changes, stop and investigate before replacing it.
+1. Create a host entry and fill in its name, address, port, and username. Optionally configure groups, color bar, keepalive interval, custom environment variables, auto-reconnect, or post-connect `tmux` detection.
+2. Choose password or private-key authentication. Saved passwords and passphrases are automatically encrypted at rest (`enc:v1`) in `~/.oxtermis/oxtermis.db` using the local `.vault.key` (backward-compatible with legacy plaintext rows), while private key files stay on local disk.
+3. Save and double-click the host to connect, or use the Welcome inline Quick Connect form / `Ctrl+K` Quick Search.
+4. **TOFU Server Public Key Verification**: On first connection to `host:port`, OxTermis records the server's public key algorithm and SHA-256 fingerprint in `~/.oxtermis/known_hosts.json`. If the remote key changes unexpectedly on a future connection, OxTermis blocks the connection to prevent MITM attacks. If the server was legitimately reinstalled, reset trusted fingerprints in **Settings → Security** before reconnecting.
 
-If authentication fails, recheck the address, port, username, and authentication method. For a private key, confirm that the corresponding public key is configured on the server. If using SSH config or an agent, check whether the system OpenSSH client can reach the same target. Do not repeatedly retry blindly or copy passwords/private-key contents into logs.
+Error messages and logs automatically mask raw IPs, ports, usernames, and private key paths, displaying only the host alias.
 
-## Use the terminal workspace
+## Use the Terminal Workspace
 
-An SSH terminal opens in the central workspace. Switch sessions using tabs. Split panes change the layout; they do not merge sessions. Confirm the active tab and target host before entering commands.
+Connected SSH sessions open in the central tab workspace, with live RTT latency (`ms`) and session duration (`HH:MM:SS`) in the status bar. Tabs switch between sessions, while split panes organize layout without merging sessions.
 
-## Open SFTP
+## Open and Tear Out SFTP
 
-1. Open **Settings > Plugins**, enable the built-in SFTP plugin, and restart when requested.
-2. Select a host and use its file entry or context menu to open SFTP.
-3. The local and remote panes show separate directories. Double-click a folder to navigate into it.
+1. Ensure the built-in `sftp` plugin (and its `ssh` dependency) are enabled.
+2. Select a host and click the folder icon in the Hosts toolbar or choose **Open SFTP** from the context menu.
+3. **Cross-Process Tear-Out & Dock-Back**: Drag an SFTP tab outside the main `OxTermis` window to launch or hand it off to the standalone `oxtermis-sftp` window; drag a tab out of `oxtermis-sftp` to dock it back into `OxTermis` and automatically bring the main window to the foreground.
 
-## Transfer files
+## Transfer Files & Directory Actions
 
-- Drag from the local pane to the remote pane to upload; drag the other way to download.
-- Drag within one pane to move an item to another folder.
-- Cross-pane drag and drop transfers a copy; it is not a cross-host cut operation.
-- Use the pane's path and navigation controls to check the current directory and refresh its listing; file copy/paste actions apply to the current pane.
-- Check the destination path and filename before transfer; choose overwrite, skip, or rename when a name conflict appears.
-- Confirm task status and failure details in the transfer queue. For large files or unstable networks, do not assume a task completed just because its dialog closed.
-- Treat remote deletion as potentially irreversible. Keep independent backups of important data, and confirm the target app version and data scope before restoring an app backup.
+- Drag from Local to Remote to upload; drag from Remote to Local to download; drag within a pane to move.
+- Right-click any blank area in either pane to **Refresh**, create a **New Folder / New File** (auto-focusing inline rename immediately after creation), **Paste Here**, **Open Terminal Here**, or **Copy Path**.
+- Name conflicts open a unified conflict resolution dialog (Overwrite / Skip / Cancel / Decide per item with Rename Copy).
+- **Post-Transfer SHA-256 Verification**: When enabled in **Settings → SFTP**, completed uploads and downloads compare local and remote SHA-256 digests. If the remote server lacks `sha256sum` / `openssl` / `python3`, transfers still succeed without blocking, and a red install suggestion tailored to the remote package manager appears at the top of the transfer box until a future verification passes.
+- Remote deletion offers **Backup before Delete**, archiving targets inside a private `0700` remote temp directory (`mktemp -d`), downloading the archive locally, and verifying non-empty local storage before deleting remote items.
 
-## Bookmarks, sync, and operation history
+## Bookmarks, Sync, and Operation History
 
-The SFTP bottom panel contains Bookmarks, Logs, Sync, and Transfers. Save frequently used remote paths as bookmarks and select them later to return. Operation logs list file actions; successful uploads, downloads, moves, or renames can show an Undo action when the operation has undo data. This is not general version control, so keep separate backups of important files.
+The SFTP bottom drawer integrates **Bookmarks**, **Operation Logs** (synced to global System Logs with local and remote undo, including restoring deleted remote backups), **Sync** (local-to-remote, remote-to-local, or bidirectional with comma-separated exclude patterns; orphan deletion disabled), and **Transfers**.
 
-Sync lets you choose local-to-remote, remote-to-local, or bidirectional operation, enter both directory paths, and optionally provide comma-separated exclude patterns. Check both paths and the direction before starting. Bidirectional sync affects both sides; it is not upload-only. Orphan deletion is disabled in the current implementation. Watch the progress and confirm the task finishes without errors.
+## Built-In Code Editor
 
-## Edit a remote file
+Double-clicking a local or remote text file (or choosing **Edit**) opens the **EditPlus-style popup CodeEditor**:
+- Features line numbers, word wrap, font-size controls, auto-indent, CRLF/LF preservation, native CJK IME input, `Ctrl+A` select-all, `Ctrl+C` / `Ctrl+X` / `Ctrl+V`, `Ctrl+Z` undo, click-to-column cursor placement, and viewport row virtualization for large files (`> 400` lines).
+- Built-in pure-Rust formatter supports JSON prettify/minify, XML/HTML tag indentation, and brace-style code indentation.
+- **Data Safety Guard**: Binary files and files larger than **2 MB** are safely blocked from in-app text editing to prevent truncated saves from corrupting the original file.
 
-Open a file from the remote listing to edit it. Binary files open read-only to avoid corrupting them through text conversion; use an appropriate local tool and transfer the result if you need to modify one. If a text file changes on the server after you opened it, saving prompts you to overwrite the remote version, reload, save a copy, or cancel. Reload discards your unsaved local edits. Before overwriting, confirm that you do not need the other changes.
-
-For unavailable local home/drive listings or a changed remote host key, see [troubleshooting](./troubleshooting).
+See [Troubleshooting](./troubleshooting) if you encounter a changed host key or network error.

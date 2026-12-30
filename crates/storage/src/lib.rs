@@ -3,16 +3,142 @@
 use anyhow::{Context, Result};
 use chrono::Local;
 use oxtermis_core::{
-    AppSettings, SshHostEntry, SystemLogEntry, TunnelProfile, db_path, load_settings,
+    AppSettings, SshHostEntry, SystemLogEntry, TunnelProfile, config_dir, db_path, load_settings,
     load_ssh_hosts,
 };
 use parking_lot::Mutex;
 use rusqlite::{Connection, OpenFlags, params};
+use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use uuid::Uuid;
+
+const ENC_PREFIX: &str = "enc:v1:";
+const MAX_SYSTEM_LOGS: i64 = 5_000;
+const MAX_CONNECTION_HISTORY: i64 = 2_000;
+
+fn local_vault_key() -> &'static [u8; 32] {
+    static KEY: OnceLock<[u8; 32]> = OnceLock::new();
+    KEY.get_or_init(|| {
+        let key_path = config_dir().join(".vault.key");
+        if let Ok(raw) = fs::read(&key_path) {
+            if raw.len() == 32 {
+                let mut arr = [0u8; 32];
+                arr.copy_from_slice(&raw);
+                return arr;
+            }
+        }
+        let seed_a = Uuid::new_v4();
+        let seed_b = Uuid::new_v4();
+        let mut hasher = Sha256::new();
+        hasher.update(seed_a.as_bytes());
+        hasher.update(seed_b.as_bytes());
+        let generated: [u8; 32] = hasher.finalize().into();
+        if let Some(parent) = key_path.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        let _ = fs::write(&key_path, generated);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(&key_path, fs::Permissions::from_mode(0o600));
+        }
+        generated
+    })
+}
+
+fn hex_encode(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn hex_decode(s: &str) -> Option<Vec<u8>> {
+    if s.len() % 2 != 0 {
+        return None;
+    }
+    let mut out = Vec::with_capacity(s.len() / 2);
+    for i in (0..s.len()).step_by(2) {
+        out.push(u8::from_str_radix(&s[i..i + 2], 16).ok()?);
+    }
+    Some(out)
+}
+
+fn xor_keystream(key: &[u8; 32], nonce: &[u8; 16], data: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(data.len());
+    for (counter, chunk) in data.chunks(32).enumerate() {
+        let mut h = Sha256::new();
+        h.update(b"oxtermis-ctr-v1");
+        h.update(key);
+        h.update(nonce);
+        h.update((counter as u64).to_le_bytes());
+        let block = h.finalize();
+        for (b, k) in chunk.iter().zip(block.iter()) {
+            out.push(b ^ k);
+        }
+    }
+    out
+}
+
+fn compute_mac(key: &[u8; 32], nonce: &[u8; 16], ciphertext: &[u8]) -> [u8; 16] {
+    let mut h = Sha256::new();
+    h.update(b"oxtermis-mac-v1");
+    h.update(key);
+    h.update(nonce);
+    h.update(ciphertext);
+    let full = h.finalize();
+    let mut tag = [0u8; 16];
+    tag.copy_from_slice(&full[..16]);
+    tag
+}
+
+fn seal_secret(plain: &Option<String>) -> Option<String> {
+    let text = plain.as_deref()?;
+    if text.is_empty() {
+        return Some(String::new());
+    }
+    if text.starts_with(ENC_PREFIX) {
+        return Some(text.to_string());
+    }
+    let key = local_vault_key();
+    let nonce = *Uuid::new_v4().as_bytes();
+    let cipher = xor_keystream(key, &nonce, text.as_bytes());
+    let mac = compute_mac(key, &nonce, &cipher);
+    Some(format!(
+        "{ENC_PREFIX}{}:{}:{}",
+        hex_encode(&nonce),
+        hex_encode(&cipher),
+        hex_encode(&mac)
+    ))
+}
+
+fn unseal_secret(stored: Option<String>) -> Option<String> {
+    let raw = stored?;
+    let Some(rest) = raw.strip_prefix(ENC_PREFIX) else {
+        // 透明兼容旧版明文凭据
+        return Some(raw);
+    };
+    let mut parts = rest.splitn(3, ':');
+    let nonce_vec = hex_decode(parts.next()?)?;
+    let cipher_vec = hex_decode(parts.next()?)?;
+    let mac_vec = hex_decode(parts.next()?)?;
+    if nonce_vec.len() != 16 || mac_vec.len() != 16 {
+        return None;
+    }
+    let mut nonce = [0u8; 16];
+    nonce.copy_from_slice(&nonce_vec);
+    let key = local_vault_key();
+    let expected_mac = compute_mac(key, &nonce, &cipher_vec);
+    let mut diff = 0u8;
+    for (&a, &b) in mac_vec.iter().zip(expected_mac.iter()) {
+        diff |= a ^ b;
+    }
+    if diff != 0 {
+        return None;
+    }
+    let plain = xor_keystream(key, &nonce, &cipher_vec);
+    String::from_utf8(plain).ok()
+}
 
 /// 单次 SSH 主机连接历史记录条目。
 #[derive(Debug, Clone)]
@@ -156,17 +282,21 @@ impl Storage {
         Ok(storage)
     }
 
-    /// 探测旧版 Electron OxTermis 的数据库路径（用于自动导入主机）。
+    /// 探测旧版 Electron HyperShell 的数据库路径（用于首次自动导入主机）。
     ///
     /// # 返回
     /// - `Option<PathBuf>`
     pub fn electron_hypershell_db_path() -> Option<PathBuf> {
         let base = dirs::config_dir()?;
+        let self_db = db_path();
         let candidates = [
+            base.join("@hypershell").join("desktop").join("hypershell.db"),
+            base.join("HyperShell").join("hypershell.db"),
             base.join("OxTermis").join("oxtermis.db"),
-            base.join("@hypershell").join("desktop").join("oxtermis.db"),
         ];
-        candidates.into_iter().find(|p| p.exists())
+        candidates
+            .into_iter()
+            .find(|p| p != &self_db && p.exists())
     }
 
     fn map_electron_color(raw: Option<&str>) -> String {
@@ -344,7 +474,29 @@ impl Storage {
     }
 
     fn migrate_legacy_files_if_needed(&self) -> Result<()> {
-        let _ = self.import_from_electron_hypershell();
+        let electron_done: i64 = self
+            .conn
+            .lock()
+            .query_row(
+                "SELECT COUNT(*) FROM settings WHERE key = 'electron_migrated_v1'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        if electron_done == 0 {
+            let count_before: i64 = self
+                .conn
+                .lock()
+                .query_row("SELECT COUNT(*) FROM hosts", [], |r| r.get(0))
+                .unwrap_or(0);
+            if count_before == 0 {
+                let _ = self.import_from_electron_hypershell();
+            }
+            let _ = self.conn.lock().execute(
+                "INSERT OR IGNORE INTO settings (key, value) VALUES ('electron_migrated_v1', '1')",
+                [],
+            );
+        }
 
         let count: i64 = self
             .conn
@@ -425,9 +577,9 @@ impl Storage {
                 username: row.get(4)?,
                 group_name: row.get(5)?,
                 color: row.get(6)?,
-                password: row.get(7)?,
+                password: unseal_secret(row.get(7)?),
                 identity_file: row.get(8)?,
-                passphrase: row.get(9)?,
+                passphrase: unseal_secret(row.get(9)?),
             })
         })?;
         let mut hosts = Vec::new();
@@ -459,9 +611,9 @@ impl Storage {
                 username: row.get(4)?,
                 group_name: row.get(5)?,
                 color: row.get(6)?,
-                password: row.get(7)?,
+                password: unseal_secret(row.get(7)?),
                 identity_file: row.get(8)?,
-                passphrase: row.get(9)?,
+                passphrase: unseal_secret(row.get(9)?),
             })
         })?;
         match rows.next() {
@@ -490,6 +642,8 @@ impl Storage {
             host.group_name.trim()
         };
         let color = host.color.trim();
+        let sealed_password = seal_secret(&host.password);
+        let sealed_passphrase = seal_secret(&host.passphrase);
         self.conn.lock().execute(
             "INSERT INTO hosts (id, name, hostname, port, username, group_name, color, password, identity_file, passphrase, created_at, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11)
@@ -512,9 +666,9 @@ impl Storage {
                 host.username,
                 group,
                 color,
-                host.password,
+                sealed_password,
                 host.identity_file,
-                host.passphrase,
+                sealed_passphrase,
                 now
             ],
         )?;
@@ -633,11 +787,16 @@ impl Storage {
         detail: Option<&str>,
     ) -> Result<()> {
         let now = Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
-        self.conn.lock().execute(
+        let guard = self.conn.lock();
+        guard.execute(
             "INSERT INTO system_logs (timestamp, level, source, message, detail)
              VALUES (?1, ?2, ?3, ?4, ?5)",
             params![now, level, source, message, detail],
         )?;
+        let _ = guard.execute(
+            "DELETE FROM system_logs WHERE id <= (SELECT COALESCE(MAX(id), 0) - ?1 FROM system_logs)",
+            params![MAX_SYSTEM_LOGS],
+        );
         Ok(())
     }
 
@@ -698,11 +857,16 @@ impl Storage {
         kind: &str,
     ) -> Result<()> {
         let now = Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
-        self.conn.lock().execute(
+        let guard = self.conn.lock();
+        guard.execute(
             "INSERT INTO connection_history (host_id, host_name, target, kind, connected_at)
              VALUES (?1, ?2, ?3, ?4, ?5)",
             params![host_id, host_name, target, kind, now],
         )?;
+        let _ = guard.execute(
+            "DELETE FROM connection_history WHERE id <= (SELECT COALESCE(MAX(id), 0) - ?1 FROM connection_history)",
+            params![MAX_CONNECTION_HISTORY],
+        );
         Ok(())
     }
 
@@ -814,5 +978,56 @@ impl Storage {
             Some(row) => Ok(Some(row?)),
             None => Ok(None),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn encrypts_credentials_at_rest_and_reads_legacy_plaintext() {
+        let tmp_db = std::env::temp_dir().join(format!("oxtermis-storage-test-{}.db", Uuid::new_v4()));
+        let storage = Storage::open_at(&tmp_db).unwrap();
+        let host = SshHostEntry {
+            id: "h-enc-1".into(),
+            name: "prod-web".into(),
+            hostname: "10.0.0.8".into(),
+            port: 2222,
+            username: "deploy".into(),
+            group_name: "PROD".into(),
+            color: "#059669".into(),
+            password: Some("S3cret!Pass#2026".into()),
+            identity_file: Some("~/.ssh/id_ed25519".into()),
+            passphrase: Some("KeyPassphrase!99".into()),
+        };
+        storage.upsert_host(&host).unwrap();
+
+        // Raw SQLite column MUST be sealed (`enc:v1:...`), never plaintext
+        let raw_pw: String = storage
+            .conn
+            .lock()
+            .query_row("SELECT password FROM hosts WHERE id = 'h-enc-1'", [], |r| r.get(0))
+            .unwrap();
+        assert!(raw_pw.starts_with(ENC_PREFIX), "password was not encrypted at rest: {raw_pw}");
+        assert!(!raw_pw.contains("S3cret"));
+
+        // Round-trip read decrypts transparently
+        let loaded = storage.get_host("h-enc-1").unwrap().unwrap();
+        assert_eq!(loaded.password.as_deref(), Some("S3cret!Pass#2026"));
+        assert_eq!(loaded.passphrase.as_deref(), Some("KeyPassphrase!99"));
+
+        // Legacy plaintext rows remain readable
+        storage
+            .conn
+            .lock()
+            .execute("UPDATE hosts SET password = 'legacy-plain-pw' WHERE id = 'h-enc-1'", [])
+            .unwrap();
+        let legacy = storage.get_host("h-enc-1").unwrap().unwrap();
+        assert_eq!(legacy.password.as_deref(), Some("legacy-plain-pw"));
+
+        let _ = fs::remove_file(&tmp_db);
+        let _ = fs::remove_file(format!("{}-wal", tmp_db.display()));
+        let _ = fs::remove_file(format!("{}-shm", tmp_db.display()));
     }
 }

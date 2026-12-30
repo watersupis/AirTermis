@@ -6,7 +6,7 @@
 
 | 模块文件 | 行数 | 职责说明 (`//!`) |
 | :--- | ---: | :--- |
-| `plugins/external/docker-manager/src/lib.rs` | 129 | 外置容器管理插件：支持 Docker 与 Podman 容器列表、启停重启与日志拉取。 |
+| `plugins/external/docker-manager/src/lib.rs` | 152 | 外置容器管理插件：支持 Docker 与 Podman 容器列表、启停重启与日志拉取。 |
 
 ## 类型摘要（Class / Struct / Enum / Trait Summary）
 
@@ -14,7 +14,7 @@
 | :--- | :--- | :--- | :--- |
 | `enum` | **`ContainerRuntime`** | `lib.rs:10` | — |
 | `struct` | **`DockerContainer`** | `lib.rs:33` | — |
-| `struct` | **`DockerManagerPlugin`** | `lib.rs:120` | — |
+| `struct` | **`DockerManagerPlugin`** | `lib.rs:128` | — |
 
 ## 字段与枚举变体（Field / Variant Summary）
 
@@ -44,10 +44,8 @@
 | `ContainerRuntime` | [`cli`](#containerruntime-cli) | `&'static str` | — |
 | `ContainerRuntime` | [`label`](#containerruntime-label) | `&'static str` | — |
 | *模块函数* | [`fetch_containers`](#fetch_containers) | `Result<Vec<DockerContainer>>` | — |
-| *模块函数* | [`fetch_docker_containers`](#fetch_docker_containers) | `Result<Vec<DockerContainer>>` | — |
 | *模块函数* | [`container_action`](#container_action) | `Result<String>` | — |
 | *模块函数* | [`fetch_container_logs`](#fetch_container_logs) | `Result<String>` | — |
-| *模块函数* | [`docker_action`](#docker_action) | `Result<String>` | — |
 
 ## 方法详情（Method Detail）
 
@@ -92,29 +90,13 @@ pub fn fetch_containers( host: &SshHostEntry, runtime: ContainerRuntime, ) -> Re
 
 ---
 
-### `fetch_docker_containers` {#fetch_docker_containers}
-
-```rust
-pub fn fetch_docker_containers(host: &SshHostEntry) -> Result<Vec<DockerContainer>>
-```
-
-- **源码**：`lib.rs:74`
-
-| 参数 | 类型 |
-| :--- | :--- |
-| `host` | `&SshHostEntry` |
-
-- **返回值**：`Result<Vec<DockerContainer>>`
-
----
-
 ### `container_action` {#container_action}
 
 ```rust
 pub fn container_action( host: &SshHostEntry, runtime: ContainerRuntime, container_id: &str, action: &str, ) -> Result<String>
 ```
 
-- **源码**：`lib.rs:78`
+- **源码**：`lib.rs:88`
 
 | 参数 | 类型 |
 | :--- | :--- |
@@ -133,7 +115,7 @@ pub fn container_action( host: &SshHostEntry, runtime: ContainerRuntime, contain
 pub fn fetch_container_logs( host: &SshHostEntry, runtime: ContainerRuntime, container_id: &str, tail: usize, ) -> Result<String>
 ```
 
-- **源码**：`lib.rs:97`
+- **源码**：`lib.rs:108`
 
 | 参数 | 类型 |
 | :--- | :--- |
@@ -141,24 +123,6 @@ pub fn fetch_container_logs( host: &SshHostEntry, runtime: ContainerRuntime, con
 | `runtime` | `ContainerRuntime` |
 | `container_id` | `&str` |
 | `ail` | `usize` |
-
-- **返回值**：`Result<String>`
-
----
-
-### `docker_action` {#docker_action}
-
-```rust
-pub fn docker_action(host: &SshHostEntry, container_id: &str, action: &str) -> Result<String>
-```
-
-- **源码**：`lib.rs:116`
-
-| 参数 | 类型 |
-| :--- | :--- |
-| `host` | `&SshHostEntry` |
-| `container_id` | `&str` |
-| `action` | `&str` |
 
 - **返回值**：`Result<String>`
 

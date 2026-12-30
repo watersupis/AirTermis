@@ -6,14 +6,14 @@
 
 | 模块文件 | 行数 | 职责说明 (`//!`) |
 | :--- | ---: | :--- |
-| `crates/storage/src/lib.rs` | 818 | SQLite 嵌入式本地存储引擎：主机凭据、连接历史、隧道配置、系统日志、全局 SFTP 操作记录与 Electron 历史库迁移。 |
+| `crates/storage/src/lib.rs` | 1033 | SQLite 嵌入式本地存储引擎：主机凭据、连接历史、隧道配置、系统日志、全局 SFTP 操作记录与 Electron 历史库迁移。 |
 
 ## 类型摘要（Class / Struct / Enum / Trait Summary）
 
 | 类型 | 名称 | 定义位置 | 说明 |
 | :--- | :--- | :--- | :--- |
-| `struct` | **`ConnectionHistoryEntry`** | `lib.rs:19` | 单次 SSH 主机连接历史记录条目。 |
-| `struct` | **`Storage`** | `lib.rs:36` | 基于 SQLite（WAL 模式）的线程安全本地持久化存储封装。 |
+| `struct` | **`ConnectionHistoryEntry`** | `lib.rs:145` | 单次 SSH 主机连接历史记录条目。 |
+| `struct` | **`Storage`** | `lib.rs:162` | 基于 SQLite（WAL 模式）的线程安全本地持久化存储封装。 |
 
 ## 字段与枚举变体（Field / Variant Summary）
 
@@ -38,7 +38,7 @@
 | `Storage` | [`restore_from`](#storage-restore_from) | `Result<()>` | 从指定备份文件恢复当前 SQLite 数据库内容。 |
 | `Storage` | [`open_default`](#storage-open_default) | `Result<Self>` | 打开默认路径下的 SQLite 存储实例，并自动建表与迁移旧数据。 |
 | `Storage` | [`open_at`](#storage-open_at) | `Result<Self>` | 在指定路径打开或初始化 SQLite 存储实例。 |
-| `Storage` | [`electron_hypershell_db_path`](#storage-electron_hypershell_db_path) | `Option<PathBuf>` | 探测旧版 Electron OxTermis 的数据库路径（用于自动导入主机）。 |
+| `Storage` | [`electron_hypershell_db_path`](#storage-electron_hypershell_db_path) | `Option<PathBuf>` | 探测旧版 Electron HyperShell 的数据库路径（用于首次自动导入主机）。 |
 | `Storage` | [`import_from_electron_hypershell`](#storage-import_from_electron_hypershell) | `Result<usize>` | 从旧版 Electron OxTermis 数据库导入主机与分组记录。 |
 | `Storage` | [`import_sshmanager_database`](#storage-import_sshmanager_database) | `Result<usize>` | 从外部 SSHManager SQLite 数据库导入主机列表。 |
 | `Storage` | [`load_settings`](#storage-load_settings) | `AppSettings` | 从 `settings` 表读取应用全局配置 `AppSettings`。 |
@@ -68,7 +68,7 @@ pub fn backup_to(&self, path: &Path) -> Result<()>
 ```
 
 - **作用**：使用 SQLite 在线备份 API 将当前数据库完整热备到目标路径。
-- **源码**：`lib.rs:48`
+- **源码**：`lib.rs:174`
 
 | 参数 | 类型 |
 | :--- | :--- |
@@ -85,7 +85,7 @@ pub fn restore_from(&self, path: &Path) -> Result<()>
 ```
 
 - **作用**：从指定备份文件恢复当前 SQLite 数据库内容。
-- **源码**：`lib.rs:64`
+- **源码**：`lib.rs:190`
 
 | 参数 | 类型 |
 | :--- | :--- |
@@ -102,7 +102,7 @@ pub fn open_default() -> Result<Self>
 ```
 
 - **作用**：打开默认路径下的 SQLite 存储实例，并自动建表与迁移旧数据。
-- **源码**：`lib.rs:74`
+- **源码**：`lib.rs:200`
 
 - **返回值**：`Result<Self>`
 
@@ -115,7 +115,7 @@ pub fn open_at(path: &Path) -> Result<Self>
 ```
 
 - **作用**：在指定路径打开或初始化 SQLite 存储实例。
-- **源码**：`lib.rs:90`
+- **源码**：`lib.rs:216`
 
 | 参数 | 类型 |
 | :--- | :--- |
@@ -131,8 +131,8 @@ pub fn open_at(path: &Path) -> Result<Self>
 pub fn electron_hypershell_db_path() -> Option<PathBuf>
 ```
 
-- **作用**：探测旧版 Electron OxTermis 的数据库路径（用于自动导入主机）。
-- **源码**：`lib.rs:163`
+- **作用**：探测旧版 Electron HyperShell 的数据库路径（用于首次自动导入主机）。
+- **源码**：`lib.rs:289`
 
 - **返回值**：`Option<PathBuf>`
 
@@ -145,7 +145,7 @@ pub fn import_from_electron_hypershell(&self) -> Result<usize>
 ```
 
 - **作用**：从旧版 Electron OxTermis 数据库导入主机与分组记录。
-- **源码**：`lib.rs:192`
+- **源码**：`lib.rs:322`
 
 - **返回值**：`Result<usize>`
 
@@ -158,7 +158,7 @@ pub fn import_sshmanager_database(&self, path: &Path) -> Result<usize>
 ```
 
 - **作用**：从外部 SSHManager SQLite 数据库导入主机列表。
-- **源码**：`lib.rs:265`
+- **源码**：`lib.rs:395`
 
 | 参数 | 类型 |
 | :--- | :--- |
@@ -175,7 +175,7 @@ pub fn load_settings(&self) -> AppSettings
 ```
 
 - **作用**：从 `settings` 表读取应用全局配置 `AppSettings`。
-- **源码**：`lib.rs:379`
+- **源码**：`lib.rs:531`
 
 - **返回值**：`AppSettings`
 
@@ -188,7 +188,7 @@ pub fn save_settings(&self, settings: &AppSettings) -> Result<()>
 ```
 
 - **作用**：将应用全局配置 `AppSettings` 持久化到 `settings` 表。
-- **源码**：`lib.rs:399`
+- **源码**：`lib.rs:551`
 
 | 参数 | 类型 |
 | :--- | :--- |
@@ -205,7 +205,7 @@ pub fn list_hosts(&self) -> Result<Vec<SshHostEntry>>
 ```
 
 - **作用**：按分组与名称排序查询所有已保存的 SSH 主机。
-- **源码**：`lib.rs:413`
+- **源码**：`lib.rs:565`
 
 - **返回值**：`Result<Vec<SshHostEntry>>`
 
@@ -218,7 +218,7 @@ pub fn get_host(&self, id: &str) -> Result<Option<SshHostEntry>>
 ```
 
 - **作用**：按主键 `id` 查询单台 SSH 主机配置。
-- **源码**：`lib.rs:447`
+- **源码**：`lib.rs:599`
 
 | 参数 | 类型 |
 | :--- | :--- |
@@ -235,7 +235,7 @@ pub fn upsert_host(&self, host: &SshHostEntry) -> Result<String>
 ```
 
 - **作用**：新增或更新一台 SSH 主机配置并返回其主键 ID。
-- **源码**：`lib.rs:480`
+- **源码**：`lib.rs:632`
 
 | 参数 | 类型 |
 | :--- | :--- |
@@ -252,7 +252,7 @@ pub fn delete_host(&self, id: &str) -> Result<()>
 ```
 
 - **作用**：按主键 `id` 删除指定的 SSH 主机记录。
-- **源码**：`lib.rs:531`
+- **源码**：`lib.rs:685`
 
 | 参数 | 类型 |
 | :--- | :--- |
@@ -269,7 +269,7 @@ pub fn list_tunnels(&self) -> Result<Vec<TunnelProfile>>
 ```
 
 - **作用**：查询所有已保存的 SSH 端口转发隧道配置。
-- **源码**：`lib.rs:542`
+- **源码**：`lib.rs:696`
 
 - **返回值**：`Result<Vec<TunnelProfile>>`
 
@@ -282,7 +282,7 @@ pub fn upsert_tunnel(&self, tunnel: &TunnelProfile) -> Result<String>
 ```
 
 - **作用**：新增或更新一条 SSH 端口转发隧道配置。
-- **源码**：`lib.rs:573`
+- **源码**：`lib.rs:727`
 
 | 参数 | 类型 |
 | :--- | :--- |
@@ -299,7 +299,7 @@ pub fn delete_tunnel(&self, id: &str) -> Result<()>
 ```
 
 - **作用**：按主键 `id` 删除指定的隧道配置。
-- **源码**：`lib.rs:611`
+- **源码**：`lib.rs:765`
 
 | 参数 | 类型 |
 | :--- | :--- |
@@ -316,7 +316,7 @@ pub fn append_log( &self, level: &str, source: &str, message: &str, detail: Opti
 ```
 
 - **作用**：向系统日志表追加一条带级别、分类与可选明细的日志记录。
-- **源码**：`lib.rs:628`
+- **源码**：`lib.rs:782`
 
 | 参数 | 类型 |
 | :--- | :--- |
@@ -336,7 +336,7 @@ pub fn list_logs(&self, limit: usize) -> Result<Vec<SystemLogEntry>>
 ```
 
 - **作用**：按时间倒序查询最近的 `limit` 条系统日志。
-- **源码**：`lib.rs:651`
+- **源码**：`lib.rs:810`
 
 | 参数 | 类型 |
 | :--- | :--- |
@@ -353,7 +353,7 @@ pub fn clear_logs(&self) -> Result<()>
 ```
 
 - **作用**：清空系统日志表中的所有记录。
-- **源码**：`lib.rs:678`
+- **源码**：`lib.rs:837`
 
 - **返回值**：`Result<()>`
 
@@ -366,7 +366,7 @@ pub fn record_connection( &self, host_id: Option<&str>, host_name: &str, target:
 ```
 
 - **作用**：记录一次主机连接历史条目（用于最近连接时间与历史弹窗）。
-- **源码**：`lib.rs:693`
+- **源码**：`lib.rs:852`
 
 | 参数 | 类型 |
 | :--- | :--- |
@@ -386,7 +386,7 @@ pub fn list_connection_history( &self, host_id: Option<&str>, limit: usize, ) ->
 ```
 
 - **作用**：按时间倒序查询全部或指定主机的连接历史记录。
-- **源码**：`lib.rs:717`
+- **源码**：`lib.rs:881`
 
 | 参数 | 类型 |
 | :--- | :--- |
@@ -404,7 +404,7 @@ pub fn clear_connection_history(&self, host_id: Option<&str>) -> Result<()>
 ```
 
 - **作用**：清空全部连接历史记录。
-- **源码**：`lib.rs:771`
+- **源码**：`lib.rs:935`
 
 | 参数 | 类型 |
 | :--- | :--- |
@@ -421,7 +421,7 @@ pub fn save_host_properties(&self, host_id: &str, json_data: &str) -> Result<()>
 ```
 
 - **作用**：缓存指定主机的系统信息与 SSH 协商算法 JSON。
-- **源码**：`lib.rs:789`
+- **源码**：`lib.rs:953`
 
 | 参数 | 类型 |
 | :--- | :--- |
@@ -439,7 +439,7 @@ pub fn load_host_properties(&self, host_id: &str) -> Result<Option<String>>
 ```
 
 - **作用**：读取指定主机缓存的系统属性 JSON。
-- **源码**：`lib.rs:809`
+- **源码**：`lib.rs:973`
 
 | 参数 | 类型 |
 | :--- | :--- |

@@ -6,23 +6,24 @@
 
 | Module | Lines | Description (`//!`) |
 | :--- | ---: | :--- |
-| `crates/ssh/src/host_info.rs` | 306 | SSH 主机系统信息与协商算法（KEX / Cipher / MAC / HostKey）异步探测。 |
-| `crates/ssh/src/lib.rs` | 505 | 纯 Rust 异步 SSH2 会话核心（基于 `russh`）：密钥/密码认证、交互式 PTY 会话、远程命令执行与共享 Tokio 运行时。 |
-| `crates/ssh/src/sftp.rs` | 1435 | 纯 Rust 异步 SFTP 文件操作层（基于 `russh-sftp`）：目录列表、断点续传、并发分片传输、权限修改与文件读写。 |
+| `crates/ssh/src/host_info.rs` | 255 | SSH 主机系统信息与协商算法（KEX / Cipher / MAC / HostKey）异步探测。 |
+| `crates/ssh/src/lib.rs` | 705 | 纯 Rust 异步 SSH2 会话核心（基于 `russh`）：密钥/密码认证、交互式 PTY 会话、远程命令执行与共享 Tokio 运行时。 |
+| `crates/ssh/src/sftp.rs` | 1453 | 纯 Rust 异步 SFTP 文件操作层（基于 `russh-sftp`）：目录列表、断点续传、并发分片传输、权限修改与文件读写。 |
 | `crates/ssh/src/tunnel.rs` | 108 | SSH 本地端口转发（`direct-tcpip`）异步隧道实现与生命周期句柄。 |
 
 ## Type Summary
 
 | Kind | Name | Source | Description |
 | :--- | :--- | :--- | :--- |
-| `struct` | **`HostSystemProperties`** | `host_info.rs:15` | 远程 Linux/Unix 主机系统属性与实时资源监控快照。 |
-| `struct` | **`SftpTask`** | `lib.rs:65` | 在独立 `oxtermis-sftp` Tokio 运行时上运行的异步任务句柄。 实现了 [`std::future::Future`]，可在 GPUI 的 `cx.spawn` 中直接 `.await`， 无需在 GPUI 后台线程池内调用 `block_on`。 |
-| `struct` | **`ExecOutput`** | `lib.rs:245` | 远程 SSH 单次命令执行的输出结果（标准输出、标准错误与退出码）。 |
-| `struct` | **`SshStreamReader`** | `lib.rs:326` | 交互式 SSH 会话的阻塞读取端适配器（实现 `std::io::Read`）。 |
-| `struct` | **`SshStreamWriter`** | `lib.rs:364` | 交互式 SSH 会话的写入端适配器（实现 `std::io::Write`）。 |
-| `struct` | **`SshStreams`** | `lib.rs:388` | 交互式 SSH PTY 会话的读写流与终端尺寸变更回调集合。 |
-| `struct` | **`RemoteFileEntry`** | `sftp.rs:22` | SFTP 远程目录列表中的单个文件或目录元数据条目。 |
-| `struct` | **`TemporarySha256Tool`** | `sftp.rs:644` | A user-approved sha256sum-compatible executable in a private remote directory. Explicit cleanup reports failures; Drop also attempts cleanup on early returns. |
+| `struct` | **`HostSystemProperties`** | `host_info.rs:17` | 远程 Linux/Unix 主机系统属性与实时资源监控快照。 |
+| `struct` | **`SftpTask`** | `lib.rs:66` | 在独立 `oxtermis-sftp` Tokio 运行时上运行的异步任务句柄。 实现了 [`std::future::Future`]，可在 GPUI 的 `cx.spawn` 中直接 `.await`， 无需在 GPUI 后台线程池内调用 `block_on`。 |
+| `struct` | **`ExecOutput`** | `lib.rs:361` | 远程 SSH 单次命令执行的输出结果（标准输出、标准错误与退出码）。 |
+| `struct` | **`SshStreamReader`** | `lib.rs:449` | 交互式 SSH 会话的阻塞读取端适配器（实现 `std::io::Read`）。 |
+| `struct` | **`SshStreamWriter`** | `lib.rs:487` | 交互式 SSH 会话的写入端适配器（实现 `std::io::Write`）。 |
+| `struct` | **`SshStreams`** | `lib.rs:511` | 交互式 SSH PTY 会话的读写流与终端尺寸变更回调集合。 |
+| `struct` | **`SshSessionOptions`** | `lib.rs:522` | 交互式 SSH 终端会话的高级连接参数（保活间隔、空闲超时、环境变量与断线自动重连）。 |
+| `struct` | **`RemoteFileEntry`** | `sftp.rs:35` | SFTP 远程目录列表中的单个文件或目录元数据条目。 |
+| `struct` | **`TemporarySha256Tool`** | `sftp.rs:695` | A user-approved sha256sum-compatible executable in a private remote directory. Explicit cleanup reports failures; Drop also attempts cleanup on early returns. |
 | `struct` | **`TunnelHandle`** | `tunnel.rs:11` | 运行中的 SSH 本地端口转发隧道控制句柄（Drop 时自动释放监听）。 |
 
 ## Field & Variant Summary
@@ -68,6 +69,17 @@
 | `reader` | `SshStreamReader` |
 | `resizer` | `Box<dyn Fn(usize` |
 
+### `struct SshSessionOptions`
+
+交互式 SSH 终端会话的高级连接参数（保活间隔、空闲超时、环境变量与断线自动重连）。
+
+| Field / Variant | Type |
+| :--- | :--- |
+| `keepalive_secs` | `Option<u32>` |
+| `idle_timeout_secs` | `Option<u64>` |
+| `env_vars` | `Vec<(String` |
+| `auto_reconnect` | `bool` |
+
 ### `struct RemoteFileEntry`
 
 SFTP 远程目录列表中的单个文件或目录元数据条目。
@@ -95,16 +107,19 @@ SFTP 远程目录列表中的单个文件或目录元数据条目。
 
 | Owner | Method | Returns | Summary |
 | :--- | :--- | :--- | :--- |
-| *free fn* | [`fetch_host_properties_async`](#fetch_host_properties_async) | `Result<HostSystemProperties>` | 异步连接 SSH 主机并采集系统信息（OS/内核/CPU/内存/运行时间）与 SSH 协商算法。 |
+| *free fn* | [`fetch_host_properties_async`](#fetch_host_properties_async) | `Result<HostSystemProperties>` | 异步连接 SSH 主机并采集系统信息（OS/内核/CPU/内存/运行时间）与主机密钥及算法套件。 |
 | *free fn* | [`fetch_host_properties`](#fetch_host_properties) | `Result<HostSystemProperties>` | 同步阻塞版主机系统属性与 SSH 协商算法采集入口。 |
 | *free fn* | [`runtime`](#runtime) | `&'static Runtime` | 获取 SSH 交互终端与端口转发专用的多线程 Tokio 异步运行时（线程名 `oxtermis-ssh`）。 |
 | *free fn* | [`sftp_runtime`](#sftp_runtime) | `&'static Runtime` | 获取 SFTP 文件操作与大文件传输专用的独立多线程 Tokio 运行时（线程名 `oxtermis-sftp`）。 与 `oxtermis-ssh` 运行时隔离，避免 SFTP 满速传输或校验抢占交互式 SSH 终端调度。 |
 | *free fn* | [`spawn_sftp`](#spawn_sftp) | `SftpTask<T>` | 将 SFTP 异步任务投递到独立的 `oxtermis-sftp` Tokio 运行时并返回可 `.await` 的句柄。 |
 | *free fn* | [`host_alias`](#host_alias) | `&str` | 返回用于日志与错误提示的安全主机别名（绝不回退到 IP、端口或用户名）。 |
 | *free fn* | [`sanitize_host_error`](#sanitize_host_error) | `String` | 对底层错误文本进行脱敏，抹除主机的 IP/主机名、端口、用户名、私钥路径与密码/口令。 |
+| *free fn* | [`forget_known_host`](#forget_known_host) | `()` | 清除某台已保存主机的本地 TOFU 公钥指纹记录（供重装系统后重新信任主机密钥）。 |
 | *free fn* | [`exec_ssh_command_async`](#exec_ssh_command_async) | `Result<ExecOutput>` | 在远程 SSH 主机上异步执行单条命令并返回标准输出、标准错误与退出码。 |
 | *free fn* | [`exec_ssh_command`](#exec_ssh_command) | `Result<ExecOutput>` | 同步阻塞版远程 SSH 命令执行入口。 |
+| *free fn* | [`spawn_ssh_session_with_options`](#spawn_ssh_session_with_options) | `SshStreams` | 启动带高级配置选项的交互式 SSH PTY 终端会话并返回读写流及窗口尺寸回调句柄。 |
 | *free fn* | [`spawn_ssh_session`](#spawn_ssh_session) | `SshStreams` | 启动交互式 SSH PTY 终端会话并返回读写流及窗口尺寸回调句柄。 |
+| *free fn* | [`set_sftp_keepalive_secs`](#set_sftp_keepalive_secs) | `()` | 动态更新 SFTP 持久连接池新建会话的保活心跳秒数（0 表示禁用）。 |
 | *free fn* | [`sftp_list_dir_async`](#sftp_list_dir_async) | `Result<Vec<RemoteFileEntry>>` | 异步列出远程 SFTP 目录下的所有文件与子目录条目。 |
 | *free fn* | [`sftp_list_dir`](#sftp_list_dir) | `Result<Vec<RemoteFileEntry>>` | 同步阻塞版远程 SFTP 目录列表查询。 |
 | *free fn* | [`sftp_read_file_async`](#sftp_read_file_async) | `Result<Vec<u8>>` | 异步读取远程 SFTP 文件内容（受最大字节数上限保护）。 |
@@ -128,9 +143,7 @@ SFTP 远程目录列表中的单个文件或目录元数据条目。
 | `TemporarySha256Tool` | [`upload`](#temporarysha256tool-upload) | `Result<Self>` | 向远程临时目录上传轻量级 SHA-256 校验脚本。 |
 | `TemporarySha256Tool` | [`file_sha256`](#temporarysha256tool-file_sha256) | `Result<String>` | 调用已上传的临时校验脚本计算远程文件 SHA-256。 |
 | `TemporarySha256Tool` | [`cleanup`](#temporarysha256tool-cleanup) | `Result<()>` | 清理远程临时目录中上传的校验脚本。 |
-| *free fn* | [`sftp_remote_sha256_tool_available`](#sftp_remote_sha256_tool_available) | `Result<bool>` | 检测远程主机是否已安装 `sha256sum` / `shasum` / `python3` 等哈希工具。 |
 | *free fn* | [`sftp_detect_sha256_install_cmd`](#sftp_detect_sha256_install_cmd) | `String` | 根据远端系统的包管理器返回建议安装 SHA-256 工具的命令提示。 |
-| *free fn* | [`sftp_install_remote_sha256_tool`](#sftp_install_remote_sha256_tool) | `Result<()>` | 在远程主机尝试安装或准备 SHA-256 校验工具。 |
 | *free fn* | [`sftp_upload_file_with_progress_async`](#sftp_upload_file_with_progress_async) | `Result<u64>` | 带实时进度回调、断点续传与多线程分片的异步 SFTP 上传。 |
 | *free fn* | [`sftp_upload_file_with_progress`](#sftp_upload_file_with_progress) | `Result<u64>` | 同步阻塞版带进度回调的 SFTP 上传入口。 |
 | *free fn* | [`sftp_download_file_with_progress_async`](#sftp_download_file_with_progress_async) | `Result<u64>` | 带实时进度回调与断点续传的异步 SFTP 下载。 |
@@ -152,8 +165,8 @@ SFTP 远程目录列表中的单个文件或目录元数据条目。
 pub async fn fetch_host_properties_async(host: &SshHostEntry) -> Result<HostSystemProperties>
 ```
 
-- **Description**: 异步连接 SSH 主机并采集系统信息（OS/内核/CPU/内存/运行时间）与 SSH 协商算法。
-- **Source**: `host_info.rs:130`
+- **Description**: 异步连接 SSH 主机并采集系统信息（OS/内核/CPU/内存/运行时间）与主机密钥及算法套件。
+- **Source**: `host_info.rs:114`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -170,7 +183,7 @@ pub fn fetch_host_properties(host: &SshHostEntry) -> Result<HostSystemProperties
 ```
 
 - **Description**: 同步阻塞版主机系统属性与 SSH 协商算法采集入口。
-- **Source**: `host_info.rs:304`
+- **Source**: `host_info.rs:253`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -187,7 +200,7 @@ pub fn runtime() -> &'static Runtime
 ```
 
 - **Description**: 获取 SSH 交互终端与端口转发专用的多线程 Tokio 异步运行时（线程名 `oxtermis-ssh`）。
-- **Source**: `lib.rs:35`
+- **Source**: `lib.rs:36`
 
 - **Returns**: `&'static Runtime`
 
@@ -200,7 +213,7 @@ pub fn sftp_runtime() -> &'static Runtime
 ```
 
 - **Description**: 获取 SFTP 文件操作与大文件传输专用的独立多线程 Tokio 运行时（线程名 `oxtermis-sftp`）。 与 `oxtermis-ssh` 运行时隔离，避免 SFTP 满速传输或校验抢占交互式 SSH 终端调度。
-- **Source**: `lib.rs:51`
+- **Source**: `lib.rs:52`
 
 - **Returns**: `&'static Runtime`
 
@@ -213,7 +226,7 @@ pub fn spawn_sftp<F, T>(fut: F) -> SftpTask<T> where F: std::future::Future<Outp
 ```
 
 - **Description**: 将 SFTP 异步任务投递到独立的 `oxtermis-sftp` Tokio 运行时并返回可 `.await` 的句柄。
-- **Source**: `lib.rs:87`
+- **Source**: `lib.rs:88`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -230,7 +243,7 @@ pub fn host_alias(host: &SshHostEntry) -> &str
 ```
 
 - **Description**: 返回用于日志与错误提示的安全主机别名（绝不回退到 IP、端口或用户名）。
-- **Source**: `lib.rs:106`
+- **Source**: `lib.rs:107`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -247,7 +260,7 @@ pub fn sanitize_host_error(host: &SshHostEntry, raw: &str) -> String
 ```
 
 - **Description**: 对底层错误文本进行脱敏，抹除主机的 IP/主机名、端口、用户名、私钥路径与密码/口令。
-- **Source**: `lib.rs:123`
+- **Source**: `lib.rs:124`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -258,6 +271,21 @@ pub fn sanitize_host_error(host: &SshHostEntry, raw: &str) -> String
 
 ---
 
+### `forget_known_host` {#forget_known_host}
+
+```rust
+pub fn forget_known_host(host: &SshHostEntry)
+```
+
+- **Description**: 清除某台已保存主机的本地 TOFU 公钥指纹记录（供重装系统后重新信任主机密钥）。
+- **Source**: `lib.rs:212`
+
+| Parameter | Type |
+| :--- | :--- |
+| `host` | `&SshHostEntry` |
+
+---
+
 ### `exec_ssh_command_async` {#exec_ssh_command_async}
 
 ```rust
@@ -265,7 +293,7 @@ pub async fn exec_ssh_command_async( host: &SshHostEntry, command: &str, timeout
 ```
 
 - **Description**: 在远程 SSH 主机上异步执行单条命令并返回标准输出、标准错误与退出码。
-- **Source**: `lib.rs:263`
+- **Source**: `lib.rs:379`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -284,7 +312,7 @@ pub fn exec_ssh_command(host: &SshHostEntry, command: &str, timeout_secs: u64) -
 ```
 
 - **Description**: 同步阻塞版远程 SSH 命令执行入口。
-- **Source**: `lib.rs:315`
+- **Source**: `lib.rs:438`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -296,6 +324,26 @@ pub fn exec_ssh_command(host: &SshHostEntry, command: &str, timeout_secs: u64) -
 
 ---
 
+### `spawn_ssh_session_with_options` {#spawn_ssh_session_with_options}
+
+```rust
+pub fn spawn_ssh_session_with_options( host: SshHostEntry, cols: u16, rows: u16, opts: SshSessionOptions, ) -> SshStreams
+```
+
+- **Description**: 启动带高级配置选项的交互式 SSH PTY 终端会话并返回读写流及窗口尺寸回调句柄。
+- **Source**: `lib.rs:665`
+
+| Parameter | Type |
+| :--- | :--- |
+| `host` | `SshHostEntry` |
+| `cols` | `u16` |
+| `rows` | `u16` |
+| `opts` | `SshSessionOptions` |
+
+- **Returns**: `SshStreams`
+
+---
+
 ### `spawn_ssh_session` {#spawn_ssh_session}
 
 ```rust
@@ -303,7 +351,7 @@ pub fn spawn_ssh_session(host: SshHostEntry, cols: u16, rows: u16) -> SshStreams
 ```
 
 - **Description**: 启动交互式 SSH PTY 终端会话并返回读写流及窗口尺寸回调句柄。
-- **Source**: `lib.rs:479`
+- **Source**: `lib.rs:703`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -315,6 +363,21 @@ pub fn spawn_ssh_session(host: SshHostEntry, cols: u16, rows: u16) -> SshStreams
 
 ---
 
+### `set_sftp_keepalive_secs` {#set_sftp_keepalive_secs}
+
+```rust
+pub fn set_sftp_keepalive_secs(secs: u32)
+```
+
+- **Description**: 动态更新 SFTP 持久连接池新建会话的保活心跳秒数（0 表示禁用）。
+- **Source**: `sftp.rs:29`
+
+| Parameter | Type |
+| :--- | :--- |
+| `secs` | `u32` |
+
+---
+
 ### `sftp_list_dir_async` {#sftp_list_dir_async}
 
 ```rust
@@ -322,7 +385,7 @@ pub async fn sftp_list_dir_async( host: &SshHostEntry, remote_path: &str, ) -> R
 ```
 
 - **Description**: 异步列出远程 SFTP 目录下的所有文件与子目录条目。
-- **Source**: `sftp.rs:148`
+- **Source**: `sftp.rs:185`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -340,7 +403,7 @@ pub fn sftp_list_dir(host: &SshHostEntry, remote_path: &str) -> Result<Vec<Remot
 ```
 
 - **Description**: 同步阻塞版远程 SFTP 目录列表查询。
-- **Source**: `sftp.rs:170`
+- **Source**: `sftp.rs:207`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -358,7 +421,7 @@ pub async fn sftp_read_file_async(host: &SshHostEntry, remote_path: &str) -> Res
 ```
 
 - **Description**: 异步读取远程 SFTP 文件内容（受最大字节数上限保护）。
-- **Source**: `sftp.rs:201`
+- **Source**: `sftp.rs:246`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -376,7 +439,7 @@ pub fn sftp_read_file(host: &SshHostEntry, remote_path: &str) -> Result<Vec<u8>>
 ```
 
 - **Description**: 同步阻塞版远程 SFTP 文件读取。
-- **Source**: `sftp.rs:220`
+- **Source**: `sftp.rs:265`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -394,7 +457,7 @@ pub async fn sftp_write_file_async( host: &SshHostEntry, remote_path: &str, data
 ```
 
 - **Description**: 异步将字节内容写入远程 SFTP 文件。
-- **Source**: `sftp.rs:252`
+- **Source**: `sftp.rs:297`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -413,7 +476,7 @@ pub fn sftp_write_file(host: &SshHostEntry, remote_path: &str, data: &[u8]) -> R
 ```
 
 - **Description**: 同步阻塞版远程 SFTP 文件写入。
-- **Source**: `sftp.rs:276`
+- **Source**: `sftp.rs:321`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -432,7 +495,7 @@ pub async fn sftp_upload_file_async( host: &SshHostEntry, local_path: &Path, rem
 ```
 
 - **Description**: 异步将本地文件上传至远程 SFTP 路径。
-- **Source**: `sftp.rs:289`
+- **Source**: `sftp.rs:334`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -451,7 +514,7 @@ pub fn sftp_upload_file( host: &SshHostEntry, local_path: &Path, remote_path: &s
 ```
 
 - **Description**: 同步阻塞版单文件 SFTP 上传。
-- **Source**: `sftp.rs:311`
+- **Source**: `sftp.rs:360`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -470,7 +533,7 @@ pub async fn sftp_download_file_async( host: &SshHostEntry, remote_path: &str, l
 ```
 
 - **Description**: 异步将远程 SFTP 文件下载至本地路径。
-- **Source**: `sftp.rs:328`
+- **Source**: `sftp.rs:377`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -489,7 +552,7 @@ pub fn sftp_download_file( host: &SshHostEntry, remote_path: &str, local_path: &
 ```
 
 - **Description**: 同步阻塞版单文件 SFTP 下载。
-- **Source**: `sftp.rs:352`
+- **Source**: `sftp.rs:403`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -508,7 +571,7 @@ pub async fn sftp_mkdir_async(host: &SshHostEntry, remote_path: &str) -> Result<
 ```
 
 - **Description**: 异步在远程 SFTP 主机上创建目录。
-- **Source**: `sftp.rs:368`
+- **Source**: `sftp.rs:419`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -526,7 +589,7 @@ pub fn sftp_mkdir(host: &SshHostEntry, remote_path: &str) -> Result<()>
 ```
 
 - **Description**: 同步阻塞版远程 SFTP 目录创建。
-- **Source**: `sftp.rs:388`
+- **Source**: `sftp.rs:439`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -544,7 +607,7 @@ pub async fn sftp_remove_async( host: &SshHostEntry, remote_path: &str, is_dir: 
 ```
 
 - **Description**: 异步删除远程 SFTP 文件或递归删除目录。
-- **Source**: `sftp.rs:419`
+- **Source**: `sftp.rs:470`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -563,7 +626,7 @@ pub fn sftp_remove(host: &SshHostEntry, remote_path: &str, is_dir: bool) -> Resu
 ```
 
 - **Description**: 同步阻塞版远程 SFTP 文件/目录删除。
-- **Source**: `sftp.rs:479`
+- **Source**: `sftp.rs:530`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -582,7 +645,7 @@ pub async fn sftp_rename_async(host: &SshHostEntry, old_path: &str, new_path: &s
 ```
 
 - **Description**: 异步重命名或移动远程 SFTP 文件/目录。
-- **Source**: `sftp.rs:504`
+- **Source**: `sftp.rs:555`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -601,7 +664,7 @@ pub fn sftp_rename(host: &SshHostEntry, old_path: &str, new_path: &str) -> Resul
 ```
 
 - **Description**: 同步阻塞版远程 SFTP 重命名/移动。
-- **Source**: `sftp.rs:524`
+- **Source**: `sftp.rs:575`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -620,7 +683,7 @@ pub async fn sftp_chmod_async(host: &SshHostEntry, remote_path: &str, mode: u32)
 ```
 
 - **Description**: 异步修改远程 SFTP 文件或目录的 POSIX 权限位。
-- **Source**: `sftp.rs:551`
+- **Source**: `sftp.rs:602`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -639,7 +702,7 @@ pub fn sftp_chmod(host: &SshHostEntry, remote_path: &str, mode: u32) -> Result<(
 ```
 
 - **Description**: 同步阻塞版远程 SFTP 权限修改。
-- **Source**: `sftp.rs:571`
+- **Source**: `sftp.rs:622`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -658,7 +721,7 @@ pub fn sftp_local_file_sha256(path: &Path) -> Result<String>
 ```
 
 - **Description**: 计算本地文件的 SHA-256 十六进制摘要（用于断点续传校验）。
-- **Source**: `sftp.rs:586`
+- **Source**: `sftp.rs:637`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -675,7 +738,7 @@ pub fn sftp_remote_file_sha256(host: &SshHostEntry, remote_path: &str) -> Result
 ```
 
 - **Description**: 通过远程校验工具计算远程文件的 SHA-256 摘要。
-- **Source**: `sftp.rs:620`
+- **Source**: `sftp.rs:671`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -693,7 +756,7 @@ pub fn upload(host: &SshHostEntry, local_path: &Path) -> Result<Self>
 ```
 
 - **Description**: 向远程临时目录上传轻量级 SHA-256 校验脚本。
-- **Source**: `sftp.rs:660`
+- **Source**: `sftp.rs:711`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -711,7 +774,7 @@ pub fn file_sha256(&self, remote_path: &str) -> Result<String>
 ```
 
 - **Description**: 调用已上传的临时校验脚本计算远程文件 SHA-256。
-- **Source**: `sftp.rs:701`
+- **Source**: `sftp.rs:752`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -728,26 +791,9 @@ pub fn cleanup(&mut self) -> Result<()>
 ```
 
 - **Description**: 清理远程临时目录中上传的校验脚本。
-- **Source**: `sftp.rs:714`
+- **Source**: `sftp.rs:765`
 
 - **Returns**: `Result<()>`
-
----
-
-### `sftp_remote_sha256_tool_available` {#sftp_remote_sha256_tool_available}
-
-```rust
-pub fn sftp_remote_sha256_tool_available(host: &SshHostEntry) -> Result<bool>
-```
-
-- **Description**: 检测远程主机是否已安装 `sha256sum` / `shasum` / `python3` 等哈希工具。
-- **Source**: `sftp.rs:740`
-
-| Parameter | Type |
-| :--- | :--- |
-| `host` | `&SshHostEntry` |
-
-- **Returns**: `Result<bool>`
 
 ---
 
@@ -758,30 +804,13 @@ pub fn sftp_detect_sha256_install_cmd(host: &SshHostEntry) -> String
 ```
 
 - **Description**: 根据远端系统的包管理器返回建议安装 SHA-256 工具的命令提示。
-- **Source**: `sftp.rs:752`
+- **Source**: `sftp.rs:791`
 
 | Parameter | Type |
 | :--- | :--- |
 | `host` | `&SshHostEntry` |
 
 - **Returns**: `String`
-
----
-
-### `sftp_install_remote_sha256_tool` {#sftp_install_remote_sha256_tool}
-
-```rust
-pub fn sftp_install_remote_sha256_tool(host: &SshHostEntry) -> Result<()>
-```
-
-- **Description**: 在远程主机尝试安装或准备 SHA-256 校验工具。
-- **Source**: `sftp.rs:777`
-
-| Parameter | Type |
-| :--- | :--- |
-| `host` | `&SshHostEntry` |
-
-- **Returns**: `Result<()>`
 
 ---
 
@@ -792,7 +821,7 @@ pub async fn sftp_upload_file_with_progress_async<F>( host: &SshHostEntry, local
 ```
 
 - **Description**: 带实时进度回调、断点续传与多线程分片的异步 SFTP 上传。
-- **Source**: `sftp.rs:814`
+- **Source**: `sftp.rs:821`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -814,7 +843,7 @@ pub fn sftp_upload_file_with_progress<F>( host: &SshHostEntry, local_path: &Path
 ```
 
 - **Description**: 同步阻塞版带进度回调的 SFTP 上传入口。
-- **Source**: `sftp.rs:912`
+- **Source**: `sftp.rs:919`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -836,7 +865,7 @@ pub async fn sftp_download_file_with_progress_async<F>( host: &SshHostEntry, rem
 ```
 
 - **Description**: 带实时进度回调与断点续传的异步 SFTP 下载。
-- **Source**: `sftp.rs:945`
+- **Source**: `sftp.rs:952`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -858,7 +887,7 @@ pub fn sftp_download_file_with_progress<F>( host: &SshHostEntry, remote_path: &s
 ```
 
 - **Description**: 同步阻塞版带进度回调的 SFTP 下载入口。
-- **Source**: `sftp.rs:1053`
+- **Source**: `sftp.rs:1060`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -880,7 +909,7 @@ pub async fn sftp_extract_archive_async( host: &SshHostEntry, remote_archive_pat
 ```
 
 - **Description**: 在远程主机上异步解压常见归档文件（`.zip` / `.tar.gz` / `.tar` 等）。
-- **Source**: `sftp.rs:1083`
+- **Source**: `sftp.rs:1090`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -899,7 +928,7 @@ pub fn sftp_extract_archive( host: &SshHostEntry, remote_archive_path: &str, des
 ```
 
 - **Description**: 同步阻塞版远程归档解压入口。
-- **Source**: `sftp.rs:1155`
+- **Source**: `sftp.rs:1162`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -918,7 +947,7 @@ pub async fn sftp_compress_paths_async( host: &SshHostEntry, base_dir: &str, nam
 ```
 
 - **Description**: 在远程主机上异步将指定路径打包压缩为归档文件。
-- **Source**: `sftp.rs:1177`
+- **Source**: `sftp.rs:1184`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -938,7 +967,7 @@ pub fn sftp_compress_paths( host: &SshHostEntry, base_dir: &str, names: &[String
 ```
 
 - **Description**: 同步阻塞版远程文件打包压缩入口。
-- **Source**: `sftp.rs:1237`
+- **Source**: `sftp.rs:1244`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -958,7 +987,7 @@ pub async fn sftp_backup_and_delete_async( host: &SshHostEntry, remote_paths: &[
 ```
 
 - **Description**: 先将远程待删目标打包下载到本地备份目录，确认备份成功后再异步执行删除。
-- **Source**: `sftp.rs:1284`
+- **Source**: `sftp.rs:1291`
 
 | Parameter | Type |
 | :--- | :--- |
@@ -977,7 +1006,7 @@ pub fn sftp_backup_and_delete( host: &SshHostEntry, remote_paths: &[(String, boo
 ```
 
 - **Description**: 同步阻塞版远程“先备份再删除”入口。
-- **Source**: `sftp.rs:1396`
+- **Source**: `sftp.rs:1414`
 
 | Parameter | Type |
 | :--- | :--- |

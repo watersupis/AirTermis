@@ -35,11 +35,10 @@ use crate::right_sidebar::{
 };
 #[cfg(not(feature = "full"))]
 use crate::full_stubs::{
-    Child, ContainerRuntime, DockerContainer, HostMetrics, LocalShellProfile, McpServerHandle,
-    NativeTerminalView, PluginCapability, PluginDescriptor, PluginPermission, PluginSlot,
+    Child, ContainerRuntime, DockerContainer, HostMetrics, McpServerHandle, NativeTerminalView,
     QuickCommandsTab, RemotePort, RemoteProcess, RightMonitorTab, RightSidebarMode,
-    SavedWorkspacePreset, TunnelHandle, detect_local_shells, oxtermis_data_dir,
-    list_active_plugins, load_workspace_presets, spawn_mcp_server_background,
+    SavedWorkspacePreset, list_active_plugins, load_workspace_presets, oxtermis_data_dir,
+    spawn_mcp_server_background,
 };
 use crate::sftp_ops::{
     ConflictTransferItem, GlobalSftpOpRecord, PendingTransferItem, SftpDrawerTab, SftpOpLogEntry,
@@ -54,37 +53,36 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, WindowControlArea, div, px, rgb,
 };
 use oxtermis_core::{
-    AppSettings, CustomLocalProfile, CustomTerminalTheme, HostExtraConfig, Locale, SavedSessionTab,
-    SshHostEntry, SystemLogEntry, ThemeVariant, TunnelProfile, builtin_terminal_themes,
-    resolve_terminal_palette, t, theme_by_id,
+    AppSettings, CustomLocalProfile, CustomTerminalTheme, HostExtraConfig, LocalShellProfile,
+    Locale, SavedSessionTab, SshHostEntry, SystemLogEntry, ThemeVariant, TunnelProfile,
+    builtin_terminal_themes, detect_local_shells, resolve_terminal_palette, t, theme_by_id,
 };
 #[cfg(feature = "full")]
+use oxtermis_mcp::{McpServerHandle, spawn_mcp_server_background};
+#[cfg(feature = "full")]
+use oxtermis_plugin_api::PluginContribution;
+use oxtermis_plugin_api::{PluginCapability, PluginDescriptor, PluginPermission, PluginSlot};
+#[cfg(feature = "full")]
 use oxtermis_plugins::{
-    PluginCapability, PluginContribution, PluginDescriptor, PluginInvocationContext,
-    PluginPermission, PluginSlot,
+    PluginInvocationContext,
     docker_manager::{
         ContainerRuntime, DockerContainer, container_action, fetch_container_logs, fetch_containers,
     },
     host_monitor::{HostMetrics, fetch_host_metrics},
-    install_or_update_external_plugin, list_active_plugins,
-    mcp::{McpServerHandle, spawn_mcp_server_background},
-    package_external_plugin,
+    install_or_update_external_plugin, list_active_plugins, package_external_plugin,
     process_manager::{
         RemotePort, RemoteProcess, fetch_ports, fetch_process_cwd, fetch_processes,
         kill_remote_process,
     },
     run_external_plugin, run_plugin_contribution, scaffold_external_plugin,
-    tunnels::{TunnelHandle, start_local_tunnel},
     uninstall_external_plugin,
 };
-use oxtermis_ssh::{HostSystemProperties, RemoteFileEntry, fetch_host_properties};
+use oxtermis_ssh::{HostSystemProperties, RemoteFileEntry, TunnelHandle, fetch_host_properties};
 #[cfg(feature = "full")]
-use oxtermis_ssh::spawn_ssh_session;
+use oxtermis_ssh::start_local_tunnel;
 use oxtermis_storage::Storage;
 #[cfg(feature = "full")]
-use oxtermis_terminal::{
-    LocalShellProfile, NativeTerminalView, TerminalOptions, detect_local_shells,
-};
+use oxtermis_terminal::{NativeTerminalView, TerminalOptions};
 #[cfg(feature = "full")]
 use portable_pty::{Child, PtySize};
 use std::collections::{HashMap, HashSet};
@@ -124,9 +122,6 @@ pub struct OxTermisWorkspace {
     pub(crate) active_tunnels: HashMap<String, TunnelHandle>,
     pub(crate) logs: Vec<SystemLogEntry>,
     pub(crate) global_sftp_logs: Vec<GlobalSftpOpRecord>,
-    #[allow(dead_code)]
-    pub(crate) sftp_hash_checked_hosts: HashSet<String>,
-    pub(crate) sftp_hash_helpers: HashMap<String, PathBuf>,
     pub(crate) next_sftp_log_id: u64,
     pub(crate) log_filter: LogFilter,
     pub(crate) tabs: Vec<WorkspaceTab>,
@@ -255,6 +250,7 @@ impl OxTermisWorkspace {
         let is_sftp_only = matches!(mode, LaunchMode::SftpOnly { .. });
         let storage = Storage::open_default().expect("Failed to open SQLite database");
         let settings = storage.load_settings();
+        oxtermis_ssh::set_sftp_keepalive_secs(settings.sftp_keepalive_secs);
         let mut local_shells = if is_sftp_only {
             Vec::new()
         } else {
@@ -263,16 +259,7 @@ impl OxTermisWorkspace {
         if !is_sftp_only {
             for cp in &settings.custom_local_profiles {
                 if !local_shells.iter().any(|s| s.id == cp.id) {
-                    local_shells.push(LocalShellProfile {
-                        id: cp.id.clone(),
-                        label: cp.name.clone(),
-                        program: cp.executable.clone(),
-                        args: cp
-                            .args
-                            .split_whitespace()
-                            .map(|s| s.to_string())
-                            .collect(),
-                    });
+                    local_shells.push(LocalShellProfile::from_custom(cp));
                 }
             }
         }
@@ -406,8 +393,6 @@ impl OxTermisWorkspace {
             active_tunnels: HashMap::new(),
             logs,
             global_sftp_logs: Vec::new(),
-            sftp_hash_checked_hosts: HashSet::new(),
-            sftp_hash_helpers: HashMap::new(),
             next_sftp_log_id: 1,
             log_filter: LogFilter::All,
             tabs: Vec::new(),
@@ -539,8 +524,8 @@ impl OxTermisWorkspace {
             workspace.start_monitor_timer(cx);
             workspace.start_ops_timer(cx);
             workspace.start_clock_timer(cx);
+            workspace.check_for_updates(true, cx);
         }
-        workspace.check_for_updates(true, cx);
         workspace.probe_all_hosts_reachability(cx);
 
         cx.observe_keystrokes(|this, event, window, cx| {
@@ -615,40 +600,42 @@ impl OxTermisWorkspace {
         })
         .detach();
 
-        // Background periodic auto-backup task (keeps at most 5 auto backups; never deletes manual backups)
-        cx.spawn(async move |this, cx| {
-            cx.background_executor()
-                .timer(std::time::Duration::from_secs(5))
-                .await;
-            loop {
-                let job = this.update(cx, |this, _cx| {
-                    if this.settings.auto_backup_enabled {
-                        Some((
-                            this.storage.clone(),
-                            this.settings.auto_backup_interval_hours.max(1),
-                        ))
-                    } else {
-                        None
-                    }
-                });
-                match job {
-                    Ok(Some((storage, interval_hours))) => {
-                        let _ = cx
-                            .background_executor()
-                            .spawn(async move {
-                                run_auto_backup_if_due(&storage, interval_hours);
-                            })
-                            .await;
-                    }
-                    Err(_) => break,
-                    _ => {}
-                }
+        // Background periodic auto-backup task (only runs in primary app process to avoid dual-process SQLite contention)
+        if !is_sftp_only {
+            cx.spawn(async move |this, cx| {
                 cx.background_executor()
-                    .timer(std::time::Duration::from_secs(300))
+                    .timer(std::time::Duration::from_secs(5))
                     .await;
-            }
-        })
-        .detach();
+                loop {
+                    let job = this.update(cx, |this, _cx| {
+                        if this.settings.auto_backup_enabled {
+                            Some((
+                                this.storage.clone(),
+                                this.settings.auto_backup_interval_hours.max(1),
+                            ))
+                        } else {
+                            None
+                        }
+                    });
+                    match job {
+                        Ok(Some((storage, interval_hours))) => {
+                            let _ = cx
+                                .background_executor()
+                                .spawn(async move {
+                                    run_auto_backup_if_due(&storage, interval_hours);
+                                })
+                                .await;
+                        }
+                        Err(_) => break,
+                        _ => {}
+                    }
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_secs(300))
+                        .await;
+                }
+            })
+            .detach();
+        }
 
         workspace
     }

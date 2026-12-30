@@ -4,7 +4,7 @@ const zhSidebar = [
   { text: '用户指南', items: [
     { text: '用户指南总览', link: '/guide/user/' },
     { text: '首次连接与文件传输', link: '/guide/user/first-connection' },
-    { text: '本地终端与串口', link: '/guide/user/local-and-serial' },
+    { text: '本地终端与 WSL', link: '/guide/user/local-and-serial' },
     { text: '功能与插件目录', link: '/guide/user/features' },
     { text: '设置与数据', link: '/guide/user/settings' },
     { text: '故障排查', link: '/guide/user/troubleshooting' },
@@ -30,7 +30,7 @@ const enSidebar = [
   { text: 'User Guide', items: [
     { text: 'User Guide Overview', link: '/en/guide/user/' },
     { text: 'First Connection and File Transfer', link: '/en/guide/user/first-connection' },
-    { text: 'Local Terminal and Serial', link: '/en/guide/user/local-and-serial' },
+    { text: 'Local Shells and WSL', link: '/en/guide/user/local-and-serial' },
     { text: 'Features and Plugins', link: '/en/guide/user/features' },
     { text: 'Settings and Data', link: '/en/guide/user/settings' },
     { text: 'Troubleshooting', link: '/en/guide/user/troubleshooting' },

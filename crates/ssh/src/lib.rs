@@ -8,10 +8,11 @@ use anyhow::Result;
 use oxtermis_core::SshHostEntry;
 use russh::ChannelMsg;
 use russh::client;
-use russh::keys::{PrivateKeyWithHashAlg, PublicKeyOrCertificate, load_secret_key};
+use russh::keys::{HashAlg, PrivateKeyWithHashAlg, PublicKeyOrCertificate, load_secret_key};
+use std::collections::HashMap;
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
-use std::sync::{Arc, OnceLock, mpsc};
+use std::sync::{Arc, Mutex as StdMutex, OnceLock, mpsc};
 use std::time::Duration;
 use tokio::runtime::Runtime;
 use tokio::sync::mpsc as tokio_mpsc;
@@ -19,9 +20,9 @@ use tokio::sync::mpsc as tokio_mpsc;
 pub use host_info::{HostSystemProperties, fetch_host_properties, fetch_host_properties_async};
 
 pub use sftp::{
-    RemoteFileEntry, sftp_chmod, sftp_download_file, sftp_download_file_with_progress_async,
-    sftp_list_dir, sftp_mkdir, sftp_read_file, sftp_remove, sftp_rename, sftp_upload_file,
-    sftp_upload_file_with_progress_async, sftp_write_file,
+    RemoteFileEntry, set_sftp_keepalive_secs, sftp_chmod, sftp_download_file,
+    sftp_download_file_with_progress_async, sftp_list_dir, sftp_mkdir, sftp_read_file, sftp_remove,
+    sftp_rename, sftp_upload_file, sftp_upload_file_with_progress_async, sftp_write_file,
 };
 pub use tunnel::{TunnelHandle, start_local_tunnel};
 
@@ -156,16 +157,98 @@ pub fn sanitize_host_error(host: &SshHostEntry, raw: &str) -> String {
     s
 }
 
-pub(crate) struct SshClientHandler;
+static KNOWN_HOSTS_CACHE: OnceLock<StdMutex<HashMap<String, String>>> = OnceLock::new();
+
+fn known_hosts_file_path() -> PathBuf {
+    oxtermis_core::config_dir().join("known_hosts.json")
+}
+
+fn known_hosts_store() -> &'static StdMutex<HashMap<String, String>> {
+    KNOWN_HOSTS_CACHE.get_or_init(|| {
+        let path = known_hosts_file_path();
+        let loaded = std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|raw| serde_json::from_str::<HashMap<String, String>>(&raw).ok())
+            .unwrap_or_default();
+        StdMutex::new(loaded)
+    })
+}
+
+fn persist_known_hosts(map: &HashMap<String, String>) {
+    let path = known_hosts_file_path();
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(json) = serde_json::to_string_pretty(map) {
+        let _ = std::fs::write(path, json);
+    }
+}
+
+/// TOFU（首次信任）校验远程 SSH 服务端公钥指纹；若指纹发生变更则拒绝连接以阻断中间人攻击。
+pub(crate) fn verify_tofu_server_key(
+    endpoint_id: &str,
+    server_public_key: &PublicKeyOrCertificate,
+) -> bool {
+    let pubkey = server_public_key.public_key();
+    let fp = format!(
+        "{} {}",
+        pubkey.algorithm().as_str(),
+        pubkey.fingerprint(HashAlg::Sha256)
+    );
+    let Ok(mut guard) = known_hosts_store().lock() else {
+        return false;
+    };
+    match guard.get(endpoint_id) {
+        Some(recorded) => recorded == &fp,
+        None => {
+            guard.insert(endpoint_id.to_string(), fp);
+            persist_known_hosts(&guard);
+            true
+        }
+    }
+}
+
+/// 清除某台已保存主机的本地 TOFU 公钥指纹记录（供重装系统后重新信任主机密钥）。
+pub fn forget_known_host(host: &SshHostEntry) {
+    let key = format!("{}:{}", host.hostname.trim(), host.port);
+    if let Ok(mut guard) = known_hosts_store().lock() {
+        if guard.remove(&key).is_some() {
+            persist_known_hosts(&guard);
+        }
+    }
+}
+
+pub(crate) struct SshClientHandler {
+    endpoint_id: String,
+    key_mismatch: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl SshClientHandler {
+    pub(crate) fn for_host(host: &SshHostEntry) -> (Self, Arc<std::sync::atomic::AtomicBool>) {
+        let mismatch = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        (
+            Self {
+                endpoint_id: format!("{}:{}", host.hostname.trim(), host.port),
+                key_mismatch: mismatch.clone(),
+            },
+            mismatch,
+        )
+    }
+}
 
 impl client::Handler for SshClientHandler {
     type Error = russh::Error;
 
     async fn check_server_key(
         &mut self,
-        _server_public_key: &PublicKeyOrCertificate,
+        server_public_key: &PublicKeyOrCertificate,
     ) -> Result<bool, Self::Error> {
-        Ok(true)
+        let ok = verify_tofu_server_key(&self.endpoint_id, server_public_key);
+        if !ok {
+            self.key_mismatch
+                .store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        Ok(ok)
     }
 }
 
@@ -178,27 +261,43 @@ pub(crate) fn expand_tilde(raw: &str) -> PathBuf {
     PathBuf::from(raw)
 }
 
-pub(crate) async fn connect_and_auth(
+pub(crate) async fn connect_and_auth_with_handler<H>(
     host: &SshHostEntry,
-) -> Result<client::Handle<SshClientHandler>> {
+    inactivity_secs: Option<u64>,
+    keepalive_secs: Option<u64>,
+    handler: H,
+    key_mismatch_flag: Option<&std::sync::atomic::AtomicBool>,
+) -> Result<client::Handle<H>>
+where
+    H: client::Handler<Error = russh::Error> + Send + 'static,
+{
     let config = Arc::new(client::Config {
-        inactivity_timeout: Some(Duration::from_secs(300)),
-        keepalive_interval: Some(Duration::from_secs(30)),
+        inactivity_timeout: inactivity_secs.filter(|&s| s > 0).map(Duration::from_secs),
+        keepalive_interval: keepalive_secs.filter(|&s| s > 0).map(Duration::from_secs),
         ..Default::default()
     });
 
     let alias = host_alias(host);
     let mut session = tokio::time::timeout(
         Duration::from_secs(15),
-        client::connect(config, (host.hostname.as_str(), host.port), SshClientHandler),
+        client::connect(config, (host.hostname.as_str(), host.port), handler),
     )
     .await
     .map_err(|_| anyhow::anyhow!("Timed out connecting to '{alias}'"))?
     .map_err(|e| {
-        anyhow::anyhow!(
-            "Failed to connect to '{alias}': {}",
-            sanitize_host_error(host, &e.to_string())
-        )
+        if key_mismatch_flag
+            .map(|f| f.load(std::sync::atomic::Ordering::Relaxed))
+            .unwrap_or(false)
+        {
+            anyhow::anyhow!(
+                "Host public key changed for '{alias}' (MITM protection rejected connection; update known_hosts.json if server was reinstalled)"
+            )
+        } else {
+            anyhow::anyhow!(
+                "Failed to connect to '{alias}': {}",
+                sanitize_host_error(host, &e.to_string())
+            )
+        }
     })?;
 
     let mut authenticated = false;
@@ -210,13 +309,20 @@ pub(crate) async fn connect_and_auth(
             if key_path.exists() {
                 let key_pair = load_secret_key(&key_path, host.passphrase.as_deref())
                     .map_err(|_| anyhow::anyhow!("Failed to load SSH private key for '{alias}'"))?;
-                let hash_alg = session.best_supported_rsa_hash().await?.flatten();
+                let hash_alg = session
+                    .best_supported_rsa_hash()
+                    .await
+                    .map_err(|e| anyhow::anyhow!("{}", sanitize_host_error(host, &e.to_string())))?
+                    .flatten();
                 let res = session
                     .authenticate_publickey(
                         host.username.clone(),
                         PrivateKeyWithHashAlg::new(Arc::new(key_pair), hash_alg),
                     )
-                    .await?;
+                    .await
+                    .map_err(|e| {
+                        anyhow::anyhow!("{}", sanitize_host_error(host, &e.to_string()))
+                    })?;
                 authenticated = res.success();
             }
         }
@@ -227,7 +333,10 @@ pub(crate) async fn connect_and_auth(
             if !password.is_empty() {
                 let res = session
                     .authenticate_password(host.username.clone(), password.clone())
-                    .await?;
+                    .await
+                    .map_err(|e| {
+                        anyhow::anyhow!("{}", sanitize_host_error(host, &e.to_string()))
+                    })?;
                 authenticated = res.success();
             }
         }
@@ -238,6 +347,13 @@ pub(crate) async fn connect_and_auth(
     }
 
     Ok(session)
+}
+
+pub(crate) async fn connect_and_auth(
+    host: &SshHostEntry,
+) -> Result<client::Handle<SshClientHandler>> {
+    let (handler, mismatch) = SshClientHandler::for_host(host);
+    connect_and_auth_with_handler(host, Some(300), Some(30), handler, Some(&mismatch)).await
 }
 
 /// 远程 SSH 单次命令执行的输出结果（标准输出、标准错误与退出码）。
@@ -291,10 +407,17 @@ pub async fn exec_ssh_command_async(
         }
     };
 
-    let _ = tokio::time::timeout(Duration::from_secs(timeout_secs.max(5)), read_fut).await;
+    let timed = tokio::time::timeout(Duration::from_secs(timeout_secs.max(5)), read_fut).await;
     let _ = session
         .disconnect(russh::Disconnect::ByApplication, "done", "en")
         .await;
+    if timed.is_err() {
+        anyhow::bail!(
+            "SSH command timed out after {}s on '{}'",
+            timeout_secs.max(5),
+            host_alias(host)
+        );
+    }
 
     Ok(ExecOutput {
         stdout: String::from_utf8_lossy(&stdout).into_owned(),
@@ -394,33 +517,61 @@ pub struct SshStreams {
     pub resizer: Box<dyn Fn(usize, usize) + Send + Sync>,
 }
 
-async fn run_ssh_session(
-    host: SshHostEntry,
-    cols: u32,
-    rows: u32,
-    out_tx: mpsc::Sender<Vec<u8>>,
-    mut ctrl_rx: tokio_mpsc::UnboundedReceiver<SshControl>,
-) -> Result<()> {
-    let display_target = if host.name.trim().is_empty() {
-        "SSH host"
-    } else {
-        host.name.trim()
-    };
+/// 交互式 SSH 终端会话的高级连接参数（保活间隔、空闲超时、环境变量与断线自动重连）。
+#[derive(Debug, Clone, Default)]
+pub struct SshSessionOptions {
+    /// 保活心跳秒数（`Some(0)` 为关闭，`None` 使用默认 30 秒）。
+    pub keepalive_secs: Option<u32>,
+    /// 空闲无数据超时断线秒数（`None` 或 `Some(0)` 为不限制）。
+    pub idle_timeout_secs: Option<u64>,
+    /// 会话建立后请求注入的环境变量。
+    pub env_vars: Vec<(String, String)>,
+    /// 意外断线后是否自动尝试重连。
+    pub auto_reconnect: bool,
+}
+
+async fn run_single_ssh_attempt(
+    host: &SshHostEntry,
+    cols: &mut u32,
+    rows: &mut u32,
+    opts: &SshSessionOptions,
+    out_tx: &mpsc::Sender<Vec<u8>>,
+    ctrl_rx: &mut tokio_mpsc::UnboundedReceiver<SshControl>,
+) -> Result<bool> {
+    let display_target = host_alias(host);
     let banner = format!(
         "\x1b[36m[OxTermis russh]\x1b[0m Connecting to {}...\r\n",
         display_target
     );
     let _ = out_tx.send(banner.into_bytes());
 
-    let session = connect_and_auth(&host).await?;
-    let mut channel = session.channel_open_session().await?;
+    let keepalive = opts.keepalive_secs.map(|s| s as u64).or(Some(30));
+    let idle = opts.idle_timeout_secs.filter(|&s| s > 0);
+    let (handler, mismatch) = SshClientHandler::for_host(host);
+    let session =
+        connect_and_auth_with_handler(host, idle, keepalive, handler, Some(&mismatch)).await?;
+    let mut channel = session
+        .channel_open_session()
+        .await
+        .map_err(|e| anyhow::anyhow!("{}", sanitize_host_error(host, &e.to_string())))?;
+    for (k, v) in &opts.env_vars {
+        let key = k.trim();
+        if !key.is_empty() {
+            let _ = channel.set_env(false, key, v).await;
+        }
+    }
     channel
-        .request_pty(false, "xterm-256color", cols, rows, 0, 0, &[])
-        .await?;
-    channel.request_shell(true).await?;
+        .request_pty(false, "xterm-256color", *cols, *rows, 0, 0, &[])
+        .await
+        .map_err(|e| anyhow::anyhow!("{}", sanitize_host_error(host, &e.to_string())))?;
+    channel
+        .request_shell(true)
+        .await
+        .map_err(|e| anyhow::anyhow!("{}", sanitize_host_error(host, &e.to_string())))?;
 
     let _ = out_tx.send(b"\x1b[32m[Connected]\x1b[0m\r\n".to_vec());
 
+    let mut user_closed = false;
     loop {
         tokio::select! {
             ctrl = ctrl_rx.recv() => {
@@ -431,9 +582,12 @@ async fn run_ssh_session(
                         }
                     }
                     Some(SshControl::Resize(new_cols, new_rows)) => {
+                        *cols = new_cols;
+                        *rows = new_rows;
                         let _ = channel.window_change(new_cols, new_rows, 0, 0).await;
                     }
                     Some(SshControl::Close) | None => {
+                        user_closed = true;
                         let _ = channel.eof().await;
                         break;
                     }
@@ -443,11 +597,13 @@ async fn run_ssh_session(
                 match msg {
                     Some(ChannelMsg::Data { ref data }) => {
                         if out_tx.send(data.to_vec()).is_err() {
+                            user_closed = true;
                             break;
                         }
                     }
                     Some(ChannelMsg::ExtendedData { ref data, .. }) => {
                         if out_tx.send(data.to_vec()).is_err() {
+                            user_closed = true;
                             break;
                         }
                     }
@@ -460,32 +616,63 @@ async fn run_ssh_session(
         }
     }
 
-    let _ = out_tx.send(b"\r\n\x1b[33m[SSH session closed]\x1b[0m\r\n".to_vec());
     let _ = session
         .disconnect(russh::Disconnect::ByApplication, "closed", "en")
         .await;
-    Ok(())
+    Ok(user_closed)
 }
 
-/// 启动交互式 SSH PTY 终端会话并返回读写流及窗口尺寸回调句柄。
-///
-/// # 参数
-/// - `host` (`SshHostEntry`)
-/// - `cols` (`u16`)
-/// - `rows` (`u16`)
-///
-/// # 返回
-/// - `SshStreams`
-pub fn spawn_ssh_session(host: SshHostEntry, cols: u16, rows: u16) -> SshStreams {
+async fn run_ssh_session(
+    host: SshHostEntry,
+    mut cols: u32,
+    mut rows: u32,
+    opts: SshSessionOptions,
+    out_tx: mpsc::Sender<Vec<u8>>,
+    mut ctrl_rx: tokio_mpsc::UnboundedReceiver<SshControl>,
+) {
+    loop {
+        match run_single_ssh_attempt(&host, &mut cols, &mut rows, &opts, &out_tx, &mut ctrl_rx)
+            .await
+        {
+            Ok(true) => {
+                let _ = out_tx.send(b"\r\n\x1b[33m[SSH session closed]\x1b[0m\r\n".to_vec());
+                break;
+            }
+            Ok(false) => {
+                let _ = out_tx.send(b"\r\n\x1b[33m[SSH session closed]\x1b[0m\r\n".to_vec());
+                if !opts.auto_reconnect {
+                    break;
+                }
+                let _ = out_tx
+                    .send(b"\x1b[36m[OxTermis]\x1b[0m Reconnecting in 3s...\r\n".to_vec());
+                tokio::time::sleep(Duration::from_secs(3)).await;
+            }
+            Err(err) => {
+                let clean = sanitize_host_error(&host, &format!("{err:#}"));
+                let msg = format!("\r\n\x1b[31m[SSH Error] {clean}\x1b[0m\r\n");
+                if out_tx.send(msg.into_bytes()).is_err() || !opts.auto_reconnect {
+                    break;
+                }
+                let _ = out_tx
+                    .send(b"\x1b[36m[OxTermis]\x1b[0m Reconnecting in 3s...\r\n".to_vec());
+                tokio::time::sleep(Duration::from_secs(3)).await;
+            }
+        }
+    }
+}
+
+/// 启动带高级配置选项的交互式 SSH PTY 终端会话并返回读写流及窗口尺寸回调句柄。
+pub fn spawn_ssh_session_with_options(
+    host: SshHostEntry,
+    cols: u16,
+    rows: u16,
+    opts: SshSessionOptions,
+) -> SshStreams {
     let (out_tx, out_rx) = mpsc::channel::<Vec<u8>>();
     let (ctrl_tx, ctrl_rx) = tokio_mpsc::unbounded_channel::<SshControl>();
 
-    let err_tx = out_tx.clone();
     runtime().spawn(async move {
-        if let Err(err) = run_ssh_session(host, cols as u32, rows as u32, out_tx, ctrl_rx).await {
-            let msg = format!("\r\n\x1b[31m[SSH Error] {err:#}\x1b[0m\r\n");
-            let _ = err_tx.send(msg.into_bytes());
-        }
+        run_ssh_session(host, cols as u32, rows as u32, opts, out_tx, ctrl_rx).await;
     });
 
     let resize_tx = ctrl_tx.clone();
@@ -502,4 +689,17 @@ pub fn spawn_ssh_session(host: SshHostEntry, cols: u16, rows: u16) -> SshStreams
         },
         resizer,
     }
+}
+
+/// 启动交互式 SSH PTY 终端会话并返回读写流及窗口尺寸回调句柄。
+///
+/// # 参数
+/// - `host` (`SshHostEntry`)
+/// - `cols` (`u16`)
+/// - `rows` (`u16`)
+///
+/// # 返回
+/// - `SshStreams`
+pub fn spawn_ssh_session(host: SshHostEntry, cols: u16, rows: u16) -> SshStreams {
+    spawn_ssh_session_with_options(host, cols, rows, SshSessionOptions::default())
 }

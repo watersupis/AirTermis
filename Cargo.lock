@@ -4194,10 +4194,8 @@ dependencies = [
  "oxtermis-core",
  "oxtermis-mcp",
  "oxtermis-plugins",
- "oxtermis-ssh",
  "oxtermis-storage",
  "oxtermis-ui",
- "windows-sys 0.61.2",
  "winresource",
 ]
 
@@ -4208,6 +4206,7 @@ dependencies = [
  "dirs 7.0.0",
  "serde",
  "serde_json",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4220,7 +4219,6 @@ dependencies = [
  "oxtermis-core",
  "oxtermis-ssh",
  "oxtermis-storage",
- "oxtermis-terminal",
  "serde",
  "serde_json",
  "tokio",
@@ -4234,7 +4232,6 @@ dependencies = [
  "clap",
  "oxtermis-core",
  "oxtermis-mcp",
- "oxtermis-ssh",
  "oxtermis-storage",
  "winresource",
 ]
@@ -4274,7 +4271,6 @@ dependencies = [
 name = "oxtermis-plugin-mcp"
 version = "0.1.1"
 dependencies = [
- "oxtermis-mcp",
  "oxtermis-plugin-api",
  "serde_json",
 ]
@@ -4296,7 +4292,6 @@ name = "oxtermis-plugin-sftp"
 version = "0.1.3"
 dependencies = [
  "oxtermis-plugin-api",
- "oxtermis-ssh",
  "serde_json",
 ]
 
@@ -4305,7 +4300,6 @@ name = "oxtermis-plugin-tunnels"
 version = "0.1.2"
 dependencies = [
  "oxtermis-plugin-api",
- "oxtermis-ssh",
  "serde_json",
 ]
 
@@ -4334,7 +4328,6 @@ dependencies = [
  "clap",
  "oxtermis-core",
  "oxtermis-ui",
- "windows-sys 0.61.2",
  "winresource",
 ]
 
@@ -4348,6 +4341,7 @@ dependencies = [
  "russh",
  "russh-sftp",
  "serde",
+ "serde_json",
  "sha2",
  "tokio",
 ]
@@ -4364,6 +4358,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "sha2",
  "uuid",
 ]
 
@@ -4393,6 +4388,8 @@ dependencies = [
  "gpui",
  "gpui_platform",
  "oxtermis-core",
+ "oxtermis-mcp",
+ "oxtermis-plugin-api",
  "oxtermis-plugins",
  "oxtermis-ssh",
  "oxtermis-storage",

@@ -1,15 +1,6 @@
-//! 内置 SFTP 文件管理插件清单与核心能力重导出。
+//! 内置 SFTP 文件管理插件清单声明（零运行时耦合，仅依赖 `oxtermis-plugin-api`）。
 
 use oxtermis_plugin_api::{OxTermisPlugin, PluginDescriptor};
-pub use oxtermis_ssh::sftp::{
-    sftp_backup_and_delete, sftp_compress_paths, sftp_download_file_with_progress,
-    sftp_extract_archive, sftp_install_remote_sha256_tool, sftp_local_file_sha256,
-    TemporarySha256Tool, sftp_remote_file_sha256, sftp_remote_sha256_tool_available, sftp_upload_file_with_progress,
-};
-pub use oxtermis_ssh::{
-    RemoteFileEntry, sftp_chmod, sftp_download_file, sftp_list_dir, sftp_mkdir, sftp_read_file,
-    sftp_remove, sftp_rename, sftp_upload_file, sftp_write_file,
-};
 
 pub struct SftpPlugin;
 

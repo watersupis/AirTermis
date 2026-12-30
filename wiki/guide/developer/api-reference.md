@@ -38,14 +38,19 @@
   <text x="562" y="190" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="600">crates/ssh (SSH+SFTP)</text>
   <rect x="490" y="218" width="145" height="40" rx="6" fill="#1e293b" stroke="#475569"/>
   <text x="562" y="242" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="600">crates/storage</text>
-  <!-- Column 4: Core -->
-  <rect x="680" y="84" width="128" height="100" rx="8" fill="#0f172a" stroke="#f97316" stroke-width="1.5"/>
-  <text x="744" y="128" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">crates/core</text>
-  <text x="744" y="148" text-anchor="middle" fill="#94a3b8" font-size="11">Config / Theme / i18n</text>
+  <!-- Column 4: Core & Plugin API -->
+  <rect x="680" y="34" width="128" height="64" rx="8" fill="#0f172a" stroke="#a855f7" stroke-width="1.4"/>
+  <text x="744" y="60" text-anchor="middle" fill="#f8fafc" font-size="12" font-weight="700">crates/plugin-api</text>
+  <text x="744" y="78" text-anchor="middle" fill="#94a3b8" font-size="10.5">Manifest / Slots (serde)</text>
+  <rect x="680" y="122" width="128" height="106" rx="8" fill="#0f172a" stroke="#f97316" stroke-width="1.5"/>
+  <text x="744" y="162" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">crates/core</text>
+  <text x="744" y="182" text-anchor="middle" fill="#94a3b8" font-size="10.5">Config / Theme / i18n</text>
+  <text x="744" y="198" text-anchor="middle" fill="#94a3b8" font-size="10.5">Shells / Startup</text>
   <!-- Arrows -->
   <line x1="205" y1="44" x2="253" y2="44" stroke="#64748b" stroke-width="1.4" marker-end="url(#arr)"/>
   <line x1="205" y1="132" x2="253" y2="132" stroke="#64748b" stroke-width="1.4" marker-end="url(#arr)"/>
   <line x1="205" y1="220" x2="253" y2="220" stroke="#64748b" stroke-width="1.4" marker-end="url(#arr)"/>
+  <line x1="347" y1="70" x2="347" y2="192" stroke="#64748b" stroke-width="1.1" stroke-dasharray="4 3" marker-end="url(#arr)"/>
   <line x1="440" y1="34" x2="488" y2="30" stroke="#64748b" stroke-width="1.2" marker-end="url(#arr)"/>
   <line x1="440" y1="48" x2="488" y2="82" stroke="#64748b" stroke-width="1.2" marker-end="url(#arr)"/>
   <line x1="440" y1="58" x2="488" y2="132" stroke="#64748b" stroke-width="1.2" marker-end="url(#arr)"/>
@@ -54,9 +59,11 @@
   <line x1="440" y1="146" x2="488" y2="234" stroke="#64748b" stroke-width="1.2" marker-end="url(#arr)"/>
   <line x1="440" y1="214" x2="488" y2="190" stroke="#64748b" stroke-width="1.2" marker-end="url(#arr)"/>
   <line x1="440" y1="226" x2="488" y2="238" stroke="#64748b" stroke-width="1.2" marker-end="url(#arr)"/>
-  <line x1="635" y1="30" x2="678" y2="108" stroke="#64748b" stroke-width="1.2" marker-end="url(#arr)"/>
-  <line x1="635" y1="186" x2="678" y2="152" stroke="#64748b" stroke-width="1.2" marker-end="url(#arr)"/>
-  <line x1="635" y1="238" x2="678" y2="168" stroke="#64748b" stroke-width="1.2" marker-end="url(#arr)"/>
+  <line x1="635" y1="128" x2="678" y2="72" stroke="#64748b" stroke-width="1.2" marker-end="url(#arr)"/>
+  <line x1="635" y1="30" x2="678" y2="140" stroke="#64748b" stroke-width="1.2" marker-end="url(#arr)"/>
+  <line x1="635" y1="84" x2="678" y2="154" stroke="#64748b" stroke-width="1.2" marker-end="url(#arr)"/>
+  <line x1="635" y1="186" x2="678" y2="176" stroke="#64748b" stroke-width="1.2" marker-end="url(#arr)"/>
+  <line x1="635" y1="238" x2="678" y2="198" stroke="#64748b" stroke-width="1.2" marker-end="url(#arr)"/>
 </svg>
 </div>
 
@@ -64,21 +71,21 @@
 
 | 层级 | Crate（点击进入详情） | 路径 | 模块数 | 公开类型 | 公开方法 |
 | :--- | :--- | :--- | ---: | ---: | ---: |
-| 核心基础层 | [`oxtermis-core`](./api/oxtermis-core) | `crates/core` | 5 | 19 | 21 |
-| 核心基础层 | [`oxtermis-plugin-api`](./api/oxtermis-plugin-api) | `crates/plugin-api` | 1 | 9 | 1 |
+| 核心基础层 | [`oxtermis-core`](./api/oxtermis-core) | `crates/core` | 7 | 22 | 27 |
+| 核心基础层 | [`oxtermis-plugin-api`](./api/oxtermis-plugin-api) | `crates/plugin-api` | 1 | 8 | 1 |
 | 核心基础层 | [`oxtermis-storage`](./api/oxtermis-storage) | `crates/storage` | 1 | 2 | 24 |
-| 核心基础层 | [`oxtermis-ssh`](./api/oxtermis-ssh) | `crates/ssh` | 4 | 9 | 48 |
-| 核心基础层 | [`oxtermis-terminal`](./api/oxtermis-terminal) | `crates/terminal` | 4 | 4 | 24 |
-| 核心基础层 | [`oxtermis-mcp`](./api/oxtermis-mcp) | `crates/mcp` | 1 | 1 | 3 |
+| 核心基础层 | [`oxtermis-ssh`](./api/oxtermis-ssh) | `crates/ssh` | 4 | 10 | 49 |
+| 核心基础层 | [`oxtermis-terminal`](./api/oxtermis-terminal) | `crates/terminal` | 4 | 3 | 25 |
+| 核心基础层 | [`oxtermis-mcp`](./api/oxtermis-mcp) | `crates/mcp` | 1 | 1 | 4 |
 | 核心基础层 | [`oxtermis-plugins`](./api/oxtermis-plugins) | `crates/plugins` | 1 | 0 | 13 |
-| 桌面 UI 与组件库层 | [`oxtermis-ui-kit`](./api/oxtermis-ui-kit) | `crates/ui-kit` | 6 | 4 | 37 |
-| 桌面 UI 与组件库层 | [`oxtermis-ui`](./api/oxtermis-ui) | `crates/ui` | 46 | 6 | 18 |
+| 桌面 UI 与组件库层 | [`oxtermis-ui-kit`](./api/oxtermis-ui-kit) | `crates/ui-kit` | 6 | 4 | 38 |
+| 桌面 UI 与组件库层 | [`oxtermis-ui`](./api/oxtermis-ui) | `crates/ui` | 46 | 6 | 19 |
 | 内置与外置插件 | [`oxtermis-plugin-sftp`](./api/oxtermis-plugin-sftp) | `plugins/builtin/sftp` | 1 | 1 | 0 |
 | 内置与外置插件 | [`oxtermis-plugin-tunnels`](./api/oxtermis-plugin-tunnels) | `plugins/builtin/tunnels` | 1 | 1 | 0 |
 | 内置与外置插件 | [`oxtermis-plugin-mcp`](./api/oxtermis-plugin-mcp) | `plugins/builtin/mcp` | 1 | 1 | 0 |
 | 内置与外置插件 | [`oxtermis-plugin-host-monitor`](./api/oxtermis-plugin-host-monitor) | `plugins/external/host-monitor` | 1 | 2 | 1 |
 | 内置与外置插件 | [`oxtermis-plugin-process-manager`](./api/oxtermis-plugin-process-manager) | `plugins/external/process-manager` | 1 | 3 | 4 |
-| 内置与外置插件 | [`oxtermis-plugin-docker-manager`](./api/oxtermis-plugin-docker-manager) | `plugins/external/docker-manager` | 1 | 3 | 7 |
+| 内置与外置插件 | [`oxtermis-plugin-docker-manager`](./api/oxtermis-plugin-docker-manager) | `plugins/external/docker-manager` | 1 | 3 | 5 |
 | 可执行程序入口 | [`oxtermis`](./api/oxtermis) | `apps/oxtermis` | 1 | 0 | 0 |
 | 可执行程序入口 | [`oxtermis-sftp`](./api/oxtermis-sftp) | `apps/oxtermis-sftp` | 1 | 0 | 0 |
 | 可执行程序入口 | [`oxtermis-mcp-server`](./api/oxtermis-mcp-server) | `apps/oxtermis-mcp` | 1 | 0 | 0 |

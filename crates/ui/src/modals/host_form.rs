@@ -777,19 +777,6 @@ impl OxTermisWorkspace {
                     .flex()
                     .flex_col()
                     .gap(px(4.0))
-                    .child(field("跳板机 (ProxyJump)", form.proxy_jump.clone()))
-                    .child(
-                        div()
-                            .text_size(px(11.0))
-                            .text_color(rgb(theme.text_muted))
-                            .child("SSH 跳板链。多级跳板请用逗号分隔（例如 bastion1,bastion2）。"),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(4.0))
                     .child(
                         div()
                             .text_xs()

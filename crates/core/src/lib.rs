@@ -2,8 +2,10 @@
 
 pub mod config;
 pub mod duration;
-pub use duration::format_uptime;
+pub use duration::{format_uptime, format_uptime_seconds};
 pub mod i18n;
+pub mod shells;
+pub mod startup;
 pub mod theme;
 
 pub use config::{
@@ -13,6 +15,8 @@ pub use config::{
     hosts_config_path, load_settings, load_ssh_hosts, resolve_file_type_label, save_settings,
 };
 pub use i18n::{Locale, t};
+pub use shells::{LocalShellProfile, detect_local_shells};
+pub use startup::{InstanceGuard, activate_existing_instance, install_panic_hook};
 pub use theme::{
     AppTheme, BuiltinTerminalTheme, CustomTerminalTheme, TerminalPalette, ThemeId, ThemeVariant,
     all_themes, builtin_terminal_themes, resolve_terminal_palette, theme_by_id,

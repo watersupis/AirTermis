@@ -2,32 +2,33 @@
 
 ## A Feature Button or Panel Is Missing
 
-Open **Plugins** from the left activity bar and verify that the plugin providing that capability is enabled. After enabling, disabling, installing, updating, or uninstalling any plugin, **restart OxTermis** so all permissions and UI slots take full effect.
+Open **Plugins** from the left activity bar and verify that the plugin providing that capability is enabled (note: disabling `ssh` cascades to SFTP, Tunnels, Host Monitor, Process Manager, and Docker Manager). After enabling, disabling, installing, updating, or uninstalling any plugin, **restart OxTermis** so all permissions and UI slots take full effect.
 
 ## Quick Commands Shows a Frosted-Glass Overlay
 
 Quick Commands and Command Broadcast enforce a **Host Terminal Focus Guard**:
-- When Broadcast is OFF, switch to an active **SSH host terminal tab** and the overlay clears automatically.
-- To send commands to multiple hosts at once, focus an SSH host terminal tab and toggle **Broadcast**.
+- When Broadcast is OFF, switch to an active **terminal tab** and the overlay clears automatically.
+- To send commands to multiple hosts at once, focus an active terminal tab and toggle **Broadcast**.
 
-## SSH Connection Fails or Hangs
+## SSH Fails with “Host public key changed” or Connection Error
 
-1. Verify hostname, port, username, and authentication method (key file / password / SSH agent), and test with `ssh -v user@host` in your system shell to confirm network and `ProxyJump` reachability.
-2. Check the reachability dot next to each host in the sidebar (green = TCP reachable, red = unreachable).
-3. Strip passwords, private keys, and sensitive hostnames before sharing logs.
+1. **TOFU Public Key Mismatch**: If the remote server was reinstalled or rotated its SSH host key, OxTermis rejects the connection to prevent MITM attacks. After verifying via a trusted channel, open **Settings → Security** and click **Reset Trusted Fingerprints** (or remove the host entry from `~/.oxtermis/known_hosts.json`) before reconnecting.
+2. **Other Connection Failures**: Verify hostname, port, username, and authentication method (key file / password), test with `ssh -v user@host`, and check the reachability dot in the sidebar (green = TCP reachable, red = unreachable).
+3. In-app errors and MCP logs mask raw IPs, ports, usernames, and private key paths by default.
 
-## SFTP Remote Delete Fails or Directory Loads Slowly
+## SFTP Red SHA-256 Warning or Large Files Cannot Be Edited Directly
 
-- OxTermis uses a persistent `russh-sftp` connection pool and isolates protocol errors (`Permission denied`, `No such file`) from transport drops so healthy connections are never evicted. Non-empty remote directory deletion safely falls back to recursive cleanup while blocking root `/` deletion.
-- High-latency hosts display a centered loading spinner while remote directory listings load.
+- **Missing Remote SHA-256 Tool**: When post-transfer SHA-256 verification is enabled and the remote host lacks `sha256sum` / `openssl` / `python3`, transfers still succeed and a red install command tailored to the remote package manager appears at the top of the transfer box until the next check succeeds.
+- **Binary or `> 2 MB` Files**: To prevent truncated saves from corrupting original files, the built-in CodeEditor blocks binary files and files larger than 2 MB; download them and edit locally with an external editor.
+- **Connection Pool & Non-Empty Delete**: Only explicit protocol errors (`Permission denied`, `No such file`, etc.) retain the pooled session; transport drops automatically evict and reconnect. Non-empty remote directory deletion safely falls back to recursive cleanup while blocking `/`.
 
 ## Inline Rename or CJK IME Input
 
-- Single-click a selected filename in SFTP to enter inline rename; press `Enter`, click any blank area (including the blank space on the same row), or click Refresh to auto-save and close (`Esc` cancels).
-- Both the terminal and all inputs implement GPUI's native `EntityInputHandler` for CJK IME composition and `CapsLock` + `Shift` uppercase handling.
+- Single-click a selected filename in SFTP to enter inline rename; right-clicking blank space → **New Folder / New File** also creates and auto-focuses inline rename. Press `Enter`, click blank space, or Refresh to commit (`Esc` cancels).
+- The terminal, all `TextInput` fields, and the popup `CodeEditor` implement GPUI's native `EntityInputHandler` for CJK IME input and `CapsLock` handling.
 
 ## MCP Clients Cannot Reach OxTermis
 
-1. Ensure the built-in `mcp` plugin is enabled and **Settings → MCP** has the server turned on.
-2. For WSL2 or LAN clients connecting to a Windows host, enable **Allow WSL / LAN (`0.0.0.0`)** and pass `Authorization: Bearer <token>`.
-3. Open **System Logs** and filter by `MCP` to inspect timestamps, tool names, arguments, and error responses.
+1. Ensure the built-in `mcp` plugin is enabled and **Settings → MCP** has the server running (or launch standalone `oxtermis-mcp`).
+2. For WSL2 or LAN clients (`0.0.0.0`), ensure **Bearer Token is non-empty** and passed via `Authorization: Bearer <token>` (non-loopback bindings reject empty tokens).
+3. If a command is rejected, check **Settings → MCP → Command Denylist** and inspect per-client audit logs under **System Logs → MCP**.

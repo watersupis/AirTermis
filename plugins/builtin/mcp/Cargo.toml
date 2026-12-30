@@ -4,6 +4,5 @@ version = "0.1.1"
 edition.workspace = true
 
 [dependencies]
-oxtermis-mcp = { path = "../../../crates/mcp" }
 oxtermis-plugin-api = { path = "../../../crates/plugin-api" }
 serde_json.workspace = true

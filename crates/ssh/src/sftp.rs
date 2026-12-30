@@ -1,6 +1,8 @@
 //! 纯 Rust 异步 SFTP 文件操作层（基于 `russh-sftp`）：目录列表、断点续传、并发分片传输、权限修改与文件读写。
 
-use crate::{SshClientHandler, connect_and_auth, exec_ssh_command_async, sftp_runtime};
+use crate::{
+    SshClientHandler, connect_and_auth_with_handler, exec_ssh_command_async, sftp_runtime,
+};
 use anyhow::{Context, Result};
 use oxtermis_core::SshHostEntry;
 use russh_sftp::client::SftpSession;
@@ -10,12 +12,23 @@ use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::io::{Read, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
+use std::sync::{
+    Arc, OnceLock,
+    atomic::{AtomicU32, Ordering as AtomicOrdering},
+};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use tokio::sync::Mutex as TokioMutex;
 
 const SFTP_OP_TIMEOUT: Duration = Duration::from_secs(12);
+/// 远程文本文件单次读入内存的安全上限（16 MiB），大文件传输请使用流式分块下载。
+const MAX_SFTP_MEMORY_READ_BYTES: u64 = 16 * 1024 * 1024;
+static SFTP_KEEPALIVE_SECS: AtomicU32 = AtomicU32::new(30);
+
+/// 动态更新 SFTP 持久连接池新建会话的保活心跳秒数（0 表示禁用）。
+pub fn set_sftp_keepalive_secs(secs: u32) {
+    SFTP_KEEPALIVE_SECS.store(secs, AtomicOrdering::Relaxed);
+}
 
 /// SFTP 远程目录列表中的单个文件或目录元数据条目。
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -52,9 +65,33 @@ fn pool() -> &'static TokioMutex<HashMap<String, Arc<TokioMutex<PooledSftp>>>> {
     SFTP_POOL.get_or_init(|| TokioMutex::new(HashMap::new()))
 }
 
+fn sftp_pool_key(host: &SshHostEntry) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(host.identity_file.as_deref().unwrap_or("").as_bytes());
+    hasher.update(b"\0");
+    hasher.update(host.password.as_deref().unwrap_or("").as_bytes());
+    hasher.update(b"\0");
+    hasher.update(host.passphrase.as_deref().unwrap_or("").as_bytes());
+    let auth_tag: String = hasher
+        .finalize()
+        .iter()
+        .take(8)
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    format!(
+        "{}|{}@{}:{}|{auth_tag}",
+        host.id, host.username, host.hostname, host.port
+    )
+}
+
 async fn open_fresh_sftp(host: &SshHostEntry) -> Result<PooledSftp> {
+    let ka = SFTP_KEEPALIVE_SECS.load(AtomicOrdering::Relaxed) as u64;
+    let keepalive = (ka > 0).then_some(ka);
     tokio::time::timeout(SFTP_OP_TIMEOUT, async {
-        let session = connect_and_auth(host).await?;
+        let (handler, mismatch) = SshClientHandler::for_host(host);
+        let session =
+            connect_and_auth_with_handler(host, Some(300), keepalive, handler, Some(&mismatch))
+                .await?;
         let channel = session.channel_open_session().await?;
         channel.request_subsystem(true, "sftp").await?;
         let sftp = SftpSession::new(channel.into_stream())
@@ -70,7 +107,7 @@ async fn open_fresh_sftp(host: &SshHostEntry) -> Result<PooledSftp> {
 }
 
 async fn get_pooled_sftp(host: &SshHostEntry) -> Result<Arc<TokioMutex<PooledSftp>>> {
-    let key = format!("{}@{}:{}", host.username, host.hostname, host.port);
+    let key = sftp_pool_key(host);
     {
         let map = pool().lock().await;
         if let Some(existing) = map.get(&key) {
@@ -84,7 +121,7 @@ async fn get_pooled_sftp(host: &SshHostEntry) -> Result<Arc<TokioMutex<PooledSft
 }
 
 async fn evict_pooled_sftp(host: &SshHostEntry) {
-    let key = format!("{}@{}:{}", host.username, host.hostname, host.port);
+    let key = sftp_pool_key(host);
     let mut map = pool().lock().await;
     map.remove(&key);
 }
@@ -133,8 +170,8 @@ fn is_sftp_protocol_error(err: &anyhow::Error) -> bool {
         || msg.contains("no such file")
         || msg.contains("not a directory")
         || msg.contains("file already exists")
-        || msg.contains("failure")
         || msg.contains("op unsupported")
+        || msg.contains("exceeds 16 mib")
 }
 
 /// 异步列出远程 SFTP 目录下的所有文件与子目录条目。
@@ -177,13 +214,21 @@ async fn read_file_once(host: &SshHostEntry, remote_path: &str) -> Result<Vec<u8
         .await
         .context("SFTP session busy")?;
     tokio::time::timeout(Duration::from_secs(20), async {
-        let mut file = guard
+        let file = guard
             .sftp
             .open(remote_path)
             .await
             .with_context(|| format!("Failed to open remote file {}", remote_path))?;
         let mut buf = Vec::new();
-        file.read_to_end(&mut buf).await?;
+        file.take(MAX_SFTP_MEMORY_READ_BYTES + 1)
+            .read_to_end(&mut buf)
+            .await?;
+        if buf.len() as u64 > MAX_SFTP_MEMORY_READ_BYTES {
+            anyhow::bail!(
+                "Remote file {} exceeds 16 MiB in-memory read limit; use streaming download instead",
+                remote_path
+            );
+        }
         Ok(buf)
     })
     .await
@@ -291,12 +336,16 @@ pub async fn sftp_upload_file_async(
     local_path: &Path,
     remote_path: &str,
 ) -> Result<usize> {
-    let data = tokio::fs::read(local_path)
-        .await
-        .with_context(|| format!("Failed to read local file {:?}", local_path))?;
-    let len = data.len();
-    sftp_write_file_async(host, remote_path, &data).await?;
-    Ok(len)
+    let bytes = sftp_upload_file_with_progress_async(
+        host,
+        local_path,
+        remote_path,
+        false,
+        256,
+        |_, _| {},
+    )
+    .await?;
+    Ok(bytes as usize)
 }
 
 /// 同步阻塞版单文件 SFTP 上传。
@@ -330,14 +379,16 @@ pub async fn sftp_download_file_async(
     remote_path: &str,
     local_path: &Path,
 ) -> Result<usize> {
-    let data = sftp_read_file_async(host, remote_path).await?;
-    if let Some(parent) = local_path.parent() {
-        tokio::fs::create_dir_all(parent).await?;
-    }
-    tokio::fs::write(local_path, &data)
-        .await
-        .with_context(|| format!("Failed to write local file {:?}", local_path))?;
-    Ok(data.len())
+    let bytes = sftp_download_file_with_progress_async(
+        host,
+        remote_path,
+        local_path,
+        false,
+        256,
+        |_, _| {},
+    )
+    .await?;
+    Ok(bytes as usize)
 }
 
 /// 同步阻塞版单文件 SFTP 下载。
@@ -662,9 +713,9 @@ impl TemporarySha256Tool {
             anyhow::bail!("SHA-256 helper is not a local file: {}", local_path.display());
         }
         let output = crate::exec_ssh_command(host,
-            "umask 077; mktemp -d /tmp/hypershell-sha256.XXXXXXXXXX", 30)?;
+            "umask 077; mktemp -d /tmp/oxtermis-sha256.XXXXXXXXXX", 30)?;
         let directory = output.stdout.trim().to_string();
-        let suffix = directory.strip_prefix("/tmp/hypershell-sha256.").unwrap_or_default();
+        let suffix = directory.strip_prefix("/tmp/oxtermis-sha256.").unwrap_or_default();
         if output.exit_code != 0 || suffix.len() != 10 || !suffix.bytes().all(|b| b.is_ascii_alphanumeric()) {
             anyhow::bail!("Could not create private remote SHA-256 directory: {}", output.stderr.trim());
         }
@@ -730,18 +781,6 @@ impl Drop for TemporarySha256Tool {
     }
 }
 
-/// 检测远程主机是否已安装 `sha256sum` / `shasum` / `python3` 等哈希工具。
-///
-/// # 参数
-/// - `host` (`&SshHostEntry`)
-///
-/// # 返回
-/// - `Result<bool>`
-pub fn sftp_remote_sha256_tool_available(host: &SshHostEntry) -> Result<bool> {
-    let command = "command -v sha256sum >/dev/null 2>&1 || command -v shasum >/dev/null 2>&1 || command -v openssl >/dev/null 2>&1 || command -v python3 >/dev/null 2>&1 || command -v python >/dev/null 2>&1 || (command -v busybox >/dev/null 2>&1 && busybox sha256sum /dev/null >/dev/null 2>&1)";
-    Ok(crate::exec_ssh_command(host, command, 30)?.exit_code == 0)
-}
-
 /// 根据远端系统的包管理器返回建议安装 SHA-256 工具的命令提示。
 ///
 /// # 参数
@@ -765,38 +804,6 @@ pub fn sftp_detect_sha256_install_cmd(host: &SshHostEntry) -> String {
         "brew" => "brew install coreutils".to_string(),
         _ => "coreutils (sha256sum) 或 openssl".to_string(),
     }
-}
-
-/// 在远程主机尝试安装或准备 SHA-256 校验工具。
-///
-/// # 参数
-/// - `host` (`&SshHostEntry`)
-///
-/// # 返回
-/// - `Result<()>`
-pub fn sftp_install_remote_sha256_tool(host: &SshHostEntry) -> Result<()> {
-    let command = r#"set -e
-if command -v sha256sum >/dev/null 2>&1 || command -v shasum >/dev/null 2>&1 || command -v openssl >/dev/null 2>&1 || command -v python3 >/dev/null 2>&1 || command -v python >/dev/null 2>&1 || (command -v busybox >/dev/null 2>&1 && busybox sha256sum /dev/null >/dev/null 2>&1); then exit 0; fi
-if [ "$(id -u)" -eq 0 ]; then SUDO=""; elif command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then SUDO="sudo -n"; else echo HS_NEED_PRIVILEGES; exit 2; fi
-if command -v apt-get >/dev/null 2>&1; then $SUDO apt-get install -y coreutils
-elif command -v dnf >/dev/null 2>&1; then $SUDO dnf install -y coreutils
-elif command -v yum >/dev/null 2>&1; then $SUDO yum install -y coreutils
-elif command -v apk >/dev/null 2>&1; then $SUDO apk add coreutils
-elif command -v pacman >/dev/null 2>&1; then $SUDO pacman --noconfirm -S coreutils
-elif command -v zypper >/dev/null 2>&1; then $SUDO zypper --non-interactive install coreutils
-else echo HS_NO_PACKAGE_MANAGER; exit 3; fi
-"#;
-    let output = crate::exec_ssh_command(host, command, 180)?;
-    if output.exit_code == 0 {
-        return Ok(());
-    }
-    if output.stdout.contains("HS_NEED_PRIVILEGES") {
-        anyhow::bail!("Remote installation needs root or passwordless sudo privileges");
-    }
-    if output.stdout.contains("HS_NO_PACKAGE_MANAGER") {
-        anyhow::bail!("No supported package manager was found on the remote host");
-    }
-    anyhow::bail!("Remote SHA-256 tool installation failed: {}", output.stderr.trim())
 }
 
 /// 带实时进度回调、断点续传与多线程分片的异步 SFTP 上传。
@@ -1294,7 +1301,18 @@ pub async fn sftp_backup_and_delete_async(
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let remote_tmp = format!("/tmp/hs_backup_{timestamp}.tar.gz");
+    let mktemp_out =
+        exec_ssh_command_async(host, "umask 077 && mktemp -d /tmp/oxtermis_bak.XXXXXXXXXX", 30)
+            .await?;
+    let remote_tmp_dir = mktemp_out.stdout.trim().to_string();
+    if mktemp_out.exit_code != 0 || !remote_tmp_dir.starts_with("/tmp/oxtermis_bak.") {
+        anyhow::bail!(
+            "Failed to create private remote backup temp dir: {}",
+            mktemp_out.stderr.trim()
+        );
+    }
+    let remote_tmp = format!("{remote_tmp_dir}/backup.tar.gz");
+    let q_remote_tmp_dir = shell_quote(&remote_tmp_dir);
     let q_remote_tmp = shell_quote(&remote_tmp);
 
     let quoted_targets: Vec<String> = remote_paths
@@ -1304,7 +1322,7 @@ pub async fn sftp_backup_and_delete_async(
     let pack_cmd = format!("tar -czf {q_remote_tmp} -- {}", quoted_targets.join(" "));
     let pack_out = exec_ssh_command_async(host, &pack_cmd, 180).await?;
     if pack_out.exit_code != 0 {
-        let _ = exec_ssh_command_async(host, &format!("rm -f {q_remote_tmp}"), 30).await;
+        let _ = exec_ssh_command_async(host, &format!("rm -rf -- {q_remote_tmp_dir}"), 30).await;
         let detail = if !pack_out.stderr.trim().is_empty() {
             pack_out.stderr.trim().to_string()
         } else {
@@ -1334,7 +1352,7 @@ pub async fn sftp_backup_and_delete_async(
     )
     .await;
 
-    let _ = sftp_remove_async(host, &remote_tmp, false).await;
+    let _ = exec_ssh_command_async(host, &format!("rm -rf -- {q_remote_tmp_dir}"), 30).await;
 
     if let Err(err) = download_res {
         let _ = tokio::fs::remove_file(&local_backup_path).await;

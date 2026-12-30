@@ -57,13 +57,13 @@ OxTermis external plugins are packaged as standard ZIP archives with the **`.hsp
 ### CLI Commands
 ```powershell
 # Package a plugin directory into .hsplugin
-cargo run --bin hypershell -- --pack-plugin path/to/my-plugin --out my-plugin-0.1.0.hsplugin
+cargo run --bin oxtermis -- --pack-plugin path/to/my-plugin --out my-plugin-0.1.0.hsplugin
 
 # Install or update a .hsplugin package
-cargo run --bin hypershell -- --install-plugin my-plugin-0.1.0.hsplugin
+cargo run --bin oxtermis -- --install-plugin my-plugin-0.1.0.hsplugin
 
 # Uninstall an external plugin
-cargo run --bin hypershell -- --uninstall-plugin org.example.health-check
+cargo run --bin oxtermis -- --uninstall-plugin org.example.health-check
 ```
 
 ## 4. Versioning & Decoupling Rules

@@ -1,30 +1,32 @@
 # Configuration & Data Directory
 
-OxTermis v1.0.0 stores all local settings, SQLite databases, bookmarks, workspace presets, and installed external plugins under `~/.oxtermis/` (retained for backward compatibility with existing installations).
+OxTermis v1.0.0 stores all local settings, encrypted SQLite databases, host key fingerprints, bookmarks, workspace presets, and installed external plugins under `~/.oxtermis/` (auto-migrating legacy `~/.hypershell` directories once on first launch).
 
 ## Directory Layout
 
 ```text
 ~/.oxtermis/
-├── oxtermis.db          # SQLite database (hosts, connection_history, host_properties, system_logs, tunnels)
-├── settings.json          # AppSettings JSON (theme, terminal, SFTP, MCP, plugin states, multiline quick snippets)
-├── sftp_bookmarks.json    # SFTP local & remote bookmarks
-├── workspaces.json        # Saved multi-session split workspace presets
-├── plugins/               # Installed or scaffolded external plugins (<plugin-id>/plugin.json)
-├── packages/              # Packaged .hsplugin archives created in-app
-├── backups/               # Database backups & SFTP pre-delete backup archives
-├── transcripts/           # Terminal text transcripts
-└── recordings/            # Terminal session recordings
+├── oxtermis.db          # SQLite WAL DB (AppSettings, encrypted host credentials, history, properties, logs, tunnels)
+├── .vault.key           # Local 256-bit credential sealing key (0600 on Unix)
+├── known_hosts.json     # TOFU SSH server public key SHA-256 fingerprints
+├── sftp_bookmarks.json  # SFTP local & remote bookmarks
+├── workspaces.json      # Saved multi-session split workspace presets
+├── handoff/             # Cross-process SFTP tab handoff queue
+├── plugins/             # Installed or scaffolded external plugins (<plugin-id>/plugin.json)
+├── packages/            # Packaged .hsplugin archives created in-app
+├── backups/             # Manual & rolling auto SQLite backups (max 5) + SFTP pre-delete archives
+├── transcripts/         # Terminal text transcripts
+└── recordings/          # Terminal session recordings
 ```
 
 ## Key `AppSettings` Fields (`crates/core/src/config.rs`)
 
-- **Appearance & Terminal**: `theme`, `preferred_dark_theme`, `preferred_light_theme`, `locale`, `font_size`, `font_family`, `line_height`, `cursor_blink`, `scrollback_lines`, `copy_on_select`, `sync_terminal_theme`.
-- **SFTP (`sftp`)**: `default_local_dir`, `default_remote_dir`, `max_concurrent_transfers`, `enable_resume`, `chunk_size_kb`, `backup_dir`, `file_type_mappings` (bilingual `label_zh` / `label_en`).
-- **MCP (`mcp`)**: `enabled`, `host` (`127.0.0.1` or `0.0.0.0`), `port` (default `17891`), `token`, `allow_local_exec`, `allow_remote_exec`, `allow_file_read`, `allow_file_write`, `timeout_secs`.
-- **Plugins & Quick Snippets**:
-  - `disabled_plugins: Vec<String>`: Disabled built-in or external plugin IDs.
-  - `uninstalled_plugins: Vec<String>`: Uninstalled external plugin IDs.
-  - `quick_snippets: Option<Vec<QuickCommandSnippet>>`: User-defined multiline quick commands (`\n`-delimited).
+- **Appearance & Terminal**: `theme`, `preferred_dark_theme`, `preferred_light_theme`, `locale`, `font_size`, `font_family`, `line_height`, `cursor_blink`, `terminal_auto_highlight`, `scrollback_lines`, `copy_on_select`, `auto_record_sessions`, `idle_disconnect_minutes`, `show_running_program_in_tab`, `sync_terminal_theme`, `terminal_theme`, `custom_terminal_themes`.
+- **Layout Persistence**: `sidebar_width`, `right_sidebar_width`, `sftp_split_ratio`, `sftp_drawer_height`.
+- **Auto-Backup**: `auto_backup_enabled`, `auto_backup_interval_hours`.
+- **SFTP (`sftp` & browser options)**: `default_local_dir`, `default_remote_dir`, `max_concurrent_transfers`, `enable_resume`, `verify_upload_sha256`, `sha256_helper_path`, `chunk_size_kb`, `backup_dir`, `file_type_mappings` (bilingual `label_zh` / `label_en`), `sftp_keepalive_secs`, `sftp_show_hidden`, `sftp_allow_multiple`, `sftp_auto_hide_transfers`.
+- **MCP (`mcp`)**: `enabled`, `host` (`127.0.0.1` or `0.0.0.0`), `port` (default `17891`), `token`, `allow_local_exec`, `allow_remote_exec`, `allow_file_read`, `allow_file_write`, `timeout_secs`, `denied_commands`.
+- **Per-Host & Local Shell Extras**: `host_extras` (`keepalive_secs`, `env_vars`, `auto_reconnect`, `detect_tmux`, `show_running_cmd`, `tags`), `custom_local_profiles` (`executable`, `args`, `starting_dir`, `env_vars`, `color`, `icon`).
+- **Plugins & Quick Snippets**: `disabled_plugins`, `uninstalled_plugins`, `hidden_local_shells`, `quick_snippets`.
 
-> **Compatibility Rule**: All new `AppSettings` fields must carry `#[serde(default)]` so older `settings.json` files load cleanly.
+> **Compatibility Rule**: All new `AppSettings` fields must carry `#[serde(default)]` so existing SQLite `app_settings` records deserialize cleanly.

@@ -7,18 +7,13 @@
 
 use crate::workspace::OxTermisWorkspace;
 use gpui::{Context, Div, Window, div};
-use oxtermis_core::{AppTheme, Locale};
+use oxtermis_core::{AppTheme, LocalShellProfile, Locale};
+use oxtermis_plugin_api::{
+    PluginCapability, PluginContribution, PluginDescriptor, PluginPermission, PluginSlot,
+};
 use std::path::PathBuf;
 
-// ── Minimal stub types replacing oxtermis-plugins / oxtermis-terminal / portable-pty ──
-
-#[derive(Debug, Clone)]
-pub(crate) struct LocalShellProfile {
-    pub id: String,
-    pub label: String,
-    pub program: String,
-    pub args: Vec<String>,
-}
+// ── Minimal stub types replacing oxtermis-plugins / oxtermis-terminal / oxtermis-mcp ──
 
 pub(crate) struct NativeTerminalView;
 
@@ -36,6 +31,8 @@ impl NativeTerminalView {
     pub fn set_cursor_blink(&mut self, _b: bool, _cx: &mut Context<Self>) {}
     pub fn set_auto_highlight(&mut self, _b: bool, _cx: &mut Context<Self>) {}
     pub fn set_font_size(&mut self, _s: f32, _cx: &mut Context<Self>) {}
+    pub fn set_line_height(&mut self, _lh: f32, _cx: &mut Context<Self>) {}
+    pub fn set_copy_on_select(&mut self, _b: bool, _cx: &mut Context<Self>) {}
     pub fn send_text(&self, _text: &str) {}
     pub fn set_transcript_file(&self, _f: Option<std::fs::File>) {}
     pub fn set_recording_file(&self, _f: Option<std::fs::File>) {}
@@ -53,65 +50,7 @@ pub(crate) trait Child {
 pub(crate) struct McpServerHandle;
 
 impl McpServerHandle {
-    pub fn stop(&self) {}
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum PluginCapability {
-    LocalTerminal,
-    SshClient,
-    SftpBrowser,
-    McpServer,
-    HostMonitor,
-    ProcessManager,
-    ContainerManager,
-    SshTunnels,
-    QuickCommands,
-    CommandBroadcast,
-    SystemLogs,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum PluginPermission {
-    NetworkListen,
-    SshExec,
-    LocalFs,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum PluginSlot {
-    ActivityBar,
-    HostContextMenu,
-    HostPropertiesAction,
-    TerminalToolbar,
-    RightSidebar,
-    TabBarTop,
-    TabBarAction,
-    WorkspaceHeader,
-    SettingsSection,
-    SettingsTab,
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct PluginContribution {
-    pub id: String,
-    pub label: String,
-    pub slot: PluginSlot,
-    pub icon: Option<String>,
-    pub tooltip: Option<String>,
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct PluginDescriptor {
-    pub id: String,
-    pub name: String,
-    pub version: String,
-    pub description: String,
-    pub builtin: bool,
-    pub capabilities: Vec<PluginCapability>,
-    pub permissions: Vec<PluginPermission>,
-    pub contributions: Vec<PluginContribution>,
-    pub root_dir: Option<PathBuf>,
+    pub fn stop(&mut self) {}
 }
 
 #[derive(Debug, Clone, Default)]
@@ -162,11 +101,6 @@ pub(crate) struct DockerContainer {
     pub ports: String,
 }
 
-pub(crate) struct TunnelHandle;
-impl TunnelHandle {
-    pub fn stop(&self) {}
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum RightSidebarMode {
     None,
@@ -194,10 +128,6 @@ pub(crate) struct SavedWorkspacePreset {
     pub layout: String,
     pub local_shell_ids: Vec<String>,
     pub host_ids: Vec<String>,
-}
-
-pub(crate) fn detect_local_shells() -> Vec<LocalShellProfile> {
-    Vec::new()
 }
 
 pub(crate) fn list_active_plugins(_uninstalled: &[String]) -> Vec<PluginDescriptor> {

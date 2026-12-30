@@ -7,9 +7,11 @@
 | Module | Lines | Description (`//!`) |
 | :--- | ---: | :--- |
 | `crates/core/src/config.rs` | 889 | 应用与主机持久化配置结构（`AppSettings`、`SshHostEntry`、`SftpSettings`、`McpSettings` 等）及 `~/.oxtermis` 配置目录解析。 |
-| `crates/core/src/duration.rs` | 54 | 时长解析与格式化辅助工具。 |
+| `crates/core/src/duration.rs` | 80 | 时长解析与格式化辅助工具。 |
 | `crates/core/src/i18n.rs` | 92 | 中英文国际化词典与 `Locale` / `t()` 翻译辅助函数。 |
-| `crates/core/src/lib.rs` | 19 | OxTermis 核心基础库：配置模型、国际化词典、应用/终端主题调色板与公共类型导出。 |
+| `crates/core/src/lib.rs` | 23 | OxTermis 核心基础库：配置模型、国际化词典、应用/终端主题调色板与公共类型导出。 |
+| `crates/core/src/shells.rs` | 209 | 跨平台本地 Shell 环境发现（无 GUI / PTY 重依赖，供桌面端与无头 MCP 服务端共同复用）。 |
+| `crates/core/src/startup.rs` | 106 | 桌面与无头进程共享的启动支撑：崩溃日志钩子与 Windows 单实例互斥锁/精确窗口置前唤醒。 |
 | `crates/core/src/theme.rs` | 589 | 15 套内置应用主题（11 深色 + 4 浅色）、7 套内置终端 ANSI 调色板及 20 色自定义终端主题解析。 |
 
 ## Type Summary
@@ -28,6 +30,9 @@
 | `struct` | **`SavedSessionTab`** | `config.rs:527` | 用于会话恢复的已打开标签页状态快照。 |
 | `struct` | **`AppSettings`** | `config.rs:538` | OxTermis 全局应用配置（主题、终端、SFTP、MCP、备份与界面布局比例）。 |
 | `enum` | **`Locale`** | `i18n.rs:7` | 应用界面显示语言枚举（简体中文 / 英文）。 |
+| `struct` | **`LocalShellProfile`** | `shells.rs:16` | 检测到的或用户自定义的本地 Shell 环境描述（PowerShell / CMD / WSL / Bash 等）。 |
+| `struct` | **`InstanceGuard`** | `startup.rs:24` | 进程存活期间持有的单实例系统互斥句柄（Drop 时自动释放）。 |
+| `struct` | **`InstanceGuard`** | `startup.rs:36` | — |
 | `enum` | **`ThemeId`** | `theme.rs:8` | 内置应用主题标识枚举。 |
 | `enum` | **`ThemeVariant`** | `theme.rs:30` | 主题明暗变体枚举（浅色 / 深色）。 |
 | `struct` | **`RgbColor`** | `theme.rs:37` | 24 位 sRGB 颜色三元组 `(R, G, B)`。 |
@@ -225,6 +230,19 @@ OxTermis 全局应用配置（主题、终端、SFTP、MCP、备份与界面布�
 | `ZhCn` | `variant` |
 | `En` | `variant` |
 
+### `struct LocalShellProfile`
+
+检测到的或用户自定义的本地 Shell 环境描述（PowerShell / CMD / WSL / Bash 等）。
+
+| Field / Variant | Type |
+| :--- | :--- |
+| `id` | `String` |
+| `label` | `String` |
+| `program` | `String` |
+| `args` | `Vec<String>` |
+| `starting_dir` | `Option<String>` |
+| `env_vars` | `Vec<(String` |
+
 ### `enum ThemeId`
 
 内置应用主题标识枚举。
@@ -352,7 +370,13 @@ OxTermis 全局应用配置（主题、终端、SFTP、MCP、备份与界面布�
 | *free fn* | [`save_settings`](#save_settings) | `()` | 将应用设置序列化写入 JSON 文件。 |
 | *free fn* | [`load_ssh_hosts`](#load_ssh_hosts) | `Vec<SshHostEntry>` | 从旧版 JSON 文件加载 SSH 主机列表。 |
 | *free fn* | [`format_uptime`](#format_uptime) | `String` | Format Linux uptime output compactly, including values from older cached snapshots. |
+| *free fn* | [`format_uptime_seconds`](#format_uptime_seconds) | `String` | 将 `/proc/uptime` 浮点秒数格式化为标准英文 `up X days, Y hours, Z minutes` 字符串（可继续交给 [`format_uptime`] 本地化）。 |
 | *free fn* | [`t`](#t) | `&'static str` | 按当前语言环境 `locale` 将英文界面键翻译为对应文案。 |
+| `LocalShellProfile` | [`from_custom`](#localshellprofile-from_custom) | `Self` | 从持久化的用户自定义本地终端配置构造 `LocalShellProfile`。 |
+| *free fn* | [`detect_local_shells`](#detect_local_shells) | `Vec<LocalShellProfile>` | 自动扫描本机可用的本地 Shell（PowerShell 7 / Windows PowerShell / CMD / Git Bash / WSL / Zsh / Bash）。 |
+| *free fn* | [`install_panic_hook`](#install_panic_hook) | `()` | 安装全局 Panic 崩溃日志钩子，将回溯信息追加写入 `~/.oxtermis/<log_file_name>`。 |
+| *free fn* | [`activate_existing_instance`](#activate_existing_instance) | `Option<InstanceGuard>` | 尝试获取命名单实例锁；若同名实例已运行，则按**精确窗口标题**将其恢复并置前，返回 `None`。 |
+| *free fn* | [`activate_existing_instance`](#activate_existing_instance) | `Option<InstanceGuard>` | — |
 | `RgbColor` | [`hex`](#rgbcolor-hex) | `Self` | 从 24 位十六进制 RGB 整数（如 `0x07111f`）构造 `RgbColor`。 |
 | `RgbColor` | [`to_u32`](#rgbcolor-to_u32) | `u32` | 将 `RgbColor` 转换为 24 位 `0xRRGGBB` 整数。 |
 | *free fn* | [`all_themes`](#all_themes) | `&'static [AppTheme]` | 返回全部 15 套内置应用主题（11 套深色 + 4 套浅色）。 |
@@ -550,6 +574,23 @@ pub fn format_uptime(raw: &str, locale: Locale) -> String
 
 ---
 
+### `format_uptime_seconds` {#format_uptime_seconds}
+
+```rust
+pub fn format_uptime_seconds(secs_f: f64) -> String
+```
+
+- **Description**: 将 `/proc/uptime` 浮点秒数格式化为标准英文 `up X days, Y hours, Z minutes` 字符串（可继续交给 [`format_uptime`] 本地化）。
+- **Source**: `duration.rs:43`
+
+| Parameter | Type |
+| :--- | :--- |
+| `secs_f` | `f64` |
+
+- **Returns**: `String`
+
+---
+
 ### `t` {#t}
 
 ```rust
@@ -565,6 +606,86 @@ pub fn t(locale: Locale, key: &'static str) -> &'static str
 | `key` | `&'static str` |
 
 - **Returns**: `&'static str`
+
+---
+
+### `LocalShellProfile::from_custom` {#localshellprofile-from_custom}
+
+```rust
+pub fn from_custom(cp: &CustomLocalProfile) -> Self
+```
+
+- **Description**: 从持久化的用户自定义本地终端配置构造 `LocalShellProfile`。
+- **Source**: `shells.rs:36`
+
+| Parameter | Type |
+| :--- | :--- |
+| `cp` | `&CustomLocalProfile` |
+
+- **Returns**: `Self`
+
+---
+
+### `detect_local_shells` {#detect_local_shells}
+
+```rust
+pub fn detect_local_shells() -> Vec<LocalShellProfile>
+```
+
+- **Description**: 自动扫描本机可用的本地 Shell（PowerShell 7 / Windows PowerShell / CMD / Git Bash / WSL / Zsh / Bash）。
+- **Source**: `shells.rs:117`
+
+- **Returns**: `Vec<LocalShellProfile>`
+
+---
+
+### `install_panic_hook` {#install_panic_hook}
+
+```rust
+pub fn install_panic_hook(log_file_name: &'static str)
+```
+
+- **Description**: 安装全局 Panic 崩溃日志钩子，将回溯信息追加写入 `~/.oxtermis/<log_file_name>`。
+- **Source**: `startup.rs:6`
+
+| Parameter | Type |
+| :--- | :--- |
+| `log_file_name` | `&'static str` |
+
+---
+
+### `activate_existing_instance` {#activate_existing_instance}
+
+```rust
+pub fn activate_existing_instance( mutex_name: &str, exact_window_title: &str, ) -> Option<InstanceGuard>
+```
+
+- **Description**: 尝试获取命名单实例锁；若同名实例已运行，则按**精确窗口标题**将其恢复并置前，返回 `None`。
+- **Source**: `startup.rs:40`
+
+| Parameter | Type |
+| :--- | :--- |
+| `ex_name` | `&str` |
+| `exact_window_title` | `&str` |
+
+- **Returns**: `Option<InstanceGuard>`
+
+---
+
+### `activate_existing_instance` {#activate_existing_instance}
+
+```rust
+pub fn activate_existing_instance( _mutex_name: &str, _exact_window_title: &str, ) -> Option<InstanceGuard>
+```
+
+- **Source**: `startup.rs:101`
+
+| Parameter | Type |
+| :--- | :--- |
+| `_mutex_name` | `&str` |
+| `_exact_window_title` | `&str` |
+
+- **Returns**: `Option<InstanceGuard>`
 
 ---
 

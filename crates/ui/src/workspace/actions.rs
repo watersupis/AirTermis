@@ -342,16 +342,7 @@ impl OxTermisWorkspace {
         let mut shells = detect_local_shells();
         for cp in &self.settings.custom_local_profiles {
             if !shells.iter().any(|s| s.id == cp.id) {
-                shells.push(LocalShellProfile {
-                    id: cp.id.clone(),
-                    label: cp.name.clone(),
-                    program: cp.executable.clone(),
-                    args: cp
-                        .args
-                        .split_whitespace()
-                        .map(|s| s.to_string())
-                        .collect(),
-                });
+                shells.push(LocalShellProfile::from_custom(cp));
             }
         }
         self.local_shells = shells;
@@ -550,17 +541,25 @@ impl OxTermisWorkspace {
     }
 
     pub(crate) fn open_external_url(&self, url: &str) {
+        let trimmed = url.trim();
+        let is_safe_http = (trimmed.starts_with("https://") || trimmed.starts_with("http://"))
+            && !trimmed
+                .chars()
+                .any(|c| c.is_control() || c.is_whitespace() || matches!(c, '"' | '\'' | '`'));
+        if !is_safe_http {
+            return;
+        }
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
-            let _ = std::process::Command::new("cmd")
-                .args(["/C", "start", "", url])
+            let _ = std::process::Command::new("rundll32.exe")
+                .args(["url.dll,FileProtocolHandler", trimmed])
                 .creation_flags(0x0800_0000)
                 .spawn();
         }
         #[cfg(not(windows))]
         {
-            let _ = std::process::Command::new("xdg-open").arg(url).spawn();
+            let _ = std::process::Command::new("xdg-open").arg(trimmed).spawn();
         }
     }
 
@@ -623,18 +622,6 @@ impl OxTermisWorkspace {
             });
         })
         .detach();
-    }
-
-    #[allow(dead_code)]
-    pub(crate) fn reload_ssh_hosts(&mut self, cx: &mut Context<Self>) {
-        self.ssh_hosts = self.storage.list_hosts().unwrap_or_default();
-        self.status_message = format!(
-            "{} ({})",
-            t(self.settings.locale, "Hosts"),
-            self.ssh_hosts.len()
-        )
-        .into();
-        cx.notify();
     }
 
     pub(crate) fn refresh_logs(&mut self, cx: &mut Context<Self>) {
@@ -1000,6 +987,7 @@ impl OxTermisWorkspace {
                 color: form.color.clone(),
                 env_vars,
             };
+            let shell_entry = LocalShellProfile::from_custom(&profile);
             if let Some(pos) = self
                 .settings
                 .custom_local_profiles
@@ -1011,12 +999,6 @@ impl OxTermisWorkspace {
                 self.settings.custom_local_profiles.push(profile);
             }
             self.persist_settings();
-            let shell_entry = LocalShellProfile {
-                id: id.clone(),
-                label: name.clone(),
-                program: executable,
-                args: args.split_whitespace().map(|s| s.to_string()).collect(),
-            };
             if let Some(pos) = self.local_shells.iter().position(|s| s.id == id) {
                 self.local_shells[pos] = shell_entry;
             } else {
@@ -1127,15 +1109,17 @@ impl OxTermisWorkspace {
                 })
                 .map(|tab| tab.id)
                 .collect();
+            let show_addr = self.show_host_addresses;
             let matching_hosts: Vec<SshHostEntry> = self
                 .ssh_hosts
                 .iter()
                 .filter(|host| {
                     query.is_empty()
                         || host.name.to_ascii_lowercase().contains(&query)
-                        || host.hostname.to_ascii_lowercase().contains(&query)
                         || host.group_name.to_ascii_lowercase().contains(&query)
-                        || host.username.to_ascii_lowercase().contains(&query)
+                        || (show_addr
+                            && (host.hostname.to_ascii_lowercase().contains(&query)
+                                || host.username.to_ascii_lowercase().contains(&query)))
                 })
                 .cloned()
                 .collect();
@@ -1220,51 +1204,39 @@ pub(super) fn is_newer_semver(remote: &str, current: &str) -> bool {
 }
 
 pub(super) fn scan_ssh_keys_with_fingerprints() -> Vec<SshKeyCacheItem> {
-    let ssh_dir = dirs::home_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join(".ssh");
     let mut keys = Vec::new();
-    if let Ok(rd) = fs::read_dir(&ssh_dir) {
-        for entry in rd.flatten() {
-            let path = entry.path();
-            if path.is_file() {
-                let name = entry.file_name().to_string_lossy().into_owned();
-                if !name.ends_with(".pub")
-                    && name != "known_hosts"
-                    && name != "known_hosts.old"
-                    && name != "config"
-                    && name != "authorized_keys"
-                {
-                    let public_path = path.with_file_name(format!("{name}.pub"));
-                    let inspect_path = if public_path.exists() {
-                        &public_path
-                    } else {
-                        &path
-                    };
-                    let mut cmd = std::process::Command::new("ssh-keygen");
-                    cmd.arg("-lf").arg(inspect_path);
-                    #[cfg(windows)]
-                    {
-                        use std::os::windows::process::CommandExt;
-                        cmd.creation_flags(0x0800_0000);
-                    }
-                    let fingerprint = cmd
-                        .output()
-                        .ok()
-                        .filter(|output| output.status.success())
-                        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string())
-                        .unwrap_or_else(|| "无法读取指纹".to_string());
-                    keys.push(SshKeyCacheItem {
-                        name,
-                        full_path: path.display().to_string(),
-                        has_public: public_path.exists(),
-                        fingerprint,
-                    });
-                }
-            }
+    for full_path in crate::modals::scan_ssh_key_files() {
+        let path = PathBuf::from(&full_path);
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let public_path = path.with_file_name(format!("{name}.pub"));
+        let inspect_path = if public_path.exists() {
+            &public_path
+        } else {
+            &path
+        };
+        let mut cmd = std::process::Command::new("ssh-keygen");
+        cmd.arg("-lf").arg(inspect_path);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000);
         }
+        let fingerprint = cmd
+            .output()
+            .ok()
+            .filter(|output| output.status.success())
+            .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string())
+            .unwrap_or_else(|| "无法读取指纹".to_string());
+        keys.push(SshKeyCacheItem {
+            name,
+            full_path,
+            has_public: public_path.exists(),
+            fingerprint,
+        });
     }
-    keys.sort_by(|a, b| a.name.cmp(&b.name));
     keys
 }
 

@@ -43,13 +43,14 @@ Neither the host framework nor any plugin may hardcode conditions for another pl
 | `ops_tab` | Ops panel top sub-tabs | Active Ops `host_id` |
 | `plugin_action` | Plugins panel card actions | Global context |
 
-## 4. Permission-Gated Execution Gateway (`HostContext`)
+## 4. Permission-Gated Execution Gateway (`PluginInvocationContext`)
 
 - External plugin contributions execute via `run_plugin_contribution`, which verifies `local_exec` plus every `required_permissions` entry declared on the contribution.
 - Only **non-secret** environment variables are injected (`OXTERMIS_PLUGIN_ID`, `OXTERMIS_PLUGIN_VERSION`, `OXTERMIS_HOST_ID`, `OXTERMIS_HOST_NAME`, `OXTERMIS_ACTIVE_TAB`). Passwords and private keys are never passed.
 - Outputs and failures are audited in SQLite `system_logs` and surfaced via Toast notifications.
 
-## 5. Lifecycle & Mandatory Restart
+## 5. Lifecycle, Dependency Cascade & Mandatory Restart
 
-- All plugins support enable/disable; all external plugins support uninstall and multi-select `.hsplugin` batch install/update.
+- All plugins support enable/disable; disabling core plugins such as `ssh` cascades to dependent capabilities (`sftp`, `tunnels`, `host-monitor`, `process-manager`, `docker-manager`), and disabling `mcp` or `tunnels` stops their background listeners immediately.
+- All external plugins support uninstall and multi-select `.hsplugin` batch install/update.
 - Each change opens a dismissible restart prompt (allowing batch plugin management), and closing the Plugins tab with pending changes shows a non-dismissible restart modal so all state and background services reload cleanly.

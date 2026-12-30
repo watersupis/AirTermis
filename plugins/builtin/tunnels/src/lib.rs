@@ -1,7 +1,6 @@
-//! 内置 SSH 端口转发隧道插件清单与隧道能力重导出。
+//! 内置 SSH 端口转发隧道插件清单声明（零运行时耦合，仅依赖 `oxtermis-plugin-api`）。
 
 use oxtermis_plugin_api::{OxTermisPlugin, PluginDescriptor};
-pub use oxtermis_ssh::{TunnelHandle, start_local_tunnel};
 
 pub struct TunnelsPlugin;
 

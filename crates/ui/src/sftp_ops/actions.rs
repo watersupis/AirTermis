@@ -5,9 +5,8 @@ use crate::icons::ICON_FOLDER;
 use crate::text_input::TextInput;
 use crate::toast::ToastLevel;
 use crate::workspace::*;
-use gpui::{AppContext, Context};
+use gpui::{AppContext, Context, Window};
 use oxtermis_core::t;
-use oxtermis_ssh::sftp_write_file;
 use std::collections::HashSet;
 use std::fs;
 use std::path::PathBuf;
@@ -161,10 +160,6 @@ impl OxTermisWorkspace {
         self.next_tab_id += 1;
 
         let filter_input = cx.new(|cx| TextInput::new("筛选 (Ctrl+F)", cx).with_compact_height(22.0));
-        let mkdir_input = cx.new(|cx| TextInput::new("新目录名...", cx));
-        let new_file_input = cx.new(|cx| TextInput::new("新文件名...", cx));
-        let local_mkdir_input = cx.new(|cx| TextInput::new("新本地目录名...", cx));
-        let preview_edit_input = cx.new(|cx| TextInput::new("文件内容...", cx));
         let home_str = home_dir.display().to_string();
         let local_path_input = cx.new(|cx| {
             TextInput::new("本地路径...", cx)
@@ -206,21 +201,8 @@ impl OxTermisWorkspace {
             selected_remote: None,
             remote_sort: (SftpSortField::Name, true),
             search_open: false,
-            mkdir_open: false,
-            new_file_open: false,
-            local_mkdir_open: false,
-            sync_panel_open: false,
             show_hidden: true,
-            transfer_log_open: false,
-            transfer_log: Vec::new(),
             filter_input,
-            mkdir_input,
-            new_file_input,
-            local_mkdir_input,
-            preview_file: None,
-            preview_is_local: false,
-            preview_editing: false,
-            preview_edit_input,
             inline_rename_local: None,
             inline_rename_remote: None,
             last_local_click: None,
@@ -318,115 +300,6 @@ impl OxTermisWorkspace {
         })
     }
 
-    #[allow(dead_code)]
-    pub(crate) fn sftp_create_remote_file(&mut self, tab_id: usize, cx: &mut Context<Self>) {
-        let Some(state) = self.sftp_state(tab_id) else {
-            return;
-        };
-        let Some(host_id) = state.host_id.clone() else {
-            return;
-        };
-        let Some(host) = self.ssh_hosts.iter().find(|h| h.id == host_id).cloned() else {
-            return;
-        };
-        let name = state.new_file_input.read(cx).value().trim().to_string();
-        if name.is_empty() {
-            return;
-        }
-        let remote_dir = state.remote_dir.clone();
-        let target_path = if remote_dir == "/" {
-            format!("/{name}")
-        } else {
-            format!("{}/{name}", remote_dir.trim_end_matches('/'))
-        };
-        let new_file_input = state.new_file_input.clone();
-        new_file_input.update(cx, |inp, cx| inp.set_value("", cx));
-        if let Some(s) = self.sftp_state_mut(tab_id) {
-            s.new_file_open = false;
-            s.status = format!("正在创建文件 {name}...");
-        }
-        cx.notify();
-
-        let target_path_log = target_path.clone();
-        let bg = cx.background_executor().clone();
-        cx.spawn(async move |this, cx| {
-            let res = bg
-                .spawn(async move {
-                    sftp_write_file(&host, &target_path, &[]).map_err(|e| format!("{e:#}"))
-                })
-                .await;
-            let _ = this.update(cx, |this, cx| {
-                let toast_res = match res {
-                    Ok(()) => {
-                        if let Some(s) = this.sftp_state_mut(tab_id) {
-                            s.status = format!("已创建文件: {name}");
-                            s.transfer_log.insert(0, format!("[新建] {target_path_log}"));
-                        }
-                        Ok(format!("已创建远程文件 {name}"))
-                    }
-                    Err(e) => {
-                        if let Some(s) = this.sftp_state_mut(tab_id) {
-                            s.status = format!("创建失败: {e}");
-                            s.transfer_log.insert(0, format!("[错误] 新建 {name}: {e}"));
-                        }
-                        Err(e)
-                    }
-                };
-                match toast_res {
-                    Ok(msg) => this.push_toast(ToastLevel::Success, "创建文件成功", msg, cx),
-                    Err(e) => this.push_toast(ToastLevel::Error, "创建文件失败", e, cx),
-                }
-                this.sftp_refresh_remote(tab_id, cx);
-            });
-        })
-        .detach();
-    }
-
-    #[allow(dead_code)]
-    pub(crate) fn sftp_create_local_dir(&mut self, tab_id: usize, cx: &mut Context<Self>) {
-        let Some(state) = self.sftp_state(tab_id) else {
-            return;
-        };
-        let name = state.local_mkdir_input.read(cx).value().trim().to_string();
-        if name.is_empty() {
-            return;
-        }
-        let target = state.local_dir.join(&name);
-        let input = state.local_mkdir_input.clone();
-        input.update(cx, |inp, cx| inp.set_value("", cx));
-        let mut toast_err: Option<String> = None;
-        if let Some(s) = self.sftp_state_mut(tab_id) {
-            s.local_mkdir_open = false;
-            match fs::create_dir_all(&target) {
-                Ok(()) => {
-                    s.local_entries = list_local_dir(&s.local_dir);
-                    s.status = format!("已创建本地目录: {name}");
-                    s.undo_stack.push(SftpUndoEntry::MkdirLocal {
-                        path: target.clone(),
-                    });
-                }
-                Err(e) => {
-                    s.status = format!("创建本地目录失败: {e}");
-                    toast_err = Some(format!("{e}"));
-                }
-            }
-        }
-        if let Some(err) = toast_err {
-            self.sftp_record_op(tab_id, "本地新建目录", format!("{}: {err}", target.display()), false);
-            self.push_toast(ToastLevel::Error, "创建本地目录失败", err, cx);
-        } else {
-            self.sftp_record_op_with_undo(
-                tab_id,
-                "本地新建目录",
-                target.display().to_string(),
-                true,
-                Some(SftpUndoEntry::MkdirLocal { path: target.clone() }),
-            );
-            self.push_toast(ToastLevel::Success, "创建目录成功", format!("已创建本地目录 {name}"), cx);
-        }
-        cx.notify();
-    }
-
     pub(crate) fn is_likely_binary(bytes: &[u8]) -> bool {
         let sample = &bytes[..bytes.len().min(4096)];
         if sample.is_empty() {
@@ -442,15 +315,217 @@ impl OxTermisWorkspace {
         ctrl_count * 5 > sample.len()
     }
 
+    pub(crate) fn sftp_create_local_dir_inline(
+        &mut self,
+        tab_id: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(local_dir) = self.sftp_state(tab_id).map(|s| s.local_dir.clone()) else {
+            return;
+        };
+        let mut idx = 1usize;
+        let folder_name = loop {
+            let cand = if idx == 1 {
+                "新建文件夹".to_string()
+            } else {
+                format!("新建文件夹 ({idx})")
+            };
+            if !local_dir.join(&cand).exists() {
+                break cand;
+            }
+            idx += 1;
+        };
+        let target = local_dir.join(&folder_name);
+        match fs::create_dir_all(&target) {
+            Ok(()) => {
+                let undo = SftpUndoEntry::MkdirLocal {
+                    path: target.clone(),
+                };
+                if let Some(s) = self.sftp_state_mut(tab_id) {
+                    s.local_entries = list_local_dir(&s.local_dir);
+                    s.selected_local = Some(target.clone());
+                    s.selected_local_set.clear();
+                    s.selected_local_set.insert(target.clone());
+                    s.status = format!("已创建本地文件夹: {folder_name}");
+                    s.undo_stack.push(undo.clone());
+                }
+                self.sftp_record_op_with_undo(
+                    tab_id,
+                    "本地新建目录",
+                    target.display().to_string(),
+                    true,
+                    Some(undo),
+                );
+                self.open_sftp_rename_modal(
+                    tab_id,
+                    false,
+                    target.display().to_string(),
+                    folder_name,
+                    window,
+                    cx,
+                );
+            }
+            Err(e) => {
+                self.sftp_record_op(
+                    tab_id,
+                    "本地新建目录",
+                    format!("{}: {e}", target.display()),
+                    false,
+                );
+                self.push_toast(ToastLevel::Error, "创建本地文件夹失败", format!("{e}"), cx);
+                cx.notify();
+            }
+        }
+    }
+
+    pub(crate) fn sftp_create_remote_entry_inline(
+        &mut self,
+        tab_id: usize,
+        is_dir: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((Some(host_id), remote_dir, existing_names)) = self.sftp_state(tab_id).map(|s| {
+            let set: HashSet<String> = s.remote_entries.iter().map(|e| e.name.clone()).collect();
+            (s.host_id.clone(), s.remote_dir.clone(), set)
+        }) else {
+            return;
+        };
+        let Some(host) = self.ssh_hosts.iter().find(|h| h.id == host_id).cloned() else {
+            return;
+        };
+        let mut idx = 1usize;
+        let entry_name = loop {
+            let cand = if is_dir {
+                if idx == 1 {
+                    "新建文件夹".to_string()
+                } else {
+                    format!("新建文件夹 ({idx})")
+                }
+            } else if idx == 1 {
+                "新建文件.txt".to_string()
+            } else {
+                format!("新建文件 ({idx}).txt")
+            };
+            if !existing_names.contains(&cand) {
+                break cand;
+            }
+            idx += 1;
+        };
+        let base = remote_dir.trim_end_matches('/');
+        let target = if base.is_empty() {
+            format!("/{entry_name}")
+        } else {
+            format!("{base}/{entry_name}")
+        };
+        if let Some(s) = self.sftp_state_mut(tab_id) {
+            s.status = format!("正在创建 {target}...");
+        }
+        cx.notify();
+
+        let target_c = target.clone();
+        let name_c = entry_name.clone();
+        cx.spawn(async move |this, cx| {
+            let res = oxtermis_ssh::spawn_sftp(async move {
+                if is_dir {
+                    oxtermis_ssh::sftp::sftp_mkdir_async(&host, &target_c).await
+                } else {
+                    oxtermis_ssh::sftp::sftp_write_file_async(&host, &target_c, &[]).await
+                }
+            })
+            .await
+            .and_then(|inner| inner);
+            let _ = this.update(cx, |this, cx| match res {
+                Ok(()) => {
+                    if is_dir {
+                        let undo = SftpUndoEntry::MkdirRemote {
+                            path: target.clone(),
+                        };
+                        if let Some(s) = this.sftp_state_mut(tab_id) {
+                            s.undo_stack.push(undo.clone());
+                        }
+                        this.sftp_record_op_with_undo(
+                            tab_id,
+                            "远程新建目录",
+                            target.clone(),
+                            true,
+                            Some(undo),
+                        );
+                    } else {
+                        this.sftp_record_op(tab_id, "远程新建文件", target.clone(), true);
+                    }
+                    let input = cx.new(|cx| {
+                        TextInput::new("", cx)
+                            .with_value(name_c.clone())
+                            .with_select_all_on_focus()
+                            .with_compact_height(22.0)
+                            .with_soft_wrap()
+                    });
+                    if let Some(s) = this.sftp_state_mut(tab_id) {
+                        s.selected_remote = Some(target.clone());
+                        s.selected_remote_set.clear();
+                        s.selected_remote_set.insert(target.clone());
+                        s.inline_rename_local = None;
+                        s.inline_rename_remote = Some((target, input));
+                    }
+                    this.sftp_refresh_remote(tab_id, cx);
+                }
+                Err(e) => {
+                    let emsg = format!("{e:#}");
+                    this.sftp_record_op(
+                        tab_id,
+                        if is_dir { "远程新建目录" } else { "远程新建文件" },
+                        format!("{target}: {emsg}"),
+                        false,
+                    );
+                    this.push_toast(
+                        ToastLevel::Error,
+                        if is_dir { "新建远程文件夹失败" } else { "新建远程文件失败" },
+                        emsg,
+                        cx,
+                    );
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
     pub(crate) fn sftp_open_local_file_editor(
         &mut self,
         tab_id: usize,
         local_path: PathBuf,
         cx: &mut Context<Self>,
     ) {
+        const MAX_EDITABLE_BYTES: u64 = 2 * 1024 * 1024;
         let path_str = local_path.display().to_string();
+        if let Ok(meta) = fs::metadata(&local_path) {
+            if meta.len() > MAX_EDITABLE_BYTES {
+                self.push_toast(
+                    ToastLevel::Warning,
+                    "文件体积过大",
+                    format!(
+                        "{path_str} ({} B) 超过 2 MB 内置编辑安全上限，为防止截断覆盖请使用外部编辑器打开",
+                        meta.len()
+                    ),
+                    cx,
+                );
+                cx.notify();
+                return;
+            }
+        }
         match fs::read(&local_path) {
             Ok(bytes) => {
+                if bytes.len() as u64 > MAX_EDITABLE_BYTES {
+                    self.push_toast(
+                        ToastLevel::Warning,
+                        "文件体积过大",
+                        format!("{path_str} ({} B) 超过 2 MB 内置编辑安全上限", bytes.len()),
+                        cx,
+                    );
+                    cx.notify();
+                    return;
+                }
                 if Self::is_likely_binary(&bytes) {
                     self.push_toast(
                         ToastLevel::Warning,
@@ -461,16 +536,7 @@ impl OxTermisWorkspace {
                     cx.notify();
                     return;
                 }
-                let raw = if bytes.len() > 512 * 1024 {
-                    format!(
-                        "{}\n\n... [文件过大，仅加载前 512 KB，共 {} B]",
-                        String::from_utf8_lossy(&bytes[..512 * 1024]),
-                        bytes.len()
-                    )
-                } else {
-                    String::from_utf8_lossy(&bytes).into_owned()
-                };
-                let text = raw.replace('\0', "");
+                let text = String::from_utf8_lossy(&bytes).replace('\0', "");
                 if let Some(s) = self.sftp_state_mut(tab_id) {
                     s.status = format!("编辑本地文件: {path_str} ({} B)", bytes.len());
                 }
@@ -486,84 +552,6 @@ impl OxTermisWorkspace {
             }
         }
         cx.notify();
-    }
-
-    pub(crate) fn sftp_save_preview_file(&mut self, tab_id: usize, cx: &mut Context<Self>) {
-        let Some(state) = self.sftp_state(tab_id) else {
-            return;
-        };
-        let Some((file_path, _)) = state.preview_file.clone() else {
-            return;
-        };
-        let is_local = state.preview_is_local;
-        let new_content = state.preview_edit_input.read(cx).value().to_string();
-        if is_local {
-            match fs::write(&file_path, new_content.as_bytes()) {
-                Ok(()) => {
-                    if let Some(s) = self.sftp_state_mut(tab_id) {
-                        s.preview_file = Some((file_path.clone(), new_content));
-                        s.local_entries = list_local_dir(&s.local_dir);
-                        s.status = format!("已保存本地文件: {file_path}");
-                    }
-                    self.sftp_record_op(tab_id, "编辑本地文件", file_path.clone(), true);
-                    self.push_toast(ToastLevel::Success, "保存成功", format!("已保存 {file_path}"), cx);
-                }
-                Err(e) => {
-                    self.sftp_record_op(tab_id, "编辑本地文件", format!("{file_path}: {e}"), false);
-                    self.push_toast(ToastLevel::Error, "保存本地文件失败", format!("{file_path}: {e}"), cx);
-                }
-            }
-            cx.notify();
-            return;
-        }
-        let remote_path = file_path;
-        let Some(host_id) = state.host_id.clone() else {
-            return;
-        };
-        let Some(host) = self.ssh_hosts.iter().find(|h| h.id == host_id).cloned() else {
-            return;
-        };
-        let bytes = new_content.as_bytes().to_vec();
-        if let Some(s) = self.sftp_state_mut(tab_id) {
-            s.status = format!("正在保存 {remote_path}...");
-        }
-        cx.notify();
-
-        let bg = cx.background_executor().clone();
-        let rpath_ret = remote_path.clone();
-        let content_ret = new_content.clone();
-        cx.spawn(async move |this, cx| {
-            let res = bg
-                .spawn(async move {
-                    sftp_write_file(&host, &remote_path, &bytes).map_err(|e| format!("{e:#}"))
-                })
-                .await;
-            let _ = this.update(cx, |this, cx| {
-                let mut err_msg: Option<String> = None;
-                if let Some(s) = this.sftp_state_mut(tab_id) {
-                    match res {
-                        Ok(()) => {
-                            s.preview_file = Some((rpath_ret.clone(), content_ret));
-                            s.preview_editing = false;
-                            s.status = format!("已保存到远程: {rpath_ret}");
-                            s.transfer_log.insert(0, format!("[保存] {rpath_ret}"));
-                        }
-                        Err(e) => {
-                            s.status = format!("保存失败: {e}");
-                            s.transfer_log.insert(0, format!("[错误] 保存 {rpath_ret}: {e}"));
-                            err_msg = Some(e);
-                        }
-                    }
-                }
-                if let Some(e) = err_msg {
-                    this.push_toast(ToastLevel::Error, "保存远程文件失败", e, cx);
-                } else {
-                    this.push_toast(ToastLevel::Success, "保存成功", format!("已保存 {rpath_ret}"), cx);
-                }
-                cx.notify();
-            });
-        })
-        .detach();
     }
 
     pub(crate) fn sftp_copy_selected(&mut self, tab_id: usize, is_cut: bool, cx: &mut Context<Self>) {

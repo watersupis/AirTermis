@@ -1,41 +1,49 @@
 # Architecture & Code Map
 
-OxTermis v1.0.0 uses a layered Cargo workspace separating core config, SQLite storage, local terminals, SSH/SFTP transport, native MCP HTTP server, plugin contracts, and the GPUI 0.3 desktop UI.
+OxTermis v1.0.0 uses a strictly layered Cargo workspace separating core config/startup/shell discovery, encrypted SQLite storage, local terminals, SSH/SFTP transport, a zero-GPUI native MCP server, plugin contracts, and the GPUI 0.3 desktop UI.
 
 ## Workspace Layout
 
 ```text
 OxTermis/
 ├── apps/
-│   └── hypershell/               # Desktop binary entry (CLI flags, window bootstrap, Windows icon)
+│   ├── oxtermis/                 # Full desktop workbench binary (CLI, single-instance lock, GPUI window)
+│   ├── oxtermis-sftp/            # Standalone SFTP File Manager binary (oxtermis-ui default-features = false)
+│   └── oxtermis-mcp/             # Standalone headless MCP server binary (zero GPUI / terminal dependencies)
 ├── crates/
-│   ├── core/                     # AppSettings / SftpSettings / McpSettings, 15 themes, ZH/EN i18n
-│   ├── storage/                  # SQLite persistence (hosts, connection_history, host_properties, system_logs, tunnels)
-│   ├── terminal/                 # portable-pty local/WSL detection, alacritty_terminal 0.26, EntityInputHandler IME
-│   ├── ssh/                      # russh 0.66 SSH, russh-sftp 4.0 connection pool, resume, host props, tunnels
-│   ├── mcp/                      # Native Axum HTTP MCP server (Bearer auth + full audit logs)
-│   ├── plugin-api/               # PluginDescriptor, PluginPermission, PluginCapability, PluginSlot, HostContext
-│   ├── plugins/                  # Built-in/external discovery, .hsplugin pack/batch-install/uninstall, permission gateway
-│   └── ui/                       # GPUI 0.3 workspace, VS Code-style tab bar, SFTP panel, modals, sidebars, toasts
+│   ├── core/                     # AppSettings / SftpSettings / McpSettings, 15 themes, i18n, shells.rs, startup.rs
+│   ├── storage/                  # SQLite WAL persistence, enc:v1 credential sealing, one-time migration & pruning
+│   ├── terminal/                 # portable-pty PTY launcher, alacritty_terminal 0.26, EntityInputHandler IME
+│   ├── ssh/                      # russh 0.66 SSH2 (TOFU known_hosts), dedicated SFTP runtime & streaming pool, tunnels
+│   ├── mcp/                      # Axum HTTP MCP server (dedicated oxtermis-mcp runtime, Bearer auth, denylist, audit)
+│   ├── plugin-api/               # Zero-heavy-dep (serde-only) plugin contract: Descriptor / Permission / Capability / Slot
+│   ├── plugins/                  # Pure plugin registry, .hsplugin pack/install/uninstall & permission execution gateway
+│   ├── ui-kit/                   # Reusable zero-business GPUI controls (icons, TextInput, CodeEditor, scrollbar, tooltip)
+│   └── ui/                       # Modular GPUI 0.3 UI (workspace, sftp_panel, sftp_ops, modals, panels, right_sidebar)
 ├── plugins/
-│   ├── builtin/                  # sftp (0.1.1), tunnels (0.1.1), mcp (0.1.1)
-│   └── external/                 # host-monitor (0.1.0), process-manager (0.1.1), docker-manager (0.1.1)
-└── wiki/                         # Bilingual VitePress documentation site
+│   ├── builtin/                  # Pure manifest crates: sftp (0.1.3), tunnels (0.1.2), mcp (0.1.1)
+│   └── external/                 # host-monitor (0.1.3), process-manager (0.1.4), docker-manager (0.1.4)
+├── scripts/                      # gen_api_docs.py, gen_releases_wiki.py, gen_release_notes.py
+└── wiki/                         # Bilingual VitePress documentation & generated Javadoc-style API reference
 ```
 
 ## Core Subsystems
 
-### 1. GPUI 0.3 Workspace & Native Input (`crates/ui/`, `crates/terminal/`)
-- **Tabs & Splits**: `WorkspaceTab` + recursive `SplitNode`; both the tab bar and SFTP breadcrumbs use `ScrollHandle` horizontal panning with auto-hiding `<` / `>` chevrons and seamless active-tab background matching.
-- **Native IME & Selection**: `TextInput` and `NativeTerminalView` implement GPUI's `EntityInputHandler` for native CJK IME, `CapsLock ^ Shift` uppercase input, and single-pass `ShapedLine::closest_index_for_x` drag selection.
+### 1. Three Isolated Tokio Runtimes & Zero-GPUI MCP Boundary
+- **`oxtermis-ssh` Runtime** (`crates/ssh/src/lib.rs`): Interactive SSH terminals, port-forward tunnels, and remote command execution.
+- **`oxtermis-sftp` Runtime** (`crates/ssh/src/lib.rs` + `spawn_sftp`): SFTP directory listing, streaming chunked uploads/downloads, archive operations, and backup-before-delete, bridged purely asynchronously via `SftpTask` into GPUI `cx.spawn`.
+- **`oxtermis-mcp` Runtime** (`crates/mcp/src/lib.rs`, 2 worker threads): Axum HTTP/JSON-RPC MCP server. Because `LocalShellProfile` and `detect_local_shells()` live in `crates/core/src/shells.rs`, `oxtermis-mcp` has **zero dependency on `oxtermis-terminal` or `gpui`**.
 
-### 2. Zero-Coupling Plugin Slots (`crates/plugin-api/`, `crates/plugins/`)
-- Plugins declare `permissions`, `capabilities`, and `contributions` targeting generic `PluginSlot`s (`ActivityBar`, `TerminalToolbar`, `HostContextMenu`, `HostPropertiesAction`, `SettingsTab`, `OpsTab`).
-- `crates/ui` contains zero hardcoded plugin IDs and queries `has_capability`, `plugin_has_permission`, and `slot_contributions` dynamically.
+### 2. GPUI 0.3 Workspace, Reusable Kit & Cross-Process Handoff (`crates/ui-kit/`, `crates/ui/`)
+- **Tabs & Splits**: `WorkspaceTab` + recursive `SplitNode`, persisted layout widths/ratios, and cross-process SFTP tab handoff (`workspace/handoff.rs` with Windows topmost rounded drag pill and exact-title window activation).
+- **Native IME & Virtualized CodeEditor**: `TextInput`, `NativeTerminalView`, and `CodeEditor` all implement GPUI's `EntityInputHandler`; `CodeEditor` switches to viewport row virtualization above 400 lines.
+- **Shared Startup Utilities**: `crates/core/src/startup.rs` provides shared panic-log hooks and exact-title Windows single-instance guards across all three `apps/*` binaries.
 
-### 3. Persistent SFTP Pool & Transfer Pipeline (`crates/ssh/src/sftp.rs`, `crates/ui/src/sftp_ops.rs`)
-- Maintains per-host pooled `russh-sftp 4.0` sessions while keeping protocol errors (`Permission denied`, `No such file`, `Failure`) from evicting healthy connections.
-- Unifies upload, download, local copy/move, and remote copy/move through a single conflict-decision and progress pipeline, with automatic `\\wsl.localhost\<distro>\` local roots, inline rename auto-commit, and global undoable operation logs.
+### 3. Zero-Coupling Plugin Registry (`crates/plugin-api/`, `crates/plugins/`)
+- `crates/ui` unconditionally depends on `crates/plugin-api` (`serde`-only), and built-in plugin crates only export `PluginDescriptor` metadata without pulling `oxtermis-mcp` or `oxtermis-ssh` into `crates/plugins`.
+- The host UI dynamically mounts contributions via `has_capability`, `plugin_has_permission`, and `slot_contributions`, enforcing dependency cascades (`ssh` → downstream plugins) and immediate background service shutdown when disabled.
 
-### 4. Native MCP Server (`crates/mcp/src/lib.rs`)
-- Exposes `/mcp` over Axum HTTP with Bearer token auth, gated by `mcp_server` capability and `network_listen` permission, with every tool invocation audited in SQLite `system_logs`.
+### 4. Hardened SSH / SFTP & Encrypted Storage (`crates/ssh/`, `crates/storage/`)
+- **SSH Hardening**: Shared `connect_and_auth_with_handler` backs terminals, command exec, host properties, and SFTP with `~/.oxtermis/known_hosts.json` TOFU SHA-256 verification, explicit timeout errors, and full alias-only error sanitization.
+- **SFTP Pool & Streaming**: Pool keys include `host.id` + credential digest; only explicit SFTP status errors retain pooled connections while transport failures evict immediately; in-memory reads are capped at 16 MiB, uploads/downloads stream in constant 256 KB chunks, and remote backup/restore uses `umask 077 && mktemp -d`.
+- **Encrypted Persistence**: SQLite `hosts` credentials are sealed (`enc:v1`) via `.vault.key`, and periodic auto-backups run only in the primary `oxtermis` process to prevent dual-process lock contention.

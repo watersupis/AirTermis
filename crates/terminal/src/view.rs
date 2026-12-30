@@ -109,6 +109,8 @@ pub struct TerminalOptions {
     pub cursor_blink: bool,
     /// 是否启用客户端语法与提示符自动着色。
     pub auto_highlight: bool,
+    /// 鼠标拖动松手后是否自动将选中文本写入系统剪贴板。
+    pub copy_on_select: bool,
 }
 
 impl TerminalOptions {
@@ -131,6 +133,7 @@ impl TerminalOptions {
             palette,
             cursor_blink: true,
             auto_highlight: true,
+            copy_on_select: true,
         }
     }
 }
@@ -576,6 +579,18 @@ impl NativeTerminalView {
         cx.notify();
     }
 
+    /// 动态调整终端行间距倍数并触发重绘。
+    pub fn set_line_height(&mut self, line_height: f32, cx: &mut Context<Self>) {
+        self.options.line_height_multiplier = line_height.clamp(1.0, 2.2);
+        cx.notify();
+    }
+
+    /// 动态切换鼠标选中自动复制开关。
+    pub fn set_copy_on_select(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        self.options.copy_on_select = enabled;
+        cx.notify();
+    }
+
     /// 返回当前实际匹配生效的等宽字体名称。
     ///
     /// # 返回
@@ -922,12 +937,17 @@ impl NativeTerminalView {
         }
         self.selecting = false;
         let mut term = self.term.lock();
-        if term
-            .selection_to_string()
-            .map(|s| s.is_empty())
-            .unwrap_or(true)
-        {
-            term.selection = None;
+        match term.selection_to_string() {
+            Some(selected) if !selected.is_empty() => {
+                if self.options.copy_on_select {
+                    if let Ok(mut cb) = arboard::Clipboard::new() {
+                        let _ = cb.set_text(selected);
+                    }
+                }
+            }
+            _ => {
+                term.selection = None;
+            }
         }
         cx.notify();
     }

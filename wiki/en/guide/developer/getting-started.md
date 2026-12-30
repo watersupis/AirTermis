@@ -1,6 +1,6 @@
 # Getting Started
 
-OxTermis v1.0.0 is a pure **Rust + GPUI 0.3** native desktop application. No Node.js, Electron, or `pnpm` toolchain is required to build or run the app (Node.js is only needed if you preview the VitePress wiki locally).
+OxTermis v1.0.0 is a pure **Rust + GPUI 0.3** native desktop application. No Node.js, Electron, or `pnpm` toolchain is required to build or run the three binaries (Node.js is only needed if you preview the VitePress wiki locally).
 
 ## 1. Prerequisites
 
@@ -14,10 +14,16 @@ OxTermis v1.0.0 is a pure **Rust + GPUI 0.3** native desktop application. No Nod
 git clone https://github.com/watersupis/OxTermis.git
 cd OxTermis
 
-# Workspace type & compile check
-cargo check --workspace
+# Full workspace compile check
+cargo check --workspace --all-targets
 
-# Run unit tests
+# Verify standalone SFTP profile (--no-default-features, no terminal/MCP/plugin deps)
+cargo check -p oxtermis-sftp
+
+# Verify headless MCP server (zero GPUI dependencies)
+cargo check -p oxtermis-mcp-server
+
+# Run all workspace unit tests
 cargo test --workspace
 ```
 
@@ -25,22 +31,31 @@ cargo test --workspace
 
 ```powershell
 # Full desktop workbench
-cargo run --bin hypershell
+cargo run --bin oxtermis
 
-# Standalone SFTP window (host sidebar + SFTP tab only)
-cargo run --bin hypershell -- --sftp-only
-cargo run --bin hypershell -- --sftp-only --host my-server
+# Standalone SFTP File Manager (runs side-by-side with oxtermis with cross-process tab handoff)
+cargo run --bin oxtermis-sftp
+cargo run --bin oxtermis-sftp -- --host my-server
 
-# Headless MCP server (enforces mcp_server capability & network_listen permission)
-cargo run --bin hypershell -- --mcp-only
+# Standalone headless MCP server (zero GPUI dependencies, shares ~/.oxtermis/oxtermis.db)
+cargo run --bin oxtermis-mcp
+cargo run --bin oxtermis-mcp -- --host 0.0.0.0 --port 17891
 
-# Optimized release binary (no console window on Windows)
-cargo build --release --bin hypershell
+# Single-mode flags on the main binary
+cargo run --bin oxtermis -- --sftp-only --host my-server
+cargo run --bin oxtermis -- --mcp-only
+
+# Build all 3 optimized release binaries (strip + thin LTO)
+cargo build --release --bins
 ```
 
-## 4. Preview Wiki Locally (Optional)
+## 4. Regenerate API Docs & Preview Wiki Locally (Optional)
 
 ```powershell
+# Regenerate bilingual Javadoc-style API reference from Rust //! and /// comments
+python3 scripts/gen_api_docs.py
+
+# Preview VitePress site locally
 cd wiki
 npm install
 npm run docs:dev

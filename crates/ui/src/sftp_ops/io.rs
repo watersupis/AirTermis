@@ -6,10 +6,7 @@ use crate::toast::ToastLevel;
 use crate::workspace::*;
 use gpui::{AppContext, Context, Window};
 use oxtermis_core::SystemLogEntry;
-use oxtermis_ssh::{
-    RemoteFileEntry, sftp_chmod, sftp_download_file, sftp_list_dir, sftp_mkdir,
-    sftp_remove, sftp_rename, sftp_upload_file,
-};
+use oxtermis_ssh::{RemoteFileEntry, sftp_chmod, sftp_rename};
 use std::fs;
 use std::path::PathBuf;
 
@@ -85,7 +82,6 @@ impl OxTermisWorkspace {
         let act = action.into();
         let cmd = command.into();
         let undoable = success && undo_action.is_some();
-        let line = format!("[{ts}] [{act}] {cmd}");
         let host_id = self.sftp_state(tab_id).and_then(|s| s.host_id.clone());
         if let Some(s) = self.sftp_state_mut(tab_id) {
             s.op_logs.insert(
@@ -100,10 +96,6 @@ impl OxTermisWorkspace {
             );
             if s.op_logs.len() > 200 {
                 s.op_logs.truncate(200);
-            }
-            s.transfer_log.insert(0, line);
-            if s.transfer_log.len() > 200 {
-                s.transfer_log.truncate(200);
             }
         }
         self.sftp_record_global_only(host_id, act, cmd, success, undo_action);
@@ -133,34 +125,6 @@ impl OxTermisWorkspace {
             ("操作".to_string(), entry, true)
         };
         self.sftp_record_op(tab_id, action, command, success);
-    }
-
-    #[allow(dead_code)]
-    pub(crate) fn toggle_sftp_bookmark(&mut self, tab_id: usize, cx: &mut Context<Self>) {
-        let Some((Some(host_id), remote_dir)) = self
-            .sftp_state_mut(tab_id)
-            .map(|s| (s.host_id.clone(), s.remote_dir.clone()))
-        else {
-            return;
-        };
-        if let Some(pos) = self
-            .sftp_bookmarks
-            .iter()
-            .position(|b| b.host_id == host_id && b.path == remote_dir)
-        {
-            self.sftp_bookmarks.remove(pos);
-            self.status_message = format!("已取消收藏目录: {remote_dir}").into();
-        } else {
-            self.sftp_bookmarks.push(SftpBookmark {
-                host_id,
-                path: remote_dir.clone(),
-                is_local: false,
-                is_dir: true,
-            });
-            self.status_message = format!("已收藏远程目录: {remote_dir}").into();
-        }
-        save_sftp_bookmarks(&self.sftp_bookmarks);
-        cx.notify();
     }
 
     pub(crate) fn open_sftp_rename_modal(
@@ -447,43 +411,6 @@ impl OxTermisWorkspace {
         .detach();
     }
 
-    pub(crate) fn sftp_delete_local(
-        &mut self,
-        tab_id: usize,
-        local_path: PathBuf,
-        is_dir: bool,
-        cx: &mut Context<Self>,
-    ) {
-        let res = if is_dir {
-            fs::remove_dir_all(&local_path)
-        } else {
-            fs::remove_file(&local_path)
-        };
-        match res {
-            Ok(()) => {
-                let pstr = local_path.display().to_string();
-                if let Some(s) = self.sftp_state_mut(tab_id) {
-                    s.local_entries = list_local_dir(&s.local_dir);
-                    s.status = format!("已删除本地项目: {pstr}");
-                }
-                self.sftp_record_op(tab_id, "本地删除", pstr, true);
-            }
-            Err(e) => {
-                let emsg = format!("{e}");
-                if let Some(s) = self.sftp_state_mut(tab_id) {
-                    s.status = format!("删除本地失败: {emsg}");
-                }
-                self.sftp_record_op(
-                    tab_id,
-                    "本地删除",
-                    format!("{} ({emsg})", local_path.display()),
-                    false,
-                );
-            }
-        }
-        cx.notify();
-    }
-
     pub(crate) fn reveal_in_explorer(&mut self, local_path: &PathBuf, cx: &mut Context<Self>) {
         #[cfg(windows)]
         {
@@ -530,10 +457,11 @@ impl OxTermisWorkspace {
         let storage = self.storage.clone();
         let dir_clone = remote_dir.clone();
         cx.spawn(async move |this, cx| {
-            let res = cx
-                .background_executor()
-                .spawn(async move { sftp_list_dir(&host, &dir_clone) })
-                .await;
+            let res = oxtermis_ssh::spawn_sftp(async move {
+                oxtermis_ssh::sftp::sftp_list_dir_async(&host, &dir_clone).await
+            })
+            .await
+            .and_then(|inner| inner);
             let _ = this.update(cx, |this, cx| {
                 if let Some(s) = this.sftp_state_mut(tab_id) {
                     s.remote_loading = false;
@@ -577,86 +505,6 @@ impl OxTermisWorkspace {
         .detach();
     }
 
-    pub(crate) fn sftp_upload_local_file(
-        &mut self,
-        tab_id: usize,
-        local_path: PathBuf,
-        cx: &mut Context<Self>,
-    ) {
-        let Some((Some(host_id), remote_dir)) = self
-            .sftp_state_mut(tab_id)
-            .map(|s| (s.host_id.clone(), s.remote_dir.clone()))
-        else {
-            return;
-        };
-        let Some(host) = self.ssh_hosts.iter().find(|h| h.id == host_id).cloned() else {
-            return;
-        };
-        let file_name = local_path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "upload.bin".into());
-        let base = remote_dir.trim_end_matches('/');
-        let remote_path = if base.is_empty() {
-            format!("/{file_name}")
-        } else {
-            format!("{base}/{file_name}")
-        };
-        if let Some(s) = self.sftp_state_mut(tab_id) {
-            s.status = format!("Uploading {file_name}...");
-        }
-        cx.notify();
-
-        cx.spawn(async move |this, cx| {
-            let res = cx
-                .background_executor()
-                .spawn(async move { sftp_upload_file(&host, &local_path, &remote_path) })
-                .await;
-            let _ = this.update(cx, |this, cx| match res {
-                Ok(bytes) => {
-                    let msg = format!("Uploaded {file_name} ({bytes} B)");
-                    if let Some(s) = this.sftp_state_mut(tab_id) {
-                        s.active_pane_is_remote = true;
-                        s.status = msg.clone();
-                        s.transfer_history.insert(
-                            0,
-                            SftpTransferRecord {
-                                direction: SftpTransferDirection::Upload,
-                                name: file_name.clone(),
-                                done_bytes: bytes as u64,
-                                total_bytes: bytes as u64,
-                                status: TransferItemStatus::Done,
-                            },
-                        );
-                    }
-                    this.sftp_record_op(tab_id, "上传", format!("{file_name} ({bytes} B)"), true);
-                    this.push_toast(ToastLevel::Success, "上传成功", format!("{file_name} ({bytes} B)"), cx);
-                    this.sftp_refresh_remote(tab_id, cx);
-                }
-                Err(err) => {
-                    let emsg = format!("{err:#}");
-                    if let Some(s) = this.sftp_state_mut(tab_id) {
-                        s.status = format!("Upload failed: {emsg}");
-                        s.transfer_history.insert(
-                            0,
-                            SftpTransferRecord {
-                                direction: SftpTransferDirection::Upload,
-                                name: file_name.clone(),
-                                done_bytes: 0,
-                                total_bytes: 0,
-                                status: TransferItemStatus::Failed(emsg.clone()),
-                            },
-                        );
-                    }
-                    this.sftp_record_op(tab_id, "上传", format!("{file_name}: {emsg}"), false);
-                    this.push_toast(ToastLevel::Error, "上传失败", format!("{file_name}: {emsg}"), cx);
-                    cx.notify();
-                }
-            });
-        })
-        .detach();
-    }
-
     pub(crate) fn sftp_download_remote_file(
         &mut self,
         tab_id: usize,
@@ -680,10 +528,11 @@ impl OxTermisWorkspace {
         cx.notify();
 
         cx.spawn(async move |this, cx| {
-            let res = cx
-                .background_executor()
-                .spawn(async move { sftp_download_file(&host, &remote_path, &local_dest) })
-                .await;
+            let res = oxtermis_ssh::spawn_sftp(async move {
+                oxtermis_ssh::sftp::sftp_download_file_async(&host, &remote_path, &local_dest).await
+            })
+            .await
+            .and_then(|inner| inner);
             let _ = this.update(cx, |this, cx| {
                 match res {
                     Ok(bytes) => {
@@ -731,113 +580,6 @@ impl OxTermisWorkspace {
         .detach();
     }
 
-    pub(crate) fn sftp_delete_remote(
-        &mut self,
-        tab_id: usize,
-        remote_path: String,
-        is_dir: bool,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(Some(host_id)) = self.sftp_state_mut(tab_id).map(|s| s.host_id.clone()) else {
-            return;
-        };
-        let Some(host) = self.ssh_hosts.iter().find(|h| h.id == host_id).cloned() else {
-            return;
-        };
-        if let Some(s) = self.sftp_state_mut(tab_id) {
-            s.status = format!("Deleting {remote_path}...");
-        }
-        cx.notify();
-
-        let path_for_msg = remote_path.clone();
-        cx.spawn(async move |this, cx| {
-            let res = cx
-                .background_executor()
-                .spawn(async move { sftp_remove(&host, &remote_path, is_dir) })
-                .await;
-            let _ = this.update(cx, |this, cx| match res {
-                Ok(()) => {
-                    if let Some(s) = this.sftp_state_mut(tab_id) {
-                        s.status = format!("Deleted {path_for_msg}");
-                    }
-                    this.sftp_refresh_remote(tab_id, cx);
-                }
-                Err(err) => {
-                    let emsg = format!("{err:#}");
-                    if let Some(s) = this.sftp_state_mut(tab_id) {
-                        s.status = format!("Delete failed: {emsg}");
-                    }
-                    this.push_toast(ToastLevel::Error, "删除失败", format!("{path_for_msg}: {emsg}"), cx);
-                    cx.notify();
-                }
-            });
-        })
-        .detach();
-    }
-
-    #[allow(dead_code)]
-    pub(crate) fn sftp_mkdir_remote(&mut self, tab_id: usize, cx: &mut Context<Self>) {
-        let Some((Some(host_id), remote_dir, new_name)) =
-            self.tabs.iter().find(|t| t.id == tab_id).and_then(|t| match &t.body {
-                TabBody::Sftp(s) => Some((
-                    s.host_id.clone(),
-                    s.remote_dir.clone(),
-                    s.mkdir_input.read(cx).value().trim().to_string(),
-                )),
-                _ => None,
-            })
-        else {
-            return;
-        };
-        if new_name.is_empty() {
-            return;
-        }
-        let Some(host) = self.ssh_hosts.iter().find(|h| h.id == host_id).cloned() else {
-            return;
-        };
-        let base = remote_dir.trim_end_matches('/');
-        let target = if base.is_empty() {
-            format!("/{new_name}")
-        } else {
-            format!("{base}/{new_name}")
-        };
-        if let Some(s) = self.sftp_state_mut(tab_id) {
-            s.mkdir_input.update(cx, |inp, cx| inp.set_value("", cx));
-            s.status = format!("Creating folder {target}...");
-        }
-        cx.notify();
-
-        let target_msg = target.clone();
-        cx.spawn(async move |this, cx| {
-            let res = cx
-                .background_executor()
-                .spawn(async move { sftp_mkdir(&host, &target) })
-                .await;
-            let _ = this.update(cx, |this, cx| match res {
-                Ok(()) => {
-                    let undo = SftpUndoEntry::MkdirRemote {
-                        path: target_msg.clone(),
-                    };
-                    if let Some(s) = this.sftp_state_mut(tab_id) {
-                        s.status = format!("Created folder {target_msg}");
-                        s.undo_stack.push(undo.clone());
-                    }
-                    this.sftp_record_op_with_undo(tab_id, "新建目录", target_msg.clone(), true, Some(undo));
-                    this.sftp_refresh_remote(tab_id, cx);
-                }
-                Err(e) => {
-                    let emsg = format!("{e:#}");
-                    if let Some(s) = this.sftp_state_mut(tab_id) {
-                        s.status = format!("mkdir failed: {emsg}");
-                    }
-                    this.push_toast(ToastLevel::Error, "新建文件夹失败", format!("{target_msg}: {emsg}"), cx);
-                    cx.notify();
-                }
-            });
-        })
-        .detach();
-    }
-
     pub(crate) fn sftp_preview_remote_file(
         &mut self,
         tab_id: usize,
@@ -865,6 +607,19 @@ impl OxTermisWorkspace {
             let _ = this.update(cx, |this, cx| {
                 match res {
                     Ok(bytes) => {
+                        if bytes.len() > 2 * 1024 * 1024 {
+                            this.push_toast(
+                                ToastLevel::Warning,
+                                "远程文件体积过大",
+                                format!(
+                                    "{path_label} ({} B) 超过 2 MB 内置编辑安全上限，为防止截断覆盖请先下载后编辑",
+                                    bytes.len()
+                                ),
+                                cx,
+                            );
+                            cx.notify();
+                            return;
+                        }
                         if Self::is_likely_binary(&bytes) {
                             this.push_toast(
                                 ToastLevel::Warning,
@@ -878,16 +633,7 @@ impl OxTermisWorkspace {
                             cx.notify();
                             return;
                         }
-                        let text = if bytes.len() > 512 * 1024 {
-                            format!(
-                                "{}\n\n... [文件过大，仅加载前 512 KB，共 {} B]",
-                                String::from_utf8_lossy(&bytes[..512 * 1024]),
-                                bytes.len()
-                            )
-                        } else {
-                            String::from_utf8_lossy(&bytes).into_owned()
-                        }
-                        .replace('\0', "");
+                        let text = String::from_utf8_lossy(&bytes).replace('\0', "");
                         if let Some(s) = this.sftp_state_mut(tab_id) {
                             s.status = format!("编辑远程文件: {path_label} ({} B)", bytes.len());
                         }

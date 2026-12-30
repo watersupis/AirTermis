@@ -1,11 +1,13 @@
 //! SSH 主机系统信息与协商算法（KEX / Cipher / MAC / HostKey）异步探测。
 
-use crate::expand_tilde;
-use anyhow::{Context, Result};
-use oxtermis_core::SshHostEntry;
+use crate::{
+    connect_and_auth_with_handler, host_alias, sanitize_host_error, verify_tofu_server_key,
+};
+use anyhow::Result;
+use oxtermis_core::{SshHostEntry, format_uptime_seconds};
 use russh::ChannelMsg;
 use russh::client;
-use russh::keys::{PrivateKeyWithHashAlg, PublicKeyOrCertificate, load_secret_key};
+use russh::keys::PublicKeyOrCertificate;
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -44,6 +46,8 @@ pub struct HostSystemProperties {
 }
 
 struct HostInfoHandler {
+    endpoint_id: String,
+    key_mismatch: Arc<std::sync::atomic::AtomicBool>,
     server_key_alg: Arc<Mutex<Option<String>>>,
 }
 
@@ -61,7 +65,12 @@ impl client::Handler for HostInfoHandler {
         if let Ok(mut guard) = self.server_key_alg.lock() {
             *guard = Some(alg);
         }
-        Ok(true)
+        let ok = verify_tofu_server_key(&self.endpoint_id, server_public_key);
+        if !ok {
+            self.key_mismatch
+                .store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        Ok(ok)
     }
 }
 
@@ -95,32 +104,7 @@ printf 'OS=%s\nHOST=%s\nKERNEL=%s\nARCH=%s\nCPU=%s\nMEM=%s\nUPTIME=%s\nUPTIME_SE
   "$os_name" "$host_name" "$kernel" "$arch" "$cpu" "$mem" "$up" "$up_secs" "$collected"
 "#;
 
-fn format_uptime_secs(secs_f: f64) -> String {
-    let total_mins = (secs_f.max(0.0) as u64) / 60;
-    let weeks = total_mins / (60 * 24 * 7);
-    let rem = total_mins % (60 * 24 * 7);
-    let days = rem / (60 * 24);
-    let rem = rem % (60 * 24);
-    let hours = rem / 60;
-    let mins = rem % 60;
-
-    let mut parts = Vec::new();
-    if weeks > 0 {
-        parts.push(format!("{weeks} {}", if weeks == 1 { "week" } else { "weeks" }));
-    }
-    if days > 0 {
-        parts.push(format!("{days} {}", if days == 1 { "day" } else { "days" }));
-    }
-    if hours > 0 {
-        parts.push(format!("{hours} {}", if hours == 1 { "hour" } else { "hours" }));
-    }
-    if mins > 0 || parts.is_empty() {
-        parts.push(format!("{mins} {}", if mins == 1 { "minute" } else { "minutes" }));
-    }
-    format!("up {}", parts.join(", "))
-}
-
-/// 异步连接 SSH 主机并采集系统信息（OS/内核/CPU/内存/运行时间）与 SSH 协商算法。
+/// 异步连接 SSH 主机并采集系统信息（OS/内核/CPU/内存/运行时间）与主机密钥及算法套件。
 ///
 /// # 参数
 /// - `host` (`&SshHostEntry`)
@@ -128,65 +112,27 @@ fn format_uptime_secs(secs_f: f64) -> String {
 /// # 返回
 /// - `Result<HostSystemProperties>`
 pub async fn fetch_host_properties_async(host: &SshHostEntry) -> Result<HostSystemProperties> {
-    let config = Arc::new(client::Config {
-        inactivity_timeout: Some(Duration::from_secs(60)),
-        keepalive_interval: Some(Duration::from_secs(15)),
-        ..Default::default()
-    });
-    let preferred = config.preferred.clone();
+    let preferred = client::Config::default().preferred;
     let server_key_alg = Arc::new(Mutex::new(None::<String>));
+    let key_mismatch = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let handler = HostInfoHandler {
+        endpoint_id: format!("{}:{}", host.hostname.trim(), host.port),
+        key_mismatch: key_mismatch.clone(),
         server_key_alg: server_key_alg.clone(),
     };
 
-    let mut session = tokio::time::timeout(
-        Duration::from_secs(15),
-        client::connect(config, (host.hostname.as_str(), host.port), handler),
-    )
-    .await
-    .with_context(|| format!("Timed out connecting to {}:{}", host.hostname, host.port))?
-    .with_context(|| format!("Failed to connect to {}:{}", host.hostname, host.port))?;
+    let session =
+        connect_and_auth_with_handler(host, Some(60), Some(15), handler, Some(&key_mismatch))
+            .await?;
 
-    let mut authenticated = false;
-    if let Some(ref key_raw) = host.identity_file {
-        let trimmed = key_raw.trim();
-        if !trimmed.is_empty() {
-            let key_path = expand_tilde(trimmed);
-            if key_path.exists() {
-                let key_pair = load_secret_key(&key_path, host.passphrase.as_deref())
-                    .with_context(|| format!("Failed to load key {:?}", key_path))?;
-                let hash_alg = session.best_supported_rsa_hash().await?.flatten();
-                let res = session
-                    .authenticate_publickey(
-                        host.username.clone(),
-                        PrivateKeyWithHashAlg::new(Arc::new(key_pair), hash_alg),
-                    )
-                    .await?;
-                authenticated = res.success();
-            }
-        }
-    }
-    if !authenticated {
-        if let Some(ref password) = host.password {
-            if !password.is_empty() {
-                let res = session
-                    .authenticate_password(host.username.clone(), password.clone())
-                    .await?;
-                authenticated = res.success();
-            }
-        }
-    }
-    if !authenticated {
-        anyhow::bail!(
-            "SSH authentication failed for {}@{}:{}",
-            host.username,
-            host.hostname,
-            host.port
-        );
-    }
-
-    let mut channel = session.channel_open_session().await?;
-    channel.exec(true, HOST_INFO_PROBE_CMD).await?;
+    let mut channel = session
+        .channel_open_session()
+        .await
+        .map_err(|e| anyhow::anyhow!("{}", sanitize_host_error(host, &e.to_string())))?;
+    channel
+        .exec(true, HOST_INFO_PROBE_CMD)
+        .await
+        .map_err(|e| anyhow::anyhow!("{}", sanitize_host_error(host, &e.to_string())))?;
 
     let mut stdout = Vec::new();
     let read_fut = async {
@@ -198,10 +144,13 @@ pub async fn fetch_host_properties_async(host: &SshHostEntry) -> Result<HostSyst
             }
         }
     };
-    let _ = tokio::time::timeout(Duration::from_secs(15), read_fut).await;
+    let timed = tokio::time::timeout(Duration::from_secs(15), read_fut).await;
     let _ = session
         .disconnect(russh::Disconnect::ByApplication, "done", "en")
         .await;
+    if timed.is_err() {
+        anyhow::bail!("Timed out collecting system properties from '{}'", host_alias(host));
+    }
 
     let stdout_str = String::from_utf8_lossy(&stdout);
     let mut props = HostSystemProperties::default();
@@ -227,7 +176,7 @@ pub async fn fetch_host_properties_async(host: &SshHostEntry) -> Result<HostSyst
 
     if props.uptime.is_empty() || props.uptime == "—" {
         if let Ok(secs) = uptime_secs_raw.parse::<f64>() {
-            props.uptime = format_uptime_secs(secs);
+            props.uptime = format_uptime_seconds(secs);
         }
     }
 
@@ -235,7 +184,7 @@ pub async fn fetch_host_properties_async(host: &SshHostEntry) -> Result<HostSyst
         props.os_name = "—".into();
     }
     if props.hostname.is_empty() {
-        props.hostname = host.hostname.clone();
+        props.hostname = host_alias(host).to_string();
     }
     if props.kernel.is_empty() {
         props.kernel = "—".into();

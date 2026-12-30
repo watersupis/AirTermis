@@ -6,10 +6,10 @@
 
 | Module | Lines | Description (`//!`) |
 | :--- | ---: | :--- |
-| `plugins/builtin/mcp/src/lib.rs` | 15 | 内置 MCP 服务插件清单与后台 HTTP/JSON-RPC MCP 服务重导出。 |
+| `plugins/builtin/mcp/src/lib.rs` | 14 | 内置 MCP 服务插件清单声明（零运行时耦合，仅依赖 `oxtermis-plugin-api`）。 |
 
 ## Type Summary
 
 | Kind | Name | Source | Description |
 | :--- | :--- | :--- | :--- |
-| `struct` | **`McpPlugin`** | `lib.rs:6` | — |
+| `struct` | **`McpPlugin`** | `lib.rs:5` | — |
