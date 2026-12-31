@@ -1,14 +1,14 @@
 ---
 layout: home
-title: OxTermis Wiki
+title: AirTermis Wiki
 titleTemplate: SSH Operations Workbench Guides
 hero:
-  name: OxTermis Wiki
+  name: AirTermis Wiki
   text: User and Developer Guides
   tagline: Practical guidance for SSH sessions, plugins, builds, and releases.
   image:
     src: /logo.svg
-    alt: OxTermis
+    alt: AirTermis
   actions:
     - theme: brand
       text: Get started

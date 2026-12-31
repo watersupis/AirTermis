@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl OxTermisWorkspace {
+impl AirTermisWorkspace {
     pub(crate) fn sftp_extract_remote(
         &mut self,
         tab_id: usize,
@@ -46,8 +46,8 @@ impl OxTermisWorkspace {
         let dest_c = dest_dir.clone();
         let arch_c = archive_path.clone();
         cx.spawn(async move |this, cx| {
-            let res = oxtermis_ssh::spawn_sftp(async move {
-                oxtermis_ssh::sftp::sftp_extract_archive_async(&host, &arch_c, &dest_c).await
+            let res = airtermis_ssh::spawn_sftp(async move {
+                airtermis_ssh::sftp::sftp_extract_archive_async(&host, &arch_c, &dest_c).await
             })
             .await
             .and_then(|inner| inner);
@@ -106,8 +106,8 @@ impl OxTermisWorkspace {
         cx.notify();
         let arch_c = archive_name.clone();
         cx.spawn(async move |this, cx| {
-            let res = oxtermis_ssh::spawn_sftp(async move {
-                oxtermis_ssh::sftp::sftp_compress_paths_async(&host, &remote_dir, &names, &arch_c)
+            let res = airtermis_ssh::spawn_sftp(async move {
+                airtermis_ssh::sftp::sftp_compress_paths_async(&host, &remote_dir, &names, &arch_c)
                     .await
             })
             .await
@@ -243,15 +243,15 @@ impl OxTermisWorkspace {
             .join("\n");
         let items_for_bg = items.clone();
         cx.spawn(async move |this, cx| {
-            let res: Result<Option<PathBuf>, String> = oxtermis_ssh::spawn_sftp(async move {
+            let res: Result<Option<PathBuf>, String> = airtermis_ssh::spawn_sftp(async move {
                 if with_backup {
-                    oxtermis_ssh::sftp::sftp_backup_and_delete_async(&host, &items_for_bg, &backup_dir)
+                    airtermis_ssh::sftp::sftp_backup_and_delete_async(&host, &items_for_bg, &backup_dir)
                         .await
                         .map(Some)
                         .map_err(|e| format!("{e:#}"))
                 } else {
                     for (path, is_dir) in &items_for_bg {
-                        oxtermis_ssh::sftp::sftp_remove_async(&host, path, *is_dir)
+                        airtermis_ssh::sftp::sftp_remove_async(&host, path, *is_dir)
                             .await
                             .map_err(|e| format!("{path}: {e:#}"))?;
                     }

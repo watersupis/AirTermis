@@ -2,7 +2,7 @@
 
 use crate::{connect_and_auth, runtime};
 use anyhow::{Context, Result};
-use oxtermis_core::{SshHostEntry, TunnelProfile};
+use airtermis_core::{SshHostEntry, TunnelProfile};
 use std::sync::Arc;
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;

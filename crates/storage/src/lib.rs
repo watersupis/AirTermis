@@ -2,7 +2,7 @@
 
 use anyhow::{Context, Result};
 use chrono::Local;
-use oxtermis_core::{
+use airtermis_core::{
     AppSettings, SshHostEntry, SystemLogEntry, TunnelProfile, config_dir, db_path, load_settings,
     load_ssh_hosts,
 };
@@ -64,11 +64,11 @@ fn hex_decode(s: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-fn xor_keystream(key: &[u8; 32], nonce: &[u8; 16], data: &[u8]) -> Vec<u8> {
+fn xor_keystream(key: &[u8; 32], nonce: &[u8; 16], data: &[u8], domain: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(data.len());
     for (counter, chunk) in data.chunks(32).enumerate() {
         let mut h = Sha256::new();
-        h.update(b"oxtermis-ctr-v1");
+        h.update(domain);
         h.update(key);
         h.update(nonce);
         h.update((counter as u64).to_le_bytes());
@@ -80,9 +80,9 @@ fn xor_keystream(key: &[u8; 32], nonce: &[u8; 16], data: &[u8]) -> Vec<u8> {
     out
 }
 
-fn compute_mac(key: &[u8; 32], nonce: &[u8; 16], ciphertext: &[u8]) -> [u8; 16] {
+fn compute_mac(key: &[u8; 32], nonce: &[u8; 16], ciphertext: &[u8], domain: &[u8]) -> [u8; 16] {
     let mut h = Sha256::new();
-    h.update(b"oxtermis-mac-v1");
+    h.update(domain);
     h.update(key);
     h.update(nonce);
     h.update(ciphertext);
@@ -102,8 +102,8 @@ fn seal_secret(plain: &Option<String>) -> Option<String> {
     }
     let key = local_vault_key();
     let nonce = *Uuid::new_v4().as_bytes();
-    let cipher = xor_keystream(key, &nonce, text.as_bytes());
-    let mac = compute_mac(key, &nonce, &cipher);
+    let cipher = xor_keystream(key, &nonce, text.as_bytes(), b"airtermis-ctr-v1");
+    let mac = compute_mac(key, &nonce, &cipher, b"airtermis-mac-v1");
     Some(format!(
         "{ENC_PREFIX}{}:{}:{}",
         hex_encode(&nonce),
@@ -128,16 +128,22 @@ fn unseal_secret(stored: Option<String>) -> Option<String> {
     let mut nonce = [0u8; 16];
     nonce.copy_from_slice(&nonce_vec);
     let key = local_vault_key();
-    let expected_mac = compute_mac(key, &nonce, &cipher_vec);
-    let mut diff = 0u8;
-    for (&a, &b) in mac_vec.iter().zip(expected_mac.iter()) {
-        diff |= a ^ b;
+    for (mac_domain, ctr_domain) in [
+        (b"airtermis-mac-v1".as_slice(), b"airtermis-ctr-v1".as_slice()),
+        // 向后兼容旧版 OxTermis 加密凭据
+        (b"oxtermis-mac-v1".as_slice(), b"oxtermis-ctr-v1".as_slice()),
+    ] {
+        let expected_mac = compute_mac(key, &nonce, &cipher_vec, mac_domain);
+        let mut diff = 0u8;
+        for (&a, &b) in mac_vec.iter().zip(expected_mac.iter()) {
+            diff |= a ^ b;
+        }
+        if diff == 0 {
+            let plain = xor_keystream(key, &nonce, &cipher_vec, ctr_domain);
+            return String::from_utf8(plain).ok();
+        }
     }
-    if diff != 0 {
-        return None;
-    }
-    let plain = xor_keystream(key, &nonce, &cipher_vec);
-    String::from_utf8(plain).ok()
+    None
 }
 
 /// 单次 SSH 主机连接历史记录条目。
@@ -293,6 +299,7 @@ impl Storage {
             base.join("@hypershell").join("desktop").join("hypershell.db"),
             base.join("HyperShell").join("hypershell.db"),
             base.join("OxTermis").join("oxtermis.db"),
+            base.join("AirTermis").join("airtermis.db"),
         ];
         candidates
             .into_iter()
@@ -315,7 +322,7 @@ impl Storage {
         .to_string()
     }
 
-    /// 从旧版 Electron OxTermis 数据库导入主机与分组记录。
+    /// 从旧版 Electron AirTermis 数据库导入主机与分组记录。
     ///
     /// # 返回
     /// - `Result<usize>`
@@ -327,7 +334,7 @@ impl Storage {
             &src_path,
             OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )
-        .with_context(|| format!("Failed to open Electron OxTermis DB at {:?}", src_path))?;
+        .with_context(|| format!("Failed to open Electron AirTermis DB at {:?}", src_path))?;
 
         let mut group_names: HashMap<String, String> = HashMap::new();
         if let Ok(mut gstmt) = src.prepare("SELECT id, name FROM host_groups") {
@@ -378,7 +385,7 @@ impl Storage {
             let _ = self.append_log(
                 "INFO",
                 "app",
-                &format!("Imported {imported} host(s) from Electron OxTermis DB"),
+                &format!("Imported {imported} host(s) from Electron AirTermis DB"),
                 Some(&src_path.display().to_string()),
             );
         }
@@ -987,7 +994,7 @@ mod tests {
 
     #[test]
     fn encrypts_credentials_at_rest_and_reads_legacy_plaintext() {
-        let tmp_db = std::env::temp_dir().join(format!("oxtermis-storage-test-{}.db", Uuid::new_v4()));
+        let tmp_db = std::env::temp_dir().join(format!("airtermis-storage-test-{}.db", Uuid::new_v4()));
         let storage = Storage::open_at(&tmp_db).unwrap();
         let host = SshHostEntry {
             id: "h-enc-1".into(),
@@ -1025,6 +1032,28 @@ mod tests {
             .unwrap();
         let legacy = storage.get_host("h-enc-1").unwrap().unwrap();
         assert_eq!(legacy.password.as_deref(), Some("legacy-plain-pw"));
+
+        // Legacy OxTermis domain-separated sealed credentials remain readable
+        let key = local_vault_key();
+        let nonce = *Uuid::new_v4().as_bytes();
+        let ox_cipher = xor_keystream(key, &nonce, b"LegacyOx!Pass#1", b"oxtermis-ctr-v1");
+        let ox_mac = compute_mac(key, &nonce, &ox_cipher, b"oxtermis-mac-v1");
+        let ox_sealed = format!(
+            "{ENC_PREFIX}{}:{}:{}",
+            hex_encode(&nonce),
+            hex_encode(&ox_cipher),
+            hex_encode(&ox_mac)
+        );
+        storage
+            .conn
+            .lock()
+            .execute(
+                "UPDATE hosts SET password = ?1 WHERE id = 'h-enc-1'",
+                params![ox_sealed],
+            )
+            .unwrap();
+        let legacy_ox = storage.get_host("h-enc-1").unwrap().unwrap();
+        assert_eq!(legacy_ox.password.as_deref(), Some("LegacyOx!Pass#1"));
 
         let _ = fs::remove_file(&tmp_db);
         let _ = fs::remove_file(format!("{}-wal", tmp_db.display()));

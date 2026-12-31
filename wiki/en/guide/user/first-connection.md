@@ -1,13 +1,13 @@
 # First Connection and File Transfer
 
-This guide assumes OxTermis is installed and you have authorized access to the target SSH host.
+This guide assumes AirTermis is installed and you have authorized access to the target SSH host.
 
 ## Add and Connect to a Host
 
 1. Create a host entry and fill in its name, address, port, and username. Optionally configure groups, color bar, keepalive interval, custom environment variables, auto-reconnect, or post-connect `tmux` detection.
-2. Choose password or private-key authentication. Saved passwords and passphrases are automatically encrypted at rest (`enc:v1`) in `~/.oxtermis/oxtermis.db` using the local `.vault.key` (backward-compatible with legacy plaintext rows), while private key files stay on local disk.
+2. Choose password or private-key authentication. Saved passwords and passphrases are automatically encrypted at rest (`enc:v1`) in `~/.airtermis/airtermis.db` using the local `.vault.key` (backward-compatible with legacy plaintext rows), while private key files stay on local disk.
 3. Save and double-click the host to connect, or use the Welcome inline Quick Connect form / `Ctrl+K` Quick Search.
-4. **TOFU Server Public Key Verification**: On first connection to `host:port`, OxTermis records the server's public key algorithm and SHA-256 fingerprint in `~/.oxtermis/known_hosts.json`. If the remote key changes unexpectedly on a future connection, OxTermis blocks the connection to prevent MITM attacks. If the server was legitimately reinstalled, reset trusted fingerprints in **Settings → Security** before reconnecting.
+4. **TOFU Server Public Key Verification**: On first connection to `host:port`, AirTermis records the server's public key algorithm and SHA-256 fingerprint in `~/.airtermis/known_hosts.json`. If the remote key changes unexpectedly on a future connection, AirTermis blocks the connection to prevent MITM attacks. If the server was legitimately reinstalled, reset trusted fingerprints in **Settings → Security** before reconnecting.
 
 Error messages and logs automatically mask raw IPs, ports, usernames, and private key paths, displaying only the host alias.
 
@@ -19,7 +19,7 @@ Connected SSH sessions open in the central tab workspace, with live RTT latency 
 
 1. Ensure the built-in `sftp` plugin (and its `ssh` dependency) are enabled.
 2. Select a host and click the folder icon in the Hosts toolbar or choose **Open SFTP** from the context menu.
-3. **Cross-Process Tear-Out & Dock-Back**: Drag an SFTP tab outside the main `OxTermis` window to launch or hand it off to the standalone `oxtermis-sftp` window; drag a tab out of `oxtermis-sftp` to dock it back into `OxTermis` and automatically bring the main window to the foreground.
+3. **Cross-Process Tear-Out & Dock-Back**: Drag an SFTP tab outside the main `AirTermis` window to launch or hand it off to the standalone `airtermis-sftp` window; drag a tab out of `airtermis-sftp` to dock it back into `AirTermis` and automatically bring the main window to the foreground.
 
 ## Transfer Files & Directory Actions
 

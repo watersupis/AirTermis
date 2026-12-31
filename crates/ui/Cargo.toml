@@ -1,11 +1,11 @@
 [package]
-name = "oxtermis-ui"
+name = "airtermis-ui"
 version.workspace = true
 edition.workspace = true
 
 [features]
 default = ["full"]
-full = ["dep:oxtermis-mcp", "dep:oxtermis-plugins", "dep:oxtermis-terminal", "dep:portable-pty"]
+full = ["dep:airtermis-mcp", "dep:airtermis-plugins", "dep:airtermis-terminal", "dep:portable-pty"]
 
 [dependencies]
 anyhow.workspace = true
@@ -14,14 +14,14 @@ chrono.workspace = true
 dirs.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
-oxtermis-core = { path = "../core" }
-oxtermis-mcp = { path = "../mcp", optional = true }
-oxtermis-plugin-api = { path = "../plugin-api" }
-oxtermis-plugins = { path = "../plugins", optional = true }
-oxtermis-ssh = { path = "../ssh" }
-oxtermis-storage = { path = "../storage" }
-oxtermis-terminal = { path = "../terminal", optional = true }
-oxtermis-ui-kit = { path = "../ui-kit" }
+airtermis-core = { path = "../core" }
+airtermis-mcp = { path = "../mcp", optional = true }
+airtermis-plugin-api = { path = "../plugin-api" }
+airtermis-plugins = { path = "../plugins", optional = true }
+airtermis-ssh = { path = "../ssh" }
+airtermis-storage = { path = "../storage" }
+airtermis-terminal = { path = "../terminal", optional = true }
+airtermis-ui-kit = { path = "../ui-kit" }
 portable-pty = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true

@@ -5,13 +5,13 @@ use crate::text_input::TextInput;
 use crate::toast::ToastLevel;
 use crate::workspace::*;
 use gpui::{AppContext, Context, Window};
-use oxtermis_core::SystemLogEntry;
-use oxtermis_ssh::{RemoteFileEntry, sftp_chmod, sftp_rename};
+use airtermis_core::SystemLogEntry;
+use airtermis_ssh::{RemoteFileEntry, sftp_chmod, sftp_rename};
 use std::fs;
 use std::path::PathBuf;
 
 
-impl OxTermisWorkspace {
+impl AirTermisWorkspace {
     pub(crate) fn sftp_state_mut(&mut self, tab_id: usize) -> Option<&mut SftpState> {
         self.tabs.iter_mut().find(|t| t.id == tab_id).and_then(|t| match &mut t.body {
             TabBody::Sftp(state) => Some(state),
@@ -457,8 +457,8 @@ impl OxTermisWorkspace {
         let storage = self.storage.clone();
         let dir_clone = remote_dir.clone();
         cx.spawn(async move |this, cx| {
-            let res = oxtermis_ssh::spawn_sftp(async move {
-                oxtermis_ssh::sftp::sftp_list_dir_async(&host, &dir_clone).await
+            let res = airtermis_ssh::spawn_sftp(async move {
+                airtermis_ssh::sftp::sftp_list_dir_async(&host, &dir_clone).await
             })
             .await
             .and_then(|inner| inner);
@@ -528,8 +528,8 @@ impl OxTermisWorkspace {
         cx.notify();
 
         cx.spawn(async move |this, cx| {
-            let res = oxtermis_ssh::spawn_sftp(async move {
-                oxtermis_ssh::sftp::sftp_download_file_async(&host, &remote_path, &local_dest).await
+            let res = airtermis_ssh::spawn_sftp(async move {
+                airtermis_ssh::sftp::sftp_download_file_async(&host, &remote_path, &local_dest).await
             })
             .await
             .and_then(|inner| inner);
@@ -599,8 +599,8 @@ impl OxTermisWorkspace {
 
         let path_label = remote_path.clone();
         cx.spawn(async move |this, cx| {
-            let res = oxtermis_ssh::spawn_sftp(async move {
-                oxtermis_ssh::sftp::sftp_read_file_async(&host, &remote_path).await
+            let res = airtermis_ssh::spawn_sftp(async move {
+                airtermis_ssh::sftp::sftp_read_file_async(&host, &remote_path).await
             })
             .await
             .and_then(|inner| inner);

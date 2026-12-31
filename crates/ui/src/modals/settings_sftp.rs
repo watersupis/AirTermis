@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl OxTermisWorkspace {
+impl AirTermisWorkspace {
     pub(super) fn render_settings_sftp(&self, theme: &AppTheme, cx: &mut Context<Self>) -> Div {
         let ka = self.settings.sftp_keepalive_secs;
         let fc = self.settings.sftp.max_concurrent_transfers.clamp(1, 4) as u8;
@@ -182,7 +182,7 @@ impl OxTermisWorkspace {
                     cx,
                     |this, val, cx| {
                         this.settings.sftp_keepalive_secs = val;
-                        oxtermis_ssh::set_sftp_keepalive_secs(val);
+                        airtermis_ssh::set_sftp_keepalive_secs(val);
                         this.persist_settings();
                         cx.notify();
                     },
@@ -421,7 +421,7 @@ impl OxTermisWorkspace {
                                             } else {
                                                 this.settings.sftp.file_type_mappings.insert(
                                                     0,
-                                                    oxtermis_core::FileTypeMapping {
+                                                    airtermis_core::FileTypeMapping {
                                                         extension: ext.clone(),
                                                         label_zh: raw_lbl.clone(),
                                                         label_en: raw_lbl.clone(),
@@ -504,7 +504,7 @@ impl OxTermisWorkspace {
                     .border_color(rgb(theme.border))
                     .text_size(px(11.0))
                     .text_color(rgb(theme.text_muted))
-                    .child("独立 SFTP 启动模式：oxtermis.exe --sftp-only [--host <主机名>]"),
+                    .child("独立 SFTP 启动模式：airtermis.exe --sftp-only [--host <主机名>]"),
             )
     }
 

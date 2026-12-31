@@ -7,10 +7,10 @@ mod nav_undo;
 mod transfer;
 
 use crate::toast::ToastLevel;
-use crate::workspace::{ActiveModal, OxTermisWorkspace, TabBody, list_local_dir};
+use crate::workspace::{ActiveModal, AirTermisWorkspace, TabBody, list_local_dir};
 use gpui::{Context, Window};
-use oxtermis_ssh::exec_ssh_command;
-use oxtermis_ssh::sftp::{
+use airtermis_ssh::exec_ssh_command;
+use airtermis_ssh::sftp::{
     TemporarySha256Tool, sftp_extract_archive, sftp_local_file_sha256, sftp_read_file,
     sftp_remote_file_sha256, sftp_remove, sftp_rename, sftp_upload_file, sftp_write_file,
 };

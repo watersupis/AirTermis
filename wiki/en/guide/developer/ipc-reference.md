@@ -8,7 +8,7 @@ Internal UI and background work run in-process via GPUI entities and three isola
 - **Authentication**:
   - Constant-time comparison of `Authorization: Bearer <token>`.
   - Non-loopback bindings (e.g. `0.0.0.0`) **strictly reject empty tokens** with `401 Unauthorized`.
-- **Runtime & Capability Gate**: Runs on its own `oxtermis-mcp` Tokio runtime with zero GPUI or terminal engine dependencies. In-app and `oxtermis --mcp-only` modes verify `mcp_server` capability and `network_listen` permission.
+- **Runtime & Capability Gate**: Runs on its own `airtermis-mcp` Tokio runtime with zero GPUI or terminal engine dependencies. In-app and `airtermis --mcp-only` modes verify `mcp_server` capability and `network_listen` permission.
 - **Command Denylist & Desensitization**: Both `exec_command` and `exec_local_command` enforce whitespace-normalized `denied_commands` rules; all remote errors pass through `sanitize_host_error` so raw IPs, ports, usernames, and private key paths are never leaked.
 - **Exposed Tools (controlled by granular toggles in Settings → MCP)**:
   - `list_hosts`: Lists only `id`, alias `name`, and `group` (never exposes IPs, ports, usernames, passwords, or keys).
@@ -20,26 +20,26 @@ Internal UI and background work run in-process via GPUI entities and three isola
 
 ## 2. Cross-Process SFTP Handoff (`crates/ui/src/workspace/handoff.rs`)
 
-- Queue directory: `~/.oxtermis/handoff/` using atomic `.tmp` → `.json` writes (`to-sftp-*.json` / `to-main-*.json`).
-- `oxtermis` (`"OxTermis"`) and `oxtermis-sftp` (`"OxTermis SFTP"`) hold separate Windows single-instance mutexes and activate by exact window title.
+- Queue directory: `~/.airtermis/handoff/` using atomic `.tmp` → `.json` writes (`to-sftp-*.json` / `to-main-*.json`).
+- `airtermis` (`"AirTermis"`) and `airtermis-sftp` (`"AirTermis SFTP"`) hold separate Windows single-instance mutexes and activate by exact window title.
 
 ## 3. CLI Flags Across the Three Binaries
 
-### Main Workbench `oxtermis` (`apps/oxtermis/src/main.rs`)
+### Main Workbench `airtermis` (`apps/airtermis/src/main.rs`)
 | Flag | Description |
 | --- | --- |
 | `--sftp-only [--host <name-or-id>]` | Launch standalone SFTP mode (host sidebar + SFTP tab only) |
-| `--mcp-only [--mcp-host <ip>] [--mcp-port <port>]` | Run headless MCP server on its dedicated `oxtermis-mcp` runtime |
+| `--mcp-only [--mcp-host <ip>] [--mcp-port <port>]` | Run headless MCP server on its dedicated `airtermis-mcp` runtime |
 | `--pack-plugin <dir> [--out <path>]` | Package a plugin directory containing `plugin.json` into `.hsplugin` |
-| `--install-plugin <package>` | Install or update a `.hsplugin` archive under `~/.oxtermis/plugins/` |
+| `--install-plugin <package>` | Install or update a `.hsplugin` archive under `~/.airtermis/plugins/` |
 | `--uninstall-plugin <plugin-id>` | Uninstall an external plugin |
 
-### Standalone SFTP `oxtermis-sftp` (`apps/oxtermis-sftp/src/main.rs`)
+### Standalone SFTP `airtermis-sftp` (`apps/airtermis-sftp/src/main.rs`)
 | Flag | Description |
 | --- | --- |
 | `--host <name-or-id>` | Auto-connect and open dual-pane SFTP for the given host on startup |
 
-### Standalone Headless MCP `oxtermis-mcp` (`apps/oxtermis-mcp/src/main.rs`)
+### Standalone Headless MCP `airtermis-mcp` (`apps/airtermis-mcp/src/main.rs`)
 | Flag | Description |
 | --- | --- |
 | `--host <ip>` | Override bind host (e.g. `127.0.0.1` or `0.0.0.0`) |

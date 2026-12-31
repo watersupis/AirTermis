@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl Render for OxTermisWorkspace {
+impl Render for AirTermisWorkspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.tab_bar_viewport_width = f32::from(window.viewport_size().width).to_bits();
         let theme = theme_by_id(self.settings.theme);
@@ -59,7 +59,7 @@ impl Render for OxTermisWorkspace {
                     .window_control_area(WindowControlArea::Drag)
                     .text_xs()
                     .font_weight(FontWeight::BOLD)
-                    .child(div().text_color(rgb(0xf97316)).child("Ox"))
+                    .child(div().text_color(rgb(0x0ea5e9)).child("Air"))
                     .child(div().text_color(rgb(theme.text_primary)).child("Termis"))
                     .child(div().text_color(rgb(theme.accent)).child(if self.sftp_only {
                         " SFTP"
@@ -120,7 +120,7 @@ impl Render for OxTermisWorkspace {
                             .justify_center()
                             .cursor_pointer()
                             .tooltip(text_tooltip(
-                                "GitHub 仓库 (watersupis/OxTermis)",
+                                "GitHub 仓库 (watersupis/AirTermis)",
                                 theme.bg_surface,
                                 theme.border,
                                 theme.text_primary,
@@ -129,7 +129,7 @@ impl Render for OxTermisWorkspace {
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(|this, _ev, _window, _cx| {
-                                    this.open_external_url("https://github.com/watersupis/OxTermis");
+                                    this.open_external_url("https://github.com/watersupis/AirTermis");
                                 }),
                             )
                             .child(icon(ICON_GITHUB, 14.0, theme.text_secondary)),
@@ -426,7 +426,7 @@ impl Render for OxTermisWorkspace {
                                     .clone()
                                     .unwrap_or_else(|| contrib.label.clone());
                                 let icon_path =
-                                    OxTermisWorkspace::plugin_icon_asset(contrib.icon.as_deref());
+                                    AirTermisWorkspace::plugin_icon_asset(contrib.icon.as_deref());
                                 let active_kind = self
                                     .active_tab_id
                                     .and_then(|aid| self.tabs.iter().find(|t| t.id == aid))
@@ -652,12 +652,12 @@ impl Render for OxTermisWorkspace {
                             .gap(px(7.0))
                             .text_sm()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(oxtermis_logo_badge(20.0))
+                            .child(airtermis_logo_badge(20.0))
                             .child(
                                 div()
                                     .flex()
                                     .items_center()
-                                    .child(div().text_color(rgb(0xf97316)).child("Ox"))
+                                    .child(div().text_color(rgb(0x0ea5e9)).child("Air"))
                                     .child(div().text_color(rgb(theme.text_primary)).child("Termis"))
                                     .child(div().text_color(rgb(theme.accent)).child(if self.sftp_only {
                                         " SFTP"
@@ -791,7 +791,7 @@ impl Render for OxTermisWorkspace {
                                             this.rescan_local_shells(cx);
                                         }),
                                     )
-                                    .child(oxtermis_ui_kit::refresh_icon(
+                                    .child(airtermis_ui_kit::refresh_icon(
                                         "local-rescan-spin",
                                         12.0,
                                         icon_color,
@@ -1605,7 +1605,7 @@ impl Render for OxTermisWorkspace {
                     .justify_end()
                     .text_size(px(11.0))
                     .text_color(rgb(theme.text_muted))
-                    .child(format!("OxTermis>_ v{}", env!("CARGO_PKG_VERSION"))),
+                    .child(format!("AirTermis>_ v{}", env!("CARGO_PKG_VERSION"))),
             );
 
             Some(sidebar)
@@ -1667,7 +1667,7 @@ impl Render for OxTermisWorkspace {
                 TabBody::Logs => self.render_logs_panel(theme, locale, cx),
             },
             None => {
-                // 1:1 Electron OxTermis Welcome Screen
+                // 1:1 Electron AirTermis Welcome Screen
                 let mut shell_chips = div()
                     .max_w(px(540.0))
                     .flex()
@@ -1776,12 +1776,12 @@ impl Render for OxTermisWorkspace {
                                 .gap(px(12.0))
                                 .text_size(px(36.0))
                                 .font_weight(FontWeight::BOLD)
-                                .child(oxtermis_logo_badge(38.0))
+                                .child(airtermis_logo_badge(38.0))
                                 .child(
                                     div()
                                         .flex()
                                         .items_center()
-                                        .child(div().text_color(rgb(0xf97316)).child("Ox"))
+                                        .child(div().text_color(rgb(0x0ea5e9)).child("Air"))
                                         .child(div().text_color(rgb(theme.text_primary)).child("Termis"))
                                         .child(div().text_color(rgb(theme.accent)).child(">_")),
                                 ),
@@ -1914,12 +1914,12 @@ impl Render for OxTermisWorkspace {
                                         .gap(px(12.0))
                                         .text_size(px(40.0))
                                         .font_weight(FontWeight::BOLD)
-                                        .child(oxtermis_logo_badge(42.0))
+                                        .child(airtermis_logo_badge(42.0))
                                         .child(
                                             div()
                                                 .flex()
                                                 .items_center()
-                                                .child(div().text_color(rgb(0xf97316)).child("Ox"))
+                                                .child(div().text_color(rgb(0x0ea5e9)).child("Air"))
                                                 .child(
                                                     div()
                                                         .text_color(rgb(theme.text_primary))
@@ -2242,9 +2242,9 @@ impl Render for OxTermisWorkspace {
                     if let Ok(mut g) = drag.hover_hint.lock() {
                         *g = if armed {
                             Some(if drag.sftp_only {
-                                format!("松手移回 OxTermis 主窗口 · {}", drag.title)
+                                format!("松手移回 AirTermis 主窗口 · {}", drag.title)
                             } else {
-                                format!("松手拆出到独立 OxTermis SFTP · {}", drag.title)
+                                format!("松手拆出到独立 AirTermis SFTP · {}", drag.title)
                             })
                         } else {
                             None
@@ -2259,9 +2259,9 @@ impl Render for OxTermisWorkspace {
                         let tab_id_d = drag.tab_id;
                         let sftp_only_d = drag.sftp_only;
                         let pill_label = if sftp_only_d {
-                            format!("松手移回 OxTermis 主窗口 · {}", drag.title)
+                            format!("松手移回 AirTermis 主窗口 · {}", drag.title)
                         } else {
-                            format!("松手拆出到独立 OxTermis SFTP · {}", drag.title)
+                            format!("松手拆出到独立 AirTermis SFTP · {}", drag.title)
                         };
                         let flag = this.desktop_drag_active.clone();
                         let rx = spawn_desktop_drag_tracker(

@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl OxTermisWorkspace {
+impl AirTermisWorkspace {
     pub(crate) fn render_plugins_panel(
         &self,
         theme: &AppTheme,
@@ -14,7 +14,7 @@ impl OxTermisWorkspace {
 
         let render_row = |prefix: &'static str,
                           idx: usize,
-                          plugin: &oxtermis_plugins::PluginDescriptor,
+                          plugin: &airtermis_plugins::PluginDescriptor,
                           enabled: bool,
                           cx: &mut Context<Self>| {
             let pid = plugin.id.clone();

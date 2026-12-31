@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl OxTermisWorkspace {
+impl AirTermisWorkspace {
     pub(super) fn render_right_monitor_sidebar(
         &self,
         host_id: String,
@@ -48,7 +48,7 @@ impl OxTermisWorkspace {
             .unwrap_or_else(|| "—".into());
         let uptime = snap
             .and_then(|s| s.metrics.as_ref())
-            .map(|m| oxtermis_core::format_uptime(&m.uptime, self.settings.locale))
+            .map(|m| airtermis_core::format_uptime(&m.uptime, self.settings.locale))
             .unwrap_or_else(|| "—".into());
         let avail_gb = mem_total.saturating_sub(mem_used) as f32 / 1024.0;
         let sub_tab = self.right_monitor_tab;
@@ -567,7 +567,7 @@ impl OxTermisWorkspace {
                                             this.monitor_refresh_all(cx);
                                         }),
                                     )
-                                    .child(oxtermis_ui_kit::refresh_icon(
+                                    .child(airtermis_ui_kit::refresh_icon(
                                         "rmon-refresh-spin",
                                         12.0,
                                         if self.monitor_state.is_refreshing {

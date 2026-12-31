@@ -72,8 +72,8 @@ pub const ICON_HISTORY: &str = "icons/history.svg";
 pub const ICON_CHECK_ALL: &str = "icons/check-all.svg";
 pub const ICON_GITHUB: &str = "icons/github.svg";
 pub const ICON_INFO: &str = "icons/info.svg";
-pub const ICON_OX_RING: &str = "icons/ox-ring.svg";
-pub const ICON_OX_PROMPT: &str = "icons/ox-prompt.svg";
+pub const ICON_AIR_MARK: &str = "icons/air-mark.svg";
+pub const ICON_AIR_PROMPT: &str = "icons/air-prompt.svg";
 
 /// 编译期嵌入到可执行文件中的 SVG 图标静态资源提供者。
 pub struct EmbeddedAssets;
@@ -150,8 +150,8 @@ impl AssetSource for EmbeddedAssets {
             ICON_CLOCK => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>"##),
             ICON_HISTORY => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><polyline points="12 7 12 12 15.5 14"/></svg>"##),
             ICON_INFO => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>"##),
-            ICON_OX_RING => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="22" cy="32" r="10.5"/></svg>"##),
-            ICON_OX_PROMPT => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"><path d="M36 22L47 32L36 42"/><line x1="43" y1="46" x2="53" y2="46"/></svg>"##),
+            ICON_AIR_MARK => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 43L22 20L31 43"/><line x1="16.5" y1="35.5" x2="27.5" y2="35.5"/></svg>"##),
+            ICON_AIR_PROMPT => Some(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"><path d="M36 22L47 32L36 42"/><line x1="43" y1="46" x2="53" y2="46"/></svg>"##),
             _ => None,
         };
         Ok(data.map(Cow::Borrowed))
@@ -226,8 +226,8 @@ impl AssetSource for EmbeddedAssets {
             ICON_CLOCK.into(),
             ICON_HISTORY.into(),
             ICON_INFO.into(),
-            ICON_OX_RING.into(),
-            ICON_OX_PROMPT.into(),
+            ICON_AIR_MARK.into(),
+            ICON_AIR_PROMPT.into(),
         ])
     }
 }
@@ -250,14 +250,14 @@ pub fn icon(path: &'static str, size_px: f32, color: u32) -> Svg {
         .text_color(rgb(color))
 }
 
-/// 渲染双色矢量 OxTermis 品牌徽标（深海蓝圆角底 + Rust 氧化橙 `O` 环 + 天蓝 `>_` 提示符）。
+/// 渲染双色矢量 AirTermis 品牌徽标（深海蓝圆角底 + 天青 `A` 翼标 + 薄荷绿 `>_` 提示符）。
 ///
 /// # 参数
 /// - `size_px` (`f32`)
 ///
 /// # 返回
 /// - `gpui::Div`
-pub fn oxtermis_logo_badge(size_px: f32) -> gpui::Div {
+pub fn airtermis_logo_badge(size_px: f32) -> gpui::Div {
     use gpui::{ParentElement, div};
     let radius = (size_px * 0.24).max(3.5);
     let inner = (size_px - 2.0).max(8.0);
@@ -269,7 +269,7 @@ pub fn oxtermis_logo_badge(size_px: f32) -> gpui::Div {
         .rounded(px(radius))
         .bg(rgb(0x0f172a))
         .border_1()
-        .border_color(rgb(0xf97316))
+        .border_color(rgb(0x0ea5e9))
         .flex()
         .items_center()
         .justify_center()
@@ -280,7 +280,7 @@ pub fn oxtermis_logo_badge(size_px: f32) -> gpui::Div {
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(icon(ICON_OX_RING, inner, 0xfb923c)),
+                .child(icon(ICON_AIR_MARK, inner, 0x38bdf8)),
         )
         .child(
             div()
@@ -289,7 +289,7 @@ pub fn oxtermis_logo_badge(size_px: f32) -> gpui::Div {
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(icon(ICON_OX_PROMPT, inner, 0x38bdf8)),
+                .child(icon(ICON_AIR_PROMPT, inner, 0x34d399)),
         )
 }
 

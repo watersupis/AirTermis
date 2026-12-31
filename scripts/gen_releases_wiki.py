@@ -9,7 +9,7 @@ import subprocess
 from collections import defaultdict
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-REPO_URL = "https://github.com/watersupis/OxTermis"
+REPO_URL = "https://github.com/watersupis/AirTermis"
 
 
 def read_workspace_version() -> str:
@@ -60,7 +60,7 @@ def render_page(is_zh: bool, version: str, commits: list[tuple[str, str, str, st
         out.append("## 最新发布版本")
         out.append("")
         out.append(
-            f"- **OxTermis v{version}** — 原生 Rust + GPUI 0.3 桌面端 SSH / SFTP / MCP 终端工作台，支持独立打包 `oxtermis.exe`、`oxtermis-sftp.exe`、`oxtermis-mcp.exe`。"
+            f"- **AirTermis v{version}** — 原生 Rust + GPUI 0.3 桌面端 SSH / SFTP / MCP 终端工作台，支持独立打包 `airtermis.exe`、`airtermis-sftp.exe`、`airtermis-mcp.exe`。"
         )
         out.append(f"- 前往 [GitHub Releases]({REPO_URL}/releases) 下载预编译安装包或查看发行说明。")
         out.append("")
@@ -82,7 +82,7 @@ def render_page(is_zh: bool, version: str, commits: list[tuple[str, str, str, st
         out.append("## Latest Release")
         out.append("")
         out.append(
-            f"- **OxTermis v{version}** — Native Rust + GPUI 0.3 desktop SSH / SFTP / MCP workbench with standalone `oxtermis`, `oxtermis-sftp`, and `oxtermis-mcp` binaries."
+            f"- **AirTermis v{version}** — Native Rust + GPUI 0.3 desktop SSH / SFTP / MCP workbench with standalone `airtermis`, `airtermis-sftp`, and `airtermis-mcp` binaries."
         )
         out.append(f"- Visit [GitHub Releases]({REPO_URL}/releases) for prebuilt binaries and release artifacts.")
         out.append("")

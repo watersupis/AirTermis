@@ -156,7 +156,7 @@ pub(crate) enum ActiveResize {
 }
 
 pub(crate) fn sftp_bookmarks_path() -> PathBuf {
-    oxtermis_core::config_dir().join("sftp_bookmarks.json")
+    airtermis_core::config_dir().join("sftp_bookmarks.json")
 }
 
 pub(crate) fn load_sftp_bookmarks() -> Vec<SftpBookmark> {
@@ -451,7 +451,7 @@ pub(crate) enum ActiveModal {
         file_path: String,
         is_local: bool,
         crlf: bool,
-        editor: Entity<oxtermis_ui_kit::CodeEditor>,
+        editor: Entity<airtermis_ui_kit::CodeEditor>,
         saving: bool,
     },
 }

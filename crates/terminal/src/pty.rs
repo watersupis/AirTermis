@@ -1,7 +1,7 @@
-//! 跨平台本地伪终端（ConPTY / Unix PTY）启动器，并重导出 `oxtermis-core` 的本地 Shell 发现能力。
+//! 跨平台本地伪终端（ConPTY / Unix PTY）启动器，并重导出 `airtermis-core` 的本地 Shell 发现能力。
 
 use anyhow::{Context, Result};
-pub use oxtermis_core::{LocalShellProfile, detect_local_shells};
+pub use airtermis_core::{LocalShellProfile, detect_local_shells};
 use parking_lot::Mutex;
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use std::io::{Read, Write};
@@ -79,8 +79,8 @@ pub fn spawn_local_pty_in_dir(
     }
     cmd.env("TERM", "xterm-256color");
     cmd.env("COLORTERM", "truecolor");
-    cmd.env("TERM_PROGRAM", "OxTermis");
-    cmd.env("WT_SESSION", "oxtermis");
+    cmd.env("TERM_PROGRAM", "AirTermis");
+    cmd.env("WT_SESSION", "airtermis");
     cmd.env_remove("NO_COLOR");
     for (k, v) in &profile.env_vars {
         let key = k.trim();

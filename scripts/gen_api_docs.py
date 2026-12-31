@@ -57,9 +57,9 @@ CRATE_GROUPS = [
         "可执行程序入口",
         "Executable Binaries",
         [
-            "apps/oxtermis",
-            "apps/oxtermis-sftp",
-            "apps/oxtermis-mcp",
+            "apps/airtermis",
+            "apps/airtermis-sftp",
+            "apps/airtermis-mcp",
         ],
     ),
 ]
@@ -421,13 +421,13 @@ def render_overview(crates: list[CrateInfo], lang: str) -> str:
     out.append('  <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/></marker></defs>')
     out.append('  <!-- Column 1: Apps -->')
     out.append('  <rect x="10" y="18" width="195" height="52" rx="8" fill="#0f172a" stroke="#f97316" stroke-width="1.5"/>')
-    out.append('  <text x="107" y="40" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">apps/oxtermis</text>')
+    out.append('  <text x="107" y="40" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">apps/airtermis</text>')
     out.append('  <text x="107" y="58" text-anchor="middle" fill="#94a3b8" font-size="11">Full Desktop GUI</text>')
     out.append('  <rect x="10" y="106" width="195" height="52" rx="8" fill="#0f172a" stroke="#0284c7" stroke-width="1.5"/>')
-    out.append('  <text x="107" y="128" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">apps/oxtermis-sftp</text>')
+    out.append('  <text x="107" y="128" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">apps/airtermis-sftp</text>')
     out.append('  <text x="107" y="146" text-anchor="middle" fill="#94a3b8" font-size="11">Standalone SFTP (No Terminal/MCP)</text>')
     out.append('  <rect x="10" y="194" width="195" height="52" rx="8" fill="#0f172a" stroke="#10b981" stroke-width="1.5"/>')
-    out.append('  <text x="107" y="216" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">apps/oxtermis-mcp</text>')
+    out.append('  <text x="107" y="216" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">apps/airtermis-mcp</text>')
     out.append('  <text x="107" y="234" text-anchor="middle" fill="#94a3b8" font-size="11">Headless MCP (No GPUI)</text>')
     out.append('  <!-- Column 2: UI & MCP -->')
     out.append('  <rect x="255" y="18" width="185" height="52" rx="8" fill="#1e293b" stroke="#38bdf8" stroke-width="1.2"/>')

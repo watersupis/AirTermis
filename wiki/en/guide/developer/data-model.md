@@ -1,6 +1,6 @@
 # Data Model & SQLite Storage
 
-OxTermis v1.0.0 uses `rusqlite 0.44` (bundled SQLite in WAL mode) to persist state in `~/.oxtermis/oxtermis.db`, managed by `crates/storage/src/lib.rs`.
+AirTermis v1.0.0 uses `rusqlite 0.44` (bundled SQLite in WAL mode) to persist state in `~/.airtermis/airtermis.db`, managed by `crates/storage/src/lib.rs`.
 
 ## Core Tables
 
@@ -15,7 +15,7 @@ OxTermis v1.0.0 uses `rusqlite 0.44` (bundled SQLite in WAL mode) to persist sta
 
 ## Credential Encryption at Rest (`enc:v1`)
 
-- On first write of a non-empty `password` or `passphrase`, storage creates a 256-bit random local master key at `~/.oxtermis/.vault.key` (`0600` on Unix) and seals values as `enc:v1:<nonce_hex>:<cipher_hex>:<mac_hex>` using `SHA-256-CTR + 128-bit Keyed MAC`.
+- On first write of a non-empty `password` or `passphrase`, storage creates a 256-bit random local master key at `~/.airtermis/.vault.key` (`0600` on Unix) and seals values as `enc:v1:<nonce_hex>:<cipher_hex>:<mac_hex>` using `SHA-256-CTR + 128-bit Keyed MAC`.
 - Legacy plaintext rows remain transparently readable and upgrade seamlessly to ciphertext on next host save.
 
 ## Companion Local Files
@@ -24,10 +24,10 @@ OxTermis v1.0.0 uses `rusqlite 0.44` (bundled SQLite in WAL mode) to persist sta
 - `sftp_bookmarks.json`: Local and remote SFTP bookmarks.
 - `workspaces.json`: Saved multi-pane workspace presets.
 - `handoff/`: Atomic JSON queue (`to-sftp-*.json` / `to-main-*.json`) for cross-process SFTP tab transfers.
-- `settings.json` / `hosts.json`: Legacy one-time migration inputs only; runtime persistence uses SQLite `oxtermis.db`.
+- `settings.json` / `hosts.json`: Legacy one-time migration inputs only; runtime persistence uses SQLite `airtermis.db`.
 
 ## Backup & Recovery
 
-- Create and restore SQLite hot backups under `~/.oxtermis/backups/` from **Settings → Backup**.
-- Scheduled auto-backups (1/6/12/24/72h) run only in the primary `oxtermis` process and retain up to **5** rolling `oxtermis-auto-backup-*.db` files without deleting manual backups.
+- Create and restore SQLite hot backups under `~/.airtermis/backups/` from **Settings → Backup**.
+- Scheduled auto-backups (1/6/12/24/72h) run only in the primary `airtermis` process and retain up to **5** rolling `airtermis-auto-backup-*.db` files without deleting manual backups.
 - SFTP delete confirmation includes **Backup to local archive before deleting** and logs full deleted item details to `system_logs`.

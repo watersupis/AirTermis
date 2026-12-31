@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl OxTermisWorkspace {
+impl AirTermisWorkspace {
     pub(super) fn resolved_quick_snippets(&self) -> Vec<QuickCommandSnippet> {
         match &self.settings.quick_snippets {
             Some(list) => list.clone(),
@@ -159,7 +159,7 @@ impl OxTermisWorkspace {
                         let shell_cmd = format!(
                             "LC_ALL=C {cmd_c} --help 2>&1 || LC_ALL=C {cmd_c} -h 2>&1"
                         );
-                        match oxtermis_ssh::exec_ssh_command(&host, &shell_cmd, 15) {
+                        match airtermis_ssh::exec_ssh_command(&host, &shell_cmd, 15) {
                             Ok(out) => {
                                 let combined = if out.stdout.trim().is_empty() {
                                     out.stderr

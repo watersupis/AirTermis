@@ -1,9 +1,9 @@
 //! 外置容器管理插件：支持 Docker 与 Podman 容器列表、启停重启与日志拉取。
 
 use anyhow::Result;
-use oxtermis_core::SshHostEntry;
-use oxtermis_plugin_api::{OxTermisPlugin, PluginDescriptor};
-use oxtermis_ssh::exec_ssh_command;
+use airtermis_core::SshHostEntry;
+use airtermis_plugin_api::{AirTermisPlugin, PluginDescriptor};
+use airtermis_ssh::exec_ssh_command;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -127,7 +127,7 @@ pub fn fetch_container_logs(
 
 pub struct DockerManagerPlugin;
 
-impl OxTermisPlugin for DockerManagerPlugin {
+impl AirTermisPlugin for DockerManagerPlugin {
     fn descriptor(&self) -> PluginDescriptor {
         let mut desc: PluginDescriptor = serde_json::from_str(include_str!("../plugin.json"))
             .expect("valid docker-manager plugin.json");

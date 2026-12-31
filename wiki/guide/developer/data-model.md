@@ -1,6 +1,6 @@
 # 数据模型与 SQLite 存储
 
-OxTermis v1.0.0 使用 `rusqlite 0.44`（bundled SQLite，WAL 模式）将持久化状态存储在 `~/.oxtermis/oxtermis.db`，由 `crates/storage/src/lib.rs` 统一管理建表、加密读写、一次性迁移与容量裁剪。
+AirTermis v1.0.0 使用 `rusqlite 0.44`（bundled SQLite，WAL 模式）将持久化状态存储在 `~/.airtermis/airtermis.db`，由 `crates/storage/src/lib.rs` 统一管理建表、加密读写、一次性迁移与容量裁剪。
 
 ## 核心数据表
 
@@ -15,7 +15,7 @@ OxTermis v1.0.0 使用 `rusqlite 0.44`（bundled SQLite，WAL 模式）将持久
 
 ## 凭据落盘加密（`enc:v1`）
 
-- 首次写入非空 `password` 或 `passphrase` 时，存储层在 `~/.oxtermis/.vault.key` 自动生成 256 位本地随机主密钥（Unix 权限 `0600`），并使用 `SHA-256-CTR + 128-bit Keyed MAC` 将凭据封装为 `enc:v1:<nonce_hex>:<cipher_hex>:<mac_hex>`。
+- 首次写入非空 `password` 或 `passphrase` 时，存储层在 `~/.airtermis/.vault.key` 自动生成 256 位本地随机主密钥（Unix 权限 `0600`），并使用 `SHA-256-CTR + 128-bit Keyed MAC` 将凭据封装为 `enc:v1:<nonce_hex>:<cipher_hex>:<mac_hex>`。
 - 读取时若遇到历史遗留明文记录会自动透明兼容返回，下一次更新主机时平滑升级为密文。
 
 ## 辅助本地状态文件
@@ -23,11 +23,11 @@ OxTermis v1.0.0 使用 `rusqlite 0.44`（bundled SQLite，WAL 模式）将持久
 - `known_hosts.json`：SSH 服务端公钥 TOFU SHA-256 指纹表（`host:port` → `algorithm SHA256:...`）。
 - `sftp_bookmarks.json`：本地与远程收藏书签。
 - `workspaces.json`：多会话分屏工作区预设。
-- `handoff/`：主程序与独立 `oxtermis-sftp` 跨进程传递标签页状态的原子 JSON 文件队列（消费后立即删除）。
-- `settings.json` / `hosts.json`：仅作旧版本初次升级时的单次导入源，当前运行时读写均以 SQLite `oxtermis.db` 为准。
+- `handoff/`：主程序与独立 `airtermis-sftp` 跨进程传递标签页状态的原子 JSON 文件队列（消费后立即删除）。
+- `settings.json` / `hosts.json`：仅作旧版本初次升级时的单次导入源，当前运行时读写均以 SQLite `airtermis.db` 为准。
 
 ## 备份与恢复
 
-- 支持在「设置 → 备份」中一键热备 SQLite 至 `~/.oxtermis/backups/` 并随时回滚恢复。
-- 主进程支持按配置间隔（1/6/12/24/72 小时）定时自动热备，自动滚动保留最新 **5 份** `oxtermis-auto-backup-*.db`，绝不误删用户手动备份（独立 `oxtermis-sftp` 进程不启动定时备份，避免并发争抢）。
+- 支持在「设置 → 备份」中一键热备 SQLite 至 `~/.airtermis/backups/` 并随时回滚恢复。
+- 主进程支持按配置间隔（1/6/12/24/72 小时）定时自动热备，自动滚动保留最新 **5 份** `airtermis-auto-backup-*.db`，绝不误删用户手动备份（独立 `airtermis-sftp` 进程不启动定时备份，避免并发争抢）。
 - SFTP 删除确认框提供「先打包下载到本地备份目录再删除」选项，并将删除文件明细写入全局系统日志。

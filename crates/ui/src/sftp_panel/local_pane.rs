@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl OxTermisWorkspace {
+impl AirTermisWorkspace {
     pub(super) fn render_sftp_local_pane(
         &self,
         tab_id: usize,
@@ -272,7 +272,7 @@ impl OxTermisWorkspace {
                             }
                         }),
                     )
-                    .child(oxtermis_ui_kit::refresh_icon(
+                    .child(airtermis_ui_kit::refresh_icon(
                         ("sftp-l-ref-spin", tab_id),
                         12.5,
                         if sftp_state.local_loading {

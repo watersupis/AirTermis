@@ -1,17 +1,17 @@
 //! 插件生命周期管理器：内置与外置插件发现、启停/卸载/打包（`.hsplugin`）与声明式贡献点分发。
 
 use anyhow::{Context, Result};
-use oxtermis_core::config_dir;
-pub use oxtermis_plugin_api::{
-    OxTermisPlugin, PluginCapability, PluginCategory, PluginContribution, PluginDescriptor,
+use airtermis_core::config_dir;
+pub use airtermis_plugin_api::{
+    AirTermisPlugin, PluginCapability, PluginCategory, PluginContribution, PluginDescriptor,
     PluginInvocationContext, PluginPermission, PluginSlot,
 };
-pub use oxtermis_plugin_docker_manager as docker_manager;
-pub use oxtermis_plugin_host_monitor as host_monitor;
-pub use oxtermis_plugin_mcp as mcp;
-pub use oxtermis_plugin_process_manager as process_manager;
-pub use oxtermis_plugin_sftp as sftp;
-pub use oxtermis_plugin_tunnels as tunnels;
+pub use airtermis_plugin_docker_manager as docker_manager;
+pub use airtermis_plugin_host_monitor as host_monitor;
+pub use airtermis_plugin_mcp as mcp;
+pub use airtermis_plugin_process_manager as process_manager;
+pub use airtermis_plugin_sftp as sftp;
+pub use airtermis_plugin_tunnels as tunnels;
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -25,7 +25,7 @@ use std::os::windows::process::CommandExt;
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-/// 返回用户外置插件解压安装目录路径（`~/.oxtermis/plugins`）。
+/// 返回用户外置插件解压安装目录路径（`~/.airtermis/plugins`）。
 ///
 /// # 返回
 /// - `PathBuf`
@@ -121,7 +121,7 @@ pub fn package_external_plugin(plugin_dir: &Path, output_path: Option<&Path>) ->
     Ok(out_file)
 }
 
-/// Install or update an external plugin from a `.hsplugin` (or `.zip`) package into `~/.oxtermis/plugins/<id>/`.
+/// Install or update an external plugin from a `.hsplugin` (or `.zip`) package into `~/.airtermis/plugins/<id>/`.
 /// Returns `(descriptor, was_update)`.
 ///
 /// # 参数
@@ -206,7 +206,7 @@ pub fn install_or_update_external_plugin(
     Ok((desc, was_update))
 }
 
-/// Install an external plugin from a `.hsplugin` (or `.zip`) package into `~/.oxtermis/plugins/<id>/`.
+/// Install an external plugin from a `.hsplugin` (or `.zip`) package into `~/.airtermis/plugins/<id>/`.
 ///
 /// # 参数
 /// - `package_path` (`&Path`)
@@ -218,7 +218,7 @@ pub fn install_external_plugin(package_path: &Path) -> Result<PluginDescriptor> 
     Ok(desc)
 }
 
-/// Uninstall an external plugin. Removes `~/.oxtermis/plugins/<id>/` if present.
+/// Uninstall an external plugin. Removes `~/.airtermis/plugins/<id>/` if present.
 /// Returns `Ok(true)` if a directory was removed, `Ok(false)` if it was a bundled external plugin.
 ///
 /// # 参数
@@ -237,12 +237,12 @@ pub fn uninstall_external_plugin(plugin_id: &str) -> Result<bool> {
     }
 }
 
-/// Core + built-in plugin crates registered via `OxTermisPlugin` trait.
+/// Core + built-in plugin crates registered via `AirTermisPlugin` trait.
 ///
 /// # 返回
 /// - `Vec<PluginDescriptor>`
 pub fn builtin_plugins() -> Vec<PluginDescriptor> {
-    let crate_plugins: Vec<Box<dyn OxTermisPlugin>> = vec![
+    let crate_plugins: Vec<Box<dyn AirTermisPlugin>> = vec![
         Box::new(sftp::SftpPlugin),
         Box::new(tunnels::TunnelsPlugin),
         Box::new(mcp::McpPlugin),
@@ -351,13 +351,13 @@ pub fn builtin_plugins() -> Vec<PluginDescriptor> {
     list
 }
 
-/// External plugin crates (`org.*`) + dynamically discovered user plugins in `~/.oxtermis/plugins/*/plugin.json`.
+/// External plugin crates (`org.*`) + dynamically discovered user plugins in `~/.airtermis/plugins/*/plugin.json`.
 /// User-installed packages override bundled external plugins with the same `id`.
 ///
 /// # 返回
 /// - `Vec<PluginDescriptor>`
 pub fn discover_external_plugins() -> Vec<PluginDescriptor> {
-    let official_external: Vec<Box<dyn OxTermisPlugin>> = vec![
+    let official_external: Vec<Box<dyn AirTermisPlugin>> = vec![
         Box::new(host_monitor::HostMonitorPlugin),
         Box::new(process_manager::ProcessManagerPlugin),
         Box::new(docker_manager::DockerManagerPlugin),
@@ -419,7 +419,7 @@ pub fn list_active_plugins(uninstalled_ids: &[String]) -> Vec<PluginDescriptor> 
         .collect()
 }
 
-/// Scaffold a runnable external plugin template under `~/.oxtermis/plugins/org.oxtermis.<slug>/`.
+/// Scaffold a runnable external plugin template under `~/.airtermis/plugins/org.airtermis.<slug>/`.
 ///
 /// # 参数
 /// - `slug` (`&str`)
@@ -432,7 +432,7 @@ pub fn scaffold_external_plugin(slug: &str) -> Result<PathBuf> {
         .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
         .collect();
     let suffix = if clean.is_empty() { "hello" } else { &clean };
-    let plugin_id = format!("org.oxtermis.{suffix}");
+    let plugin_id = format!("org.airtermis.{suffix}");
     let plugin_dir = external_plugins_dir().join(&plugin_id);
     fs::create_dir_all(&plugin_dir)?;
 
@@ -544,16 +544,16 @@ pub fn run_plugin_contribution(
 
     let mut cmd = Command::new(cmd_str);
     cmd.args(args);
-    cmd.env("OXTERMIS_PLUGIN_ID", &plugin.id);
-    cmd.env("OXTERMIS_PLUGIN_VERSION", &plugin.version);
+    cmd.env("AIRTERMIS_PLUGIN_ID", &plugin.id);
+    cmd.env("AIRTERMIS_PLUGIN_VERSION", &plugin.version);
     if let Some(ref hid) = inv_ctx.host_id {
-        cmd.env("OXTERMIS_HOST_ID", hid);
+        cmd.env("AIRTERMIS_HOST_ID", hid);
     }
     if let Some(ref hname) = inv_ctx.host_name {
-        cmd.env("OXTERMIS_HOST_NAME", hname);
+        cmd.env("AIRTERMIS_HOST_NAME", hname);
     }
     if let Some(ref tab) = inv_ctx.active_tab_title {
-        cmd.env("OXTERMIS_ACTIVE_TAB", tab);
+        cmd.env("AIRTERMIS_ACTIVE_TAB", tab);
     }
     if let Some(ref root) = plugin.root_dir {
         cmd.current_dir(root);

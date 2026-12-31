@@ -15,7 +15,7 @@ use crate::icons::{
 };
 use crate::scrollbar::{render_loading_overlay, render_v_scrollbar, wrap_v_scroll};
 use crate::workspace::{
-    OxTermisWorkspace, LogFilter, MonitorSample, MonitorTimeRange, OpsSubTab, PortSortField,
+    AirTermisWorkspace, LogFilter, MonitorSample, MonitorTimeRange, OpsSubTab, PortSortField,
     ProcSortField,
 };
 use gpui::{
@@ -23,8 +23,8 @@ use gpui::{
     ParentElement, PathBuilder, Pixels, StatefulInteractiveElement, Styled, canvas, div, fill,
     point, px, relative, rgb, size,
 };
-use oxtermis_core::{AppTheme, Locale, ThemeVariant, t};
-use oxtermis_plugins::{
+use airtermis_core::{AppTheme, Locale, ThemeVariant, t};
+use airtermis_plugins::{
     PluginSlot, docker_manager::ContainerRuntime, external_plugins_dir,
 };
 
@@ -324,7 +324,7 @@ pub(super) fn refresh_pill_button(
         .text_color(rgb(color))
         .cursor_pointer()
         .hover(move |s| s.bg(rgb(hover_bg)))
-        .child(oxtermis_ui_kit::refresh_icon(anim_id, 12.0, color, spinning))
+        .child(airtermis_ui_kit::refresh_icon(anim_id, 12.0, color, spinning))
         .child(if spinning {
             "刷新中…".to_string()
         } else {

@@ -1,6 +1,6 @@
 # Plugin API & Extension Slots Reference
 
-OxTermis's plugin contract is defined in [`crates/plugin-api/src/lib.rs`](https://github.com/watersupis/OxTermis/blob/main/crates/plugin-api/src/lib.rs). Built-in and external plugins share a single manifest schema (`PluginDescriptor` / `plugin.json`), permission model (`PluginPermission`), capability flags (`PluginCapability`), and declarative UI extension slots (`PluginSlot` / `PluginContribution`).
+AirTermis's plugin contract is defined in [`crates/plugin-api/src/lib.rs`](https://github.com/watersupis/AirTermis/blob/main/crates/plugin-api/src/lib.rs). Built-in and external plugins share a single manifest schema (`PluginDescriptor` / `plugin.json`), permission model (`PluginPermission`), capability flags (`PluginCapability`), and declarative UI extension slots (`PluginSlot` / `PluginContribution`).
 
 ## 1. `plugin.json` Manifest Fields
 
@@ -46,7 +46,7 @@ Neither the host framework nor any plugin may hardcode conditions for another pl
 ## 4. Permission-Gated Execution Gateway (`PluginInvocationContext`)
 
 - External plugin contributions execute via `run_plugin_contribution`, which verifies `local_exec` plus every `required_permissions` entry declared on the contribution.
-- Only **non-secret** environment variables are injected (`OXTERMIS_PLUGIN_ID`, `OXTERMIS_PLUGIN_VERSION`, `OXTERMIS_HOST_ID`, `OXTERMIS_HOST_NAME`, `OXTERMIS_ACTIVE_TAB`). Passwords and private keys are never passed.
+- Only **non-secret** environment variables are injected (`AIRTERMIS_PLUGIN_ID`, `AIRTERMIS_PLUGIN_VERSION`, `AIRTERMIS_HOST_ID`, `AIRTERMIS_HOST_NAME`, `AIRTERMIS_ACTIVE_TAB`). Passwords and private keys are never passed.
 - Outputs and failures are audited in SQLite `system_logs` and surfaced via Toast notifications.
 
 ## 5. Lifecycle, Dependency Cascade & Mandatory Restart

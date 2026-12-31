@@ -7,15 +7,15 @@ use axum::{
     http::{HeaderMap, StatusCode},
     routing::{get, post},
 };
-use oxtermis_core::{McpSettings, SshHostEntry, detect_local_shells};
-use oxtermis_ssh::{
+use airtermis_core::{McpSettings, SshHostEntry, detect_local_shells};
+use airtermis_ssh::{
     exec_ssh_command_async, sanitize_host_error,
     sftp::{
         sftp_download_file_async, sftp_list_dir_async, sftp_read_file_async,
         sftp_upload_file_async, sftp_write_file_async,
     },
 };
-use oxtermis_storage::Storage;
+use airtermis_storage::Storage;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::Path;
@@ -27,13 +27,13 @@ use tokio::sync::oneshot;
 
 static MCP_RT: OnceLock<Runtime> = OnceLock::new();
 
-/// 获取 MCP HTTP/JSON-RPC 服务专用的独立多线程 Tokio 运行时（线程名 `oxtermis-mcp`）。
+/// 获取 MCP HTTP/JSON-RPC 服务专用的独立多线程 Tokio 运行时（线程名 `airtermis-mcp`）。
 fn mcp_runtime() -> &'static Runtime {
     MCP_RT.get_or_init(|| {
         tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .enable_all()
-            .thread_name("oxtermis-mcp")
+            .thread_name("airtermis-mcp")
             .build()
             .expect("Failed to create Tokio runtime for MCP")
     })
@@ -127,7 +127,7 @@ pub fn spawn_mcp_server_background(storage: Storage, settings: McpSettings) -> M
     }
 }
 
-/// 以阻塞方式运行无界面 MCP HTTP/JSON-RPC 服务（供 `--mcp-only` 与 `oxtermis-mcp` 使用）。
+/// 以阻塞方式运行无界面 MCP HTTP/JSON-RPC 服务（供 `--mcp-only` 与 `airtermis-mcp` 使用）。
 ///
 /// # 参数
 /// - `storage` (`Storage`)
@@ -140,7 +140,7 @@ pub async fn run_mcp_server_blocking(storage: Storage, settings: McpSettings) ->
     run_mcp_server_with_shutdown(storage, settings, rx).await
 }
 
-/// 在 `oxtermis-mcp` 专用独立 Tokio 运行时上以阻塞方式启动无界面 MCP 服务。
+/// 在 `airtermis-mcp` 专用独立 Tokio 运行时上以阻塞方式启动无界面 MCP 服务。
 pub fn run_mcp_server_on_dedicated_runtime(storage: Storage, settings: McpSettings) -> Result<()> {
     mcp_runtime().block_on(run_mcp_server_blocking(storage, settings))
 }
@@ -173,7 +173,7 @@ async fn run_mcp_server_with_shutdown(
 }
 
 async fn health_handler() -> Json<Value> {
-    Json(json!({ "status": "ok", "server": "oxtermis-mcp" }))
+    Json(json!({ "status": "ok", "server": "airtermis-mcp" }))
 }
 
 fn is_loopback_bind_host(host: &str) -> bool {
@@ -277,7 +277,7 @@ async fn mcp_handler(
                 "protocolVersion": "2024-11-05",
                 "capabilities": { "tools": {} },
                 "serverInfo": {
-                    "name": "oxtermis-mcp",
+                    "name": "airtermis-mcp",
                     "version": env!("CARGO_PKG_VERSION")
                 }
             }))
@@ -333,7 +333,7 @@ fn tool_definitions() -> Value {
     json!([
         {
             "name": "list_hosts",
-            "description": "List saved SSH host aliases in OxTermis (id, name, and group only; never exposes IPs, ports, usernames, passwords, or private keys).",
+            "description": "List saved SSH host aliases in AirTermis (id, name, and group only; never exposes IPs, ports, usernames, passwords, or private keys).",
             "inputSchema": { "type": "object", "properties": {} }
         },
         {

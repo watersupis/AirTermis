@@ -1,5 +1,5 @@
 [package]
-name = "oxtermis-storage"
+name = "airtermis-storage"
 version.workspace = true
 edition.workspace = true
 
@@ -7,7 +7,7 @@ edition.workspace = true
 anyhow.workspace = true
 chrono.workspace = true
 dirs.workspace = true
-oxtermis-core = { path = "../core" }
+airtermis-core = { path = "../core" }
 parking_lot.workspace = true
 rusqlite.workspace = true
 serde.workspace = true

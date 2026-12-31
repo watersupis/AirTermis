@@ -5,7 +5,7 @@ pub mod sftp;
 pub mod tunnel;
 
 use anyhow::Result;
-use oxtermis_core::SshHostEntry;
+use airtermis_core::SshHostEntry;
 use russh::ChannelMsg;
 use russh::client;
 use russh::keys::{HashAlg, PrivateKeyWithHashAlg, PublicKeyOrCertificate, load_secret_key};
@@ -29,7 +29,7 @@ pub use tunnel::{TunnelHandle, start_local_tunnel};
 static TOKIO_RT: OnceLock<Runtime> = OnceLock::new();
 static SFTP_RT: OnceLock<Runtime> = OnceLock::new();
 
-/// 获取 SSH 交互终端与端口转发专用的多线程 Tokio 异步运行时（线程名 `oxtermis-ssh`）。
+/// 获取 SSH 交互终端与端口转发专用的多线程 Tokio 异步运行时（线程名 `airtermis-ssh`）。
 ///
 /// # 返回
 /// - `&'static Runtime`
@@ -37,15 +37,15 @@ pub fn runtime() -> &'static Runtime {
     TOKIO_RT.get_or_init(|| {
         tokio::runtime::Builder::new_multi_thread()
             .enable_all()
-            .thread_name("oxtermis-ssh")
+            .thread_name("airtermis-ssh")
             .build()
             .expect("Failed to create Tokio runtime for SSH")
     })
 }
 
-/// 获取 SFTP 文件操作与大文件传输专用的独立多线程 Tokio 运行时（线程名 `oxtermis-sftp`）。
+/// 获取 SFTP 文件操作与大文件传输专用的独立多线程 Tokio 运行时（线程名 `airtermis-sftp`）。
 ///
-/// 与 `oxtermis-ssh` 运行时隔离，避免 SFTP 满速传输或校验抢占交互式 SSH 终端调度。
+/// 与 `airtermis-ssh` 运行时隔离，避免 SFTP 满速传输或校验抢占交互式 SSH 终端调度。
 ///
 /// # 返回
 /// - `&'static Runtime`
@@ -53,13 +53,13 @@ pub fn sftp_runtime() -> &'static Runtime {
     SFTP_RT.get_or_init(|| {
         tokio::runtime::Builder::new_multi_thread()
             .enable_all()
-            .thread_name("oxtermis-sftp")
+            .thread_name("airtermis-sftp")
             .build()
             .expect("Failed to create Tokio runtime for SFTP")
     })
 }
 
-/// 在独立 `oxtermis-sftp` Tokio 运行时上运行的异步任务句柄。
+/// 在独立 `airtermis-sftp` Tokio 运行时上运行的异步任务句柄。
 ///
 /// 实现了 [`std::future::Future`]，可在 GPUI 的 `cx.spawn` 中直接 `.await`，
 /// 无需在 GPUI 后台线程池内调用 `block_on`。
@@ -78,7 +78,7 @@ impl<T> std::future::Future for SftpTask<T> {
     }
 }
 
-/// 将 SFTP 异步任务投递到独立的 `oxtermis-sftp` Tokio 运行时并返回可 `.await` 的句柄。
+/// 将 SFTP 异步任务投递到独立的 `airtermis-sftp` Tokio 运行时并返回可 `.await` 的句柄。
 ///
 /// # 参数
 /// - `fut` (`F`)
@@ -160,7 +160,7 @@ pub fn sanitize_host_error(host: &SshHostEntry, raw: &str) -> String {
 static KNOWN_HOSTS_CACHE: OnceLock<StdMutex<HashMap<String, String>>> = OnceLock::new();
 
 fn known_hosts_file_path() -> PathBuf {
-    oxtermis_core::config_dir().join("known_hosts.json")
+    airtermis_core::config_dir().join("known_hosts.json")
 }
 
 fn known_hosts_store() -> &'static StdMutex<HashMap<String, String>> {
@@ -540,7 +540,7 @@ async fn run_single_ssh_attempt(
 ) -> Result<bool> {
     let display_target = host_alias(host);
     let banner = format!(
-        "\x1b[36m[OxTermis russh]\x1b[0m Connecting to {}...\r\n",
+        "\x1b[36m[AirTermis russh]\x1b[0m Connecting to {}...\r\n",
         display_target
     );
     let _ = out_tx.send(banner.into_bytes());
@@ -644,7 +644,7 @@ async fn run_ssh_session(
                     break;
                 }
                 let _ = out_tx
-                    .send(b"\x1b[36m[OxTermis]\x1b[0m Reconnecting in 3s...\r\n".to_vec());
+                    .send(b"\x1b[36m[AirTermis]\x1b[0m Reconnecting in 3s...\r\n".to_vec());
                 tokio::time::sleep(Duration::from_secs(3)).await;
             }
             Err(err) => {
@@ -654,7 +654,7 @@ async fn run_ssh_session(
                     break;
                 }
                 let _ = out_tx
-                    .send(b"\x1b[36m[OxTermis]\x1b[0m Reconnecting in 3s...\r\n".to_vec());
+                    .send(b"\x1b[36m[AirTermis]\x1b[0m Reconnecting in 3s...\r\n".to_vec());
                 tokio::time::sleep(Duration::from_secs(3)).await;
             }
         }

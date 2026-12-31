@@ -8,7 +8,7 @@ use gpui::{
     ParentElement, Pixels, Point, Render, ScrollHandle, StatefulInteractiveElement, Styled,
     UTF16Selection, Window, canvas, div, point, px, rgb, rgba, size,
 };
-use oxtermis_core::AppTheme;
+use airtermis_core::AppTheme;
 use std::sync::{Arc, Mutex};
 
 fn default_editor_mono_font() -> &'static str {
@@ -555,12 +555,12 @@ impl CodeEditor {
         let total_lines = self.lines.len();
         let gutter_digits = total_lines.max(10).to_string().len();
         let gutter_w = (gutter_digits as f32 * 8.5 + 22.0).max(42.0);
-        let active_bg = if theme.variant == oxtermis_core::ThemeVariant::Dark {
+        let active_bg = if theme.variant == airtermis_core::ThemeVariant::Dark {
             rgba(0xffffff0d)
         } else {
             rgba(0x0284c712)
         };
-        let sel_bg = if theme.variant == oxtermis_core::ThemeVariant::Dark {
+        let sel_bg = if theme.variant == airtermis_core::ThemeVariant::Dark {
             rgba(0x38bdf826)
         } else {
             rgba(0x0284c722)

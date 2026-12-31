@@ -1,5 +1,5 @@
 [package]
-name = "oxtermis-core"
+name = "airtermis-core"
 version.workspace = true
 edition.workspace = true
 

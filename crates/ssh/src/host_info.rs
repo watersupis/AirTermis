@@ -4,7 +4,7 @@ use crate::{
     connect_and_auth_with_handler, host_alias, sanitize_host_error, verify_tofu_server_key,
 };
 use anyhow::Result;
-use oxtermis_core::{SshHostEntry, format_uptime_seconds};
+use airtermis_core::{SshHostEntry, format_uptime_seconds};
 use russh::ChannelMsg;
 use russh::client;
 use russh::keys::PublicKeyOrCertificate;

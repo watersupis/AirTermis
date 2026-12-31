@@ -6,7 +6,7 @@ use crate::toast::ToastLevel;
 use crate::workspace::list_local_dir;
 use gpui::Entity;
 use gpui::prelude::FluentBuilder;
-use oxtermis_ui_kit::CodeEditor;
+use airtermis_ui_kit::CodeEditor;
 
 /// 根据文件扩展名识别语法展示标签。
 pub(crate) fn detect_editor_lang(file_path: &str) -> &'static str {
@@ -147,7 +147,7 @@ fn format_brace_like(input: &str) -> String {
     out.join("\n")
 }
 
-impl OxTermisWorkspace {
+impl AirTermisWorkspace {
     /// 打开 EditPlus 风格独立弹窗文件编辑器。
     pub(crate) fn open_sftp_file_editor_modal(
         &mut self,
@@ -158,7 +158,7 @@ impl OxTermisWorkspace {
         cx: &mut Context<Self>,
     ) {
         let crlf = content.contains("\r\n");
-        let theme = oxtermis_core::theme_by_id(self.settings.theme).clone();
+        let theme = airtermis_core::theme_by_id(self.settings.theme).clone();
         let editor = cx.new(|cx| CodeEditor::new(&content, theme, cx));
         self.modal = ActiveModal::SftpFileEditor {
             tab_id,
@@ -236,8 +236,8 @@ impl OxTermisWorkspace {
         let rpath_ret = file_path.clone();
         cx.spawn(async move |this, cx| {
             let bytes = new_content.into_bytes();
-            let res = oxtermis_ssh::spawn_sftp(async move {
-                oxtermis_ssh::sftp::sftp_write_file_async(&host, &file_path, &bytes).await
+            let res = airtermis_ssh::spawn_sftp(async move {
+                airtermis_ssh::sftp::sftp_write_file_async(&host, &file_path, &bytes).await
             })
             .await
             .and_then(|inner| inner);
@@ -432,7 +432,7 @@ impl OxTermisWorkspace {
                             .justify_center()
                             .cursor_pointer()
                             .hover(move |s| s.bg(rgb(theme.bg_hover)))
-                            .tooltip(oxtermis_ui_kit::text_tooltip(
+                            .tooltip(airtermis_ui_kit::text_tooltip(
                                 "关闭编辑器",
                                 theme.bg_surface,
                                 theme.border,

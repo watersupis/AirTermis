@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl OxTermisWorkspace {
+impl AirTermisWorkspace {
     pub(crate) fn render_logs_panel(
         &self,
         theme: &AppTheme,

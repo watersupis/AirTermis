@@ -1,21 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 80" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 396 80" fill="none">
   <defs>
-    <linearGradient id="oxGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#fb923c"/>
-      <stop offset="100%" stop-color="#ea580c"/>
+    <linearGradient id="airGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#0ea5e9"/>
     </linearGradient>
-    <linearGradient id="textGrad" x1="0" y1="0" x2="380" y2="0" gradientUnits="userSpaceOnUse">
+    <linearGradient id="airBorderGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#0284c7"/>
+    </linearGradient>
+    <linearGradient id="textGrad" x1="0" y1="0" x2="396" y2="0" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#f1f5f9"/>
       <stop offset="100%" stop-color="#cbd5e1"/>
     </linearGradient>
     <linearGradient id="accentGrad" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#38bdf8"/>
-      <stop offset="100%" stop-color="#0ea5e9"/>
+      <stop offset="0%" stop-color="#34d399"/>
+      <stop offset="100%" stop-color="#10b981"/>
     </linearGradient>
-    <linearGradient id="underline" x1="0" y1="0" x2="380" y2="0" gradientUnits="userSpaceOnUse">
+    <linearGradient id="underline" x1="0" y1="0" x2="396" y2="0" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="transparent"/>
-      <stop offset="22%" stop-color="#f97316" stop-opacity="0.45"/>
-      <stop offset="78%" stop-color="#38bdf8" stop-opacity="0.45"/>
+      <stop offset="22%" stop-color="#0ea5e9" stop-opacity="0.48"/>
+      <stop offset="78%" stop-color="#10b981" stop-opacity="0.48"/>
       <stop offset="100%" stop-color="transparent"/>
     </linearGradient>
   </defs>
@@ -24,19 +28,20 @@
     .cursor { animation: blink 1s steps(1) infinite; }
   </style>
   <!-- Emblem badge -->
-  <rect x="14" y="14" width="46" height="46" rx="12" fill="#0f172a" stroke="url(#oxGrad)" stroke-width="2.2"/>
-  <circle cx="29" cy="37" r="7.5" stroke="url(#oxGrad)" stroke-width="2.6"/>
-  <path d="M41 31L49 37L41 43" stroke="url(#accentGrad)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-  <line x1="48" y1="45" x2="54" y2="45" stroke="url(#accentGrad)" stroke-width="2.6" stroke-linecap="round"/>
+  <rect x="14" y="14" width="46" height="46" rx="12" fill="#0f172a" stroke="url(#airBorderGrad)" stroke-width="2.2"/>
+  <path d="M23 44L29.5 28L36 44" stroke="url(#airGrad)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <line x1="25.5" y1="38.5" x2="33.5" y2="38.5" stroke="url(#airGrad)" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M40.5 31L48 37L40.5 43" stroke="url(#accentGrad)" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <line x1="46.5" y1="45" x2="53.5" y2="45" stroke="url(#accentGrad)" stroke-width="2.6" stroke-linecap="round"/>
   <!-- Wordmark -->
   <text x="74" y="49" font-family="Inter, Segoe UI, system-ui, -apple-system, sans-serif" font-size="38" font-weight="700" letter-spacing="-0.8">
-    <tspan fill="url(#oxGrad)">Ox</tspan><tspan fill="url(#textGrad)">Termis</tspan>
+    <tspan fill="url(#airGrad)">Air</tspan><tspan fill="url(#textGrad)">Termis</tspan>
   </text>
   <!-- Prompt >_ -->
-  <path d="M294 25L314 36L294 47" stroke="url(#accentGrad)" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
-  <line x1="320" y1="53" x2="342" y2="53" stroke="url(#accentGrad)" stroke-width="4.2" stroke-linecap="round"/>
+  <path d="M304 25L324 36L304 47" stroke="url(#accentGrad)" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <line x1="330" y1="53" x2="352" y2="53" stroke="url(#accentGrad)" stroke-width="4.2" stroke-linecap="round"/>
   <!-- Blinking cursor -->
-  <rect class="cursor" x="350" y="18" width="3.5" height="38" rx="1.75" fill="#38bdf8"/>
+  <rect class="cursor" x="360" y="18" width="3.5" height="38" rx="1.75" fill="#34d399"/>
   <!-- Subtle bottom rule -->
-  <rect x="16" y="68" width="348" height="1.2" rx="0.6" fill="url(#underline)"/>
+  <rect x="16" y="68" width="364" height="1.2" rx="0.6" fill="url(#underline)"/>
 </svg>

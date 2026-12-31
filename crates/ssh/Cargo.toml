@@ -1,12 +1,12 @@
 [package]
-name = "oxtermis-ssh"
+name = "airtermis-ssh"
 version.workspace = true
 edition.workspace = true
 
 [dependencies]
 anyhow.workspace = true
 dirs.workspace = true
-oxtermis-core = { path = "../core" }
+airtermis-core = { path = "../core" }
 russh.workspace = true
 russh-sftp.workspace = true
 serde.workspace = true

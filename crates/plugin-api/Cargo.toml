@@ -1,5 +1,5 @@
 [package]
-name = "oxtermis-plugin-api"
+name = "airtermis-plugin-api"
 version.workspace = true
 edition.workspace = true
 

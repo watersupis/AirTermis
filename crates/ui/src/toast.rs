@@ -1,12 +1,12 @@
 //! 右下角上滑式统一消息提示卡片（带 3 秒倒计时进度条与手动关闭）。
 
 use crate::icons::{ICON_CLOSE, icon};
-use crate::workspace::OxTermisWorkspace;
+use crate::workspace::AirTermisWorkspace;
 use gpui::{
     Animation, AnimationExt, Context, Div, FontWeight, InteractiveElement,
     MouseButton, ParentElement, Styled, div, ease_out_quint, px, relative, rgb,
 };
-use oxtermis_core::AppTheme;
+use airtermis_core::AppTheme;
 use std::time::Duration;
 
 pub const TOAST_DURATION_MS: u64 = 3000;
@@ -28,7 +28,7 @@ pub struct ToastItem {
     pub message: String,
 }
 
-impl OxTermisWorkspace {
+impl AirTermisWorkspace {
     pub(crate) fn push_toast(
         &mut self,
         level: ToastLevel,

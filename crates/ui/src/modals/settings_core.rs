@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl OxTermisWorkspace {
+impl AirTermisWorkspace {
     pub(super) fn render_settings_modal(
         &self,
         section: SettingsSection,
@@ -165,7 +165,7 @@ impl OxTermisWorkspace {
                                     .enumerate()
                                     .map(|(idx, (plg, contrib))| {
                                         let icon_path =
-                                            OxTermisWorkspace::plugin_icon_asset(contrib.icon.as_deref());
+                                            AirTermisWorkspace::plugin_icon_asset(contrib.icon.as_deref());
                                         let label = contrib.label.clone();
                                         let mapped_sec = match contrib.id.as_str() {
                                             "settings.sftp" => Some(SettingsSection::Sftp),
@@ -294,7 +294,7 @@ impl OxTermisWorkspace {
             .gap(px(10.0))
             .child(setting_row(
                 "语言",
-                "选择 OxTermis 的界面语言",
+                "选择 AirTermis 的界面语言",
                 theme,
                 self.render_select_dropdown(
                     "set-lang-toggle",
@@ -420,7 +420,7 @@ impl OxTermisWorkspace {
                         MouseButton::Left,
                         cx.listener(|this, _ev, _w, cx| {
                             for h in &this.ssh_hosts {
-                                oxtermis_ssh::forget_known_host(h);
+                                airtermis_ssh::forget_known_host(h);
                             }
                             let _ = std::fs::remove_file(config_dir().join("known_hosts.json"));
                             this.push_toast(
@@ -882,7 +882,7 @@ impl OxTermisWorkspace {
                                     let mut cmd = std::process::Command::new("ssh-keygen");
                                     cmd.args(["-q", "-t", "ed25519", "-N", ""])
                                         .arg("-C")
-                                        .arg("OxTermis")
+                                        .arg("AirTermis")
                                         .arg("-f")
                                         .arg(&path);
                                     #[cfg(windows)]
@@ -917,9 +917,9 @@ impl OxTermisWorkspace {
                              description: &'static str,
                              label: &'static str,
                              icon_path: &'static str,
-                             action: Box<dyn Fn(&mut OxTermisWorkspace, &mut Window, &mut Context<OxTermisWorkspace>) + 'static>,
-                             _this: &OxTermisWorkspace,
-                             cx: &mut Context<OxTermisWorkspace>| {
+                             action: Box<dyn Fn(&mut AirTermisWorkspace, &mut Window, &mut Context<AirTermisWorkspace>) + 'static>,
+                             _this: &AirTermisWorkspace,
+                             cx: &mut Context<AirTermisWorkspace>| {
             let action = std::rc::Rc::new(action);
             div()
                 .id(id)
@@ -963,10 +963,10 @@ impl OxTermisWorkspace {
                 )
         };
 
-        let ssh_config_action: Box<dyn Fn(&mut OxTermisWorkspace, &mut Window, &mut Context<OxTermisWorkspace>) + 'static> = Box::new(|this, _window, cx| {
+        let ssh_config_action: Box<dyn Fn(&mut AirTermisWorkspace, &mut Window, &mut Context<AirTermisWorkspace>) + 'static> = Box::new(|this, _window, cx| {
             this.import_ssh_hosts_from_dialog(cx);
         });
-        let putty_action: Box<dyn Fn(&mut OxTermisWorkspace, &mut Window, &mut Context<OxTermisWorkspace>) + 'static> = Box::new(|this, _window, cx| {
+        let putty_action: Box<dyn Fn(&mut AirTermisWorkspace, &mut Window, &mut Context<AirTermisWorkspace>) + 'static> = Box::new(|this, _window, cx| {
             #[cfg(windows)]
             {
                 use std::os::windows::process::CommandExt;
@@ -981,10 +981,10 @@ impl OxTermisWorkspace {
                     let mut hostname = String::new();
                     let mut username = "root".to_string();
                     let mut port = 22u16;
-                    let flush = |name: &mut Option<String>, hostname: &mut String, username: &mut String, port: &mut u16, hosts: &mut Vec<oxtermis_core::SshHostEntry>| {
+                    let flush = |name: &mut Option<String>, hostname: &mut String, username: &mut String, port: &mut u16, hosts: &mut Vec<airtermis_core::SshHostEntry>| {
                         if let Some(name) = name.take() {
                             if !hostname.trim().is_empty() {
-                                hosts.push(oxtermis_core::SshHostEntry { id: uuid::Uuid::new_v4().to_string(), name: name.replace("%20", " "), hostname: std::mem::take(hostname), port: *port, username: std::mem::replace(username, "root".into()), group_name: "UNGROUPED".into(), color: String::new(), password: None, identity_file: None, passphrase: None });
+                                hosts.push(airtermis_core::SshHostEntry { id: uuid::Uuid::new_v4().to_string(), name: name.replace("%20", " "), hostname: std::mem::take(hostname), port: *port, username: std::mem::replace(username, "root".into()), group_name: "UNGROUPED".into(), color: String::new(), password: None, identity_file: None, passphrase: None });
                             }
                             *port = 22;
                         }
@@ -1024,7 +1024,7 @@ impl OxTermisWorkspace {
             this.push_toast(crate::toast::ToastLevel::Warning, "当前平台不支持", "PuTTY 会话注册表导入仅适用于 Windows。", cx);
             cx.notify();
         });
-        let sshmanager_action: Box<dyn Fn(&mut OxTermisWorkspace, &mut Window, &mut Context<OxTermisWorkspace>) + 'static> = Box::new(|_this, _window, cx| {
+        let sshmanager_action: Box<dyn Fn(&mut AirTermisWorkspace, &mut Window, &mut Context<AirTermisWorkspace>) + 'static> = Box::new(|_this, _window, cx| {
             let rx = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some("选择 SshManager SQLite 数据库".into()) });
             cx.spawn(async move |this, cx| {
                 let path = match rx.await { Ok(Ok(Some(mut paths))) => paths.pop(), _ => None };
@@ -1082,7 +1082,7 @@ impl OxTermisWorkspace {
             for (idx, (name, path, size, modified)) in backups.into_iter().take(15).enumerate() {
                 let restore_path = path.clone();
                 let restore_backup_dir = bak_dir.clone();
-                let is_auto = name.starts_with("oxtermis-auto-backup-");
+                let is_auto = name.starts_with("airtermis-auto-backup-");
                 let modified_label = modified
                     .map(|time| chrono::DateTime::<chrono::Local>::from(time).format("%Y/%m/%d %H:%M:%S").to_string())
                     .unwrap_or_else(|| "时间未知".into());
@@ -1162,7 +1162,7 @@ impl OxTermisWorkspace {
                                     MouseButton::Left,
                                     cx.listener(move |this, _ev, _window, cx| {
                                         let pre_restore = restore_backup_dir.join(format!(
-                                            "oxtermis-before-restore-{}.db",
+                                            "airtermis-before-restore-{}.db",
                                             chrono::Local::now().format("%Y%m%d-%H%M%S")
                                         ));
                                         let backup_result = this.storage.backup_to(&pre_restore);
@@ -1215,7 +1215,7 @@ impl OxTermisWorkspace {
                         MouseButton::Left,
                         cx.listener(move |this, _ev, _window, cx| {
                             let dest = bak_dir_btn.join(format!(
-                                "oxtermis-backup-{}.db",
+                                "airtermis-backup-{}.db",
                                 chrono::Local::now().format("%Y-%m-%dT%H-%M-%S")
                             ));
                             match this.storage.backup_to(&dest) {
@@ -1316,7 +1316,7 @@ impl OxTermisWorkspace {
         let release_url = self
             .update_release_url
             .clone()
-            .unwrap_or_else(|| "https://github.com/watersupis/OxTermis/releases".to_string());
+            .unwrap_or_else(|| "https://github.com/watersupis/AirTermis/releases".to_string());
         let checking = self.update_checking;
         let oss_items: &[(&str, &str, &str, &str)] = &[
             ("gpui / gpui_platform", "0.3", "Apache-2.0", "Zed 高性能 GPU 加速原生桌面 UI 框架"),
@@ -1436,14 +1436,14 @@ impl OxTermisWorkspace {
                                     .items_center()
                                     .gap(px(8.0))
                                     .min_w_0()
-                                    .child(oxtermis_logo_badge(28.0))
+                                    .child(airtermis_logo_badge(28.0))
                                     .child(
                                         div()
                                             .flex()
                                             .items_center()
                                             .text_base()
                                             .font_weight(FontWeight::BOLD)
-                                            .child(div().text_color(rgb(0xf97316)).child("Ox"))
+                                            .child(div().text_color(rgb(0x0ea5e9)).child("Air"))
                                             .child(
                                                 div()
                                                     .text_color(rgb(theme.text_primary))
@@ -1527,7 +1527,7 @@ impl OxTermisWorkspace {
                                                     this.check_for_updates(false, cx);
                                                 }),
                                             )
-                                            .child(oxtermis_ui_kit::refresh_icon(
+                                            .child(airtermis_ui_kit::refresh_icon(
                                                 "upd-check-spin",
                                                 12.0,
                                                 if checking {
@@ -1558,7 +1558,7 @@ impl OxTermisWorkspace {
                                             .on_mouse_down(
                                                 MouseButton::Left,
                                                 cx.listener(|this, _ev, _window, _cx| {
-                                                    this.open_external_url("https://github.com/watersupis/OxTermis");
+                                                    this.open_external_url("https://github.com/watersupis/AirTermis");
                                                 }),
                                             )
                                             .child(icon(ICON_GITHUB, 12.0, theme.text_primary))

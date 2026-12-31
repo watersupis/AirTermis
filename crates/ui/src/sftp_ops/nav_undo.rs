@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl OxTermisWorkspace {
+impl AirTermisWorkspace {
     pub(crate) fn sftp_navigate_local_input(&mut self, tab_id: usize, cx: &mut Context<Self>) {
         let Some(raw) = self
             .sftp_state(tab_id)
@@ -102,7 +102,7 @@ impl OxTermisWorkspace {
     }
 
     pub(super) fn run_remote_undo_entry(
-        host: &oxtermis_core::SshHostEntry,
+        host: &airtermis_core::SshHostEntry,
         entry: &SftpUndoEntry,
     ) -> Result<String, String> {
         match entry {
@@ -124,12 +124,12 @@ impl OxTermisWorkspace {
                 }
                 let mk_out = exec_ssh_command(
                     host,
-                    "umask 077 && mktemp -d /tmp/oxtermis_restore.XXXXXXXXXX",
+                    "umask 077 && mktemp -d /tmp/airtermis_restore.XXXXXXXXXX",
                     30,
                 )
                 .map_err(|e| format!("创建远程私有恢复目录失败: {e:#}"))?;
                 let tmp_dir = mk_out.stdout.trim().to_string();
-                if mk_out.exit_code != 0 || !tmp_dir.starts_with("/tmp/oxtermis_restore.") {
+                if mk_out.exit_code != 0 || !tmp_dir.starts_with("/tmp/airtermis_restore.") {
                     return Err(format!("无法创建安全的远程临时目录: {}", mk_out.stderr.trim()));
                 }
                 let remote_tmp = format!("{tmp_dir}/restore.tar.gz");

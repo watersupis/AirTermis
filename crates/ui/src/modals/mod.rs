@@ -19,20 +19,20 @@ use crate::icons::{
     ICON_CHEVRON_DOWN, ICON_CHEVRON_RIGHT, ICON_CLOSE, ICON_CMD, ICON_COPY, ICON_DOWNLOAD,
     ICON_FOLDER, ICON_GITHUB, ICON_INFO, ICON_LOGS, ICON_PALETTE, ICON_PLUS, ICON_POWERSHELL,
     ICON_REFRESH, ICON_RESTORE, ICON_SERVER, ICON_SETTINGS, ICON_TERMINAL, ICON_UPLOAD, ICON_WSL,
-    icon, oxtermis_logo_badge,
+    icon, airtermis_logo_badge,
 };
 use crate::scrollbar::{render_v_scrollbar, wrap_v_scroll};
 use crate::workspace::{
-    ActiveModal, OxTermisWorkspace, SessionKind, SettingsSection, parse_hex_color,
+    ActiveModal, AirTermisWorkspace, SessionKind, SettingsSection, parse_hex_color,
 };
 use gpui::{
     AppContext, Context, Div, FontWeight, InteractiveElement, MouseButton, ParentElement,
     PathPromptOptions, StatefulInteractiveElement, Styled, Window, div, px, rgb, rgba,
 };
-use oxtermis_core::{
+use airtermis_core::{
     AppTheme, Locale, ThemeVariant, all_themes, builtin_terminal_themes, config_dir, db_path, t,
 };
-use oxtermis_plugin_api::PluginSlot;
+use airtermis_plugin_api::PluginSlot;
 
 pub(super) const HOST_COLORS: &[&str] = &[
     "#ef4444", "#f97316", "#eab308", "#22c55e", "#0284c7", "#3b82f6", "#8b5cf6", "#ec4899",
@@ -277,7 +277,7 @@ pub(super) fn setting_row(
 }
 
 
-impl OxTermisWorkspace {
+impl AirTermisWorkspace {
     pub(crate) fn render_select_dropdown<T, F>(
         &self,
         id: &'static str,

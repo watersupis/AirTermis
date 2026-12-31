@@ -2,7 +2,7 @@
 
 use crate::config::config_dir;
 
-/// 安装全局 Panic 崩溃日志钩子，将回溯信息追加写入 `~/.oxtermis/<log_file_name>`。
+/// 安装全局 Panic 崩溃日志钩子，将回溯信息追加写入 `~/.airtermis/<log_file_name>`。
 pub fn install_panic_hook(log_file_name: &'static str) {
     std::panic::set_hook(Box::new(move |info| {
         let log_path = config_dir().join(log_file_name);

@@ -9,13 +9,13 @@
   <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/></marker></defs>
   <!-- Column 1: Apps -->
   <rect x="10" y="18" width="195" height="52" rx="8" fill="#0f172a" stroke="#f97316" stroke-width="1.5"/>
-  <text x="107" y="40" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">apps/oxtermis</text>
+  <text x="107" y="40" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">apps/airtermis</text>
   <text x="107" y="58" text-anchor="middle" fill="#94a3b8" font-size="11">Full Desktop GUI</text>
   <rect x="10" y="106" width="195" height="52" rx="8" fill="#0f172a" stroke="#0284c7" stroke-width="1.5"/>
-  <text x="107" y="128" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">apps/oxtermis-sftp</text>
+  <text x="107" y="128" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">apps/airtermis-sftp</text>
   <text x="107" y="146" text-anchor="middle" fill="#94a3b8" font-size="11">Standalone SFTP (No Terminal/MCP)</text>
   <rect x="10" y="194" width="195" height="52" rx="8" fill="#0f172a" stroke="#10b981" stroke-width="1.5"/>
-  <text x="107" y="216" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">apps/oxtermis-mcp</text>
+  <text x="107" y="216" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700">apps/airtermis-mcp</text>
   <text x="107" y="234" text-anchor="middle" fill="#94a3b8" font-size="11">Headless MCP (No GPUI)</text>
   <!-- Column 2: UI & MCP -->
   <rect x="255" y="18" width="185" height="52" rx="8" fill="#1e293b" stroke="#38bdf8" stroke-width="1.2"/>
@@ -71,24 +71,24 @@
 
 | Layer | Crate (Click for Details) | Path | Modules | Public Types | Public Methods |
 | :--- | :--- | :--- | ---: | ---: | ---: |
-| Core Layer | [`oxtermis-core`](./api/oxtermis-core) | `crates/core` | 7 | 22 | 27 |
-| Core Layer | [`oxtermis-plugin-api`](./api/oxtermis-plugin-api) | `crates/plugin-api` | 1 | 8 | 1 |
-| Core Layer | [`oxtermis-storage`](./api/oxtermis-storage) | `crates/storage` | 1 | 2 | 24 |
-| Core Layer | [`oxtermis-ssh`](./api/oxtermis-ssh) | `crates/ssh` | 4 | 10 | 49 |
-| Core Layer | [`oxtermis-terminal`](./api/oxtermis-terminal) | `crates/terminal` | 4 | 3 | 25 |
-| Core Layer | [`oxtermis-mcp`](./api/oxtermis-mcp) | `crates/mcp` | 1 | 1 | 4 |
-| Core Layer | [`oxtermis-plugins`](./api/oxtermis-plugins) | `crates/plugins` | 1 | 0 | 13 |
-| Desktop UI & Component Kit | [`oxtermis-ui-kit`](./api/oxtermis-ui-kit) | `crates/ui-kit` | 6 | 4 | 38 |
-| Desktop UI & Component Kit | [`oxtermis-ui`](./api/oxtermis-ui) | `crates/ui` | 46 | 6 | 19 |
-| Built-in & External Plugins | [`oxtermis-plugin-sftp`](./api/oxtermis-plugin-sftp) | `plugins/builtin/sftp` | 1 | 1 | 0 |
-| Built-in & External Plugins | [`oxtermis-plugin-tunnels`](./api/oxtermis-plugin-tunnels) | `plugins/builtin/tunnels` | 1 | 1 | 0 |
-| Built-in & External Plugins | [`oxtermis-plugin-mcp`](./api/oxtermis-plugin-mcp) | `plugins/builtin/mcp` | 1 | 1 | 0 |
-| Built-in & External Plugins | [`oxtermis-plugin-host-monitor`](./api/oxtermis-plugin-host-monitor) | `plugins/external/host-monitor` | 1 | 2 | 1 |
-| Built-in & External Plugins | [`oxtermis-plugin-process-manager`](./api/oxtermis-plugin-process-manager) | `plugins/external/process-manager` | 1 | 3 | 4 |
-| Built-in & External Plugins | [`oxtermis-plugin-docker-manager`](./api/oxtermis-plugin-docker-manager) | `plugins/external/docker-manager` | 1 | 3 | 5 |
-| Executable Binaries | [`oxtermis`](./api/oxtermis) | `apps/oxtermis` | 1 | 0 | 0 |
-| Executable Binaries | [`oxtermis-sftp`](./api/oxtermis-sftp) | `apps/oxtermis-sftp` | 1 | 0 | 0 |
-| Executable Binaries | [`oxtermis-mcp-server`](./api/oxtermis-mcp-server) | `apps/oxtermis-mcp` | 1 | 0 | 0 |
+| Core Layer | [`airtermis-core`](./api/airtermis-core) | `crates/core` | 7 | 22 | 27 |
+| Core Layer | [`airtermis-plugin-api`](./api/airtermis-plugin-api) | `crates/plugin-api` | 1 | 8 | 1 |
+| Core Layer | [`airtermis-storage`](./api/airtermis-storage) | `crates/storage` | 1 | 2 | 24 |
+| Core Layer | [`airtermis-ssh`](./api/airtermis-ssh) | `crates/ssh` | 4 | 10 | 49 |
+| Core Layer | [`airtermis-terminal`](./api/airtermis-terminal) | `crates/terminal` | 4 | 3 | 25 |
+| Core Layer | [`airtermis-mcp`](./api/airtermis-mcp) | `crates/mcp` | 1 | 1 | 4 |
+| Core Layer | [`airtermis-plugins`](./api/airtermis-plugins) | `crates/plugins` | 1 | 0 | 13 |
+| Desktop UI & Component Kit | [`airtermis-ui-kit`](./api/airtermis-ui-kit) | `crates/ui-kit` | 6 | 4 | 38 |
+| Desktop UI & Component Kit | [`airtermis-ui`](./api/airtermis-ui) | `crates/ui` | 46 | 6 | 19 |
+| Built-in & External Plugins | [`airtermis-plugin-sftp`](./api/airtermis-plugin-sftp) | `plugins/builtin/sftp` | 1 | 1 | 0 |
+| Built-in & External Plugins | [`airtermis-plugin-tunnels`](./api/airtermis-plugin-tunnels) | `plugins/builtin/tunnels` | 1 | 1 | 0 |
+| Built-in & External Plugins | [`airtermis-plugin-mcp`](./api/airtermis-plugin-mcp) | `plugins/builtin/mcp` | 1 | 1 | 0 |
+| Built-in & External Plugins | [`airtermis-plugin-host-monitor`](./api/airtermis-plugin-host-monitor) | `plugins/external/host-monitor` | 1 | 2 | 1 |
+| Built-in & External Plugins | [`airtermis-plugin-process-manager`](./api/airtermis-plugin-process-manager) | `plugins/external/process-manager` | 1 | 3 | 4 |
+| Built-in & External Plugins | [`airtermis-plugin-docker-manager`](./api/airtermis-plugin-docker-manager) | `plugins/external/docker-manager` | 1 | 3 | 5 |
+| Executable Binaries | [`airtermis`](./api/airtermis) | `apps/airtermis` | 1 | 0 | 0 |
+| Executable Binaries | [`airtermis-sftp`](./api/airtermis-sftp) | `apps/airtermis-sftp` | 1 | 0 | 0 |
+| Executable Binaries | [`airtermis-mcp-server`](./api/airtermis-mcp-server) | `apps/airtermis-mcp` | 1 | 0 | 0 |
 
 ## Regenerating & Local Rustdoc
 

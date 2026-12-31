@@ -7,9 +7,9 @@ pub(crate) fn plugin_dependencies(plugin_id: &str) -> &'static [&'static str] {
     match plugin_id {
         "sftp"
         | "tunnels"
-        | "org.oxtermis.host-monitor"
-        | "org.oxtermis.process-manager"
-        | "org.oxtermis.docker-manager" => &["ssh"],
+        | "org.airtermis.host-monitor"
+        | "org.airtermis.process-manager"
+        | "org.airtermis.docker-manager" => &["ssh"],
         _ => &[],
     }
 }
@@ -20,15 +20,15 @@ pub(crate) fn plugin_dependents(plugin_id: &str) -> &'static [&'static str] {
         "ssh" => &[
             "sftp",
             "tunnels",
-            "org.oxtermis.host-monitor",
-            "org.oxtermis.process-manager",
-            "org.oxtermis.docker-manager",
+            "org.airtermis.host-monitor",
+            "org.airtermis.process-manager",
+            "org.airtermis.docker-manager",
         ],
         _ => &[],
     }
 }
 
-impl OxTermisWorkspace {
+impl AirTermisWorkspace {
     pub(crate) fn is_plugin_enabled(&self, plugin_id: &str) -> bool {
         if self.settings.disabled_plugins.iter().any(|id| id == plugin_id)
             || self.settings.uninstalled_plugins.iter().any(|id| id == plugin_id)
@@ -482,7 +482,7 @@ impl OxTermisWorkspace {
                 let _ = self.storage.append_log(
                     "INFO",
                     "plugin",
-                    &format!("Scaffolded external plugin org.oxtermis.{slug}"),
+                    &format!("Scaffolded external plugin org.airtermis.{slug}"),
                     Some(&dir.display().to_string()),
                 );
             }
@@ -549,7 +549,7 @@ impl OxTermisWorkspace {
             files: true,
             directories: false,
             multiple: true,
-            prompt: Some("选择 OxTermis 外置插件包 (.hsplugin / .zip，支持多选安装或更新)".into()),
+            prompt: Some("选择 AirTermis 外置插件包 (.hsplugin / .zip，支持多选安装或更新)".into()),
         });
         cx.spawn(async move |this, cx| {
             let paths = match rx.await {
@@ -712,7 +712,7 @@ impl OxTermisWorkspace {
     }
 
     pub(crate) fn open_plugins_folder(&mut self, cx: &mut Context<Self>) {
-        let dir = oxtermis_plugins::external_plugins_dir();
+        let dir = airtermis_plugins::external_plugins_dir();
         let _ = fs::create_dir_all(&dir);
         #[cfg(windows)]
         let _ = std::process::Command::new("explorer.exe").arg(&dir).spawn();

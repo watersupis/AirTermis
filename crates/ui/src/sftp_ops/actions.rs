@@ -6,13 +6,13 @@ use crate::text_input::TextInput;
 use crate::toast::ToastLevel;
 use crate::workspace::*;
 use gpui::{AppContext, Context, Window};
-use oxtermis_core::t;
+use airtermis_core::t;
 use std::collections::HashSet;
 use std::fs;
 use std::path::PathBuf;
 
 
-impl OxTermisWorkspace {
+impl AirTermisWorkspace {
     pub(crate) fn open_sftp_tab(&mut self, host_id: Option<String>, cx: &mut Context<Self>) {
         self.open_sftp_tab_with_dirs(host_id, None, None, cx);
     }
@@ -426,11 +426,11 @@ impl OxTermisWorkspace {
         let target_c = target.clone();
         let name_c = entry_name.clone();
         cx.spawn(async move |this, cx| {
-            let res = oxtermis_ssh::spawn_sftp(async move {
+            let res = airtermis_ssh::spawn_sftp(async move {
                 if is_dir {
-                    oxtermis_ssh::sftp::sftp_mkdir_async(&host, &target_c).await
+                    airtermis_ssh::sftp::sftp_mkdir_async(&host, &target_c).await
                 } else {
-                    oxtermis_ssh::sftp::sftp_write_file_async(&host, &target_c, &[]).await
+                    airtermis_ssh::sftp::sftp_write_file_async(&host, &target_c, &[]).await
                 }
             })
             .await
@@ -914,7 +914,7 @@ impl OxTermisWorkspace {
         cx.notify();
     }
 
-    /// 将主窗口中的 SFTP 标签页拆出到独立 `oxtermis-sftp` 窗口并关闭主窗口中的该标签页。
+    /// 将主窗口中的 SFTP 标签页拆出到独立 `airtermis-sftp` 窗口并关闭主窗口中的该标签页。
     pub(crate) fn detach_sftp_tab_to_standalone(
         &mut self,
         tab_id: usize,
@@ -935,7 +935,7 @@ impl OxTermisWorkspace {
                 self.push_toast(
                     ToastLevel::Success,
                     "已拆出到独立 SFTP 窗口",
-                    "标签页已转移至 OxTermis SFTP",
+                    "标签页已转移至 AirTermis SFTP",
                     cx,
                 );
             }
@@ -946,7 +946,7 @@ impl OxTermisWorkspace {
         cx.notify();
     }
 
-    /// 将独立 `oxtermis-sftp` 中的 SFTP 标签页移回 `OxTermis` 主窗口；若无剩余标签页则自动关闭独立窗口。
+    /// 将独立 `airtermis-sftp` 中的 SFTP 标签页移回 `AirTermis` 主窗口；若无剩余标签页则自动关闭独立窗口。
     pub(crate) fn dock_sftp_tab_to_main(
         &mut self,
         tab_id: usize,
@@ -970,7 +970,7 @@ impl OxTermisWorkspace {
                 }
                 self.push_toast(
                     ToastLevel::Success,
-                    "已移回 OxTermis 主窗口",
+                    "已移回 AirTermis 主窗口",
                     "标签页已转移至主程序",
                     cx,
                 );

@@ -8,7 +8,7 @@ use crate::workspace::TabBody;
 use gpui::Entity;
 use std::fs;
 
-impl OxTermisWorkspace {
+impl AirTermisWorkspace {
     pub(crate) fn render_workspaces_modal(
         &self,
         name_input: &Entity<TextInput>,

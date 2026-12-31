@@ -1,6 +1,6 @@
 # 用户指南
 
-OxTermis v1.0.0 是基于 **Rust + GPUI** 构建的原生桌面 SSH 运维工作台。你可以统一管理 SSH 主机、本地终端与 WSL 会话，并按需启用双栏 SFTP、隧道转发、原生 MCP 服务、快捷指令广播以及内置/外置 `.hsplugin` 插件。
+AirTermis v1.0.0 是基于 **Rust + GPUI** 构建的原生桌面 SSH 运维工作台。你可以统一管理 SSH 主机、本地终端与 WSL 会话，并按需启用双栏 SFTP、隧道转发、原生 MCP 服务、快捷指令广播以及内置/外置 `.hsplugin` 插件。
 
 ## 开始使用
 

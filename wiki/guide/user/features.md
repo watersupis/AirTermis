@@ -1,12 +1,12 @@
 # 功能与插件目录
 
-OxTermis v1.0.0 基于 **原生 Rust + GPUI 0.3** 构建，将 SSH 运维、双栏 SFTP（支持独立软件拆出/移回）、本地终端、无界面 MCP 服务、多行快捷指令广播与零耦合插件体系整合在一个轻量、GPU 加速的原生桌面工作台中。
+AirTermis v1.0.0 基于 **原生 Rust + GPUI 0.3** 构建，将 SSH 运维、双栏 SFTP（支持独立软件拆出/移回）、本地终端、无界面 MCP 服务、多行快捷指令广播与零耦合插件体系整合在一个轻量、GPU 加速的原生桌面工作台中。
 
 ## 核心工作台功能
 
 - **SSH 主机管理与安全加固**：
   - 支持分组、颜色标记、可复用标签（Tags）、私钥/密码认证、保活间隔、环境变量、断线自动重连、连接后检测 `tmux`、TCP 连通性绿点探测、状态栏实时连接延迟（`ms`）与会话时长（`HH:MM:SS`）、主机系统属性缓存与连接历史。
-  - **TOFU 公钥校验与凭据落盘加密**：内置 `~/.oxtermis/known_hosts.json` 首次信任 SHA-256 指纹校验防中间人攻击；SQLite 中密码与私钥口令经本地 `.vault.key` 加密为 `enc:v1` 密文存储；错误提示与日志默认脱敏真实 IP、端口、用户名与私钥路径。
+  - **TOFU 公钥校验与凭据落盘加密**：内置 `~/.airtermis/known_hosts.json` 首次信任 SHA-256 指纹校验防中间人攻击；SQLite 中密码与私钥口令经本地 `.vault.key` 加密为 `enc:v1` 密文存储；错误提示与日志默认脱敏真实 IP、端口、用户名与私钥路径。
 - **多标签、分屏与原生终端体验**：
   - 支持 VS Code 风格横向页签平移（溢出自动显示 `<` / `>` 平移按钮）、左右/上下递归分屏、拖拽重排、快捷搜索（`Ctrl+K`）、工作区预设、会话恢复、自动会话录制、空闲自动断线、选中即复制与 OSC 动态前景程序标题。
   - 15 套应用主题与 7 套内置终端 ANSI 主题解耦，内置 20 色自定义终端主题编辑器（含 `Cursor Accent`）、客户端自动提示符与日志关键词高亮、4 种光标形态与完整中文 IME 输入。
@@ -15,7 +15,7 @@ OxTermis v1.0.0 基于 **原生 Rust + GPUI 0.3** 构建，将 SSH 运维、双�
   - 自动探测 PowerShell 7、Windows PowerShell、CMD、Git Bash 与全部 WSL 发行版；支持新建/编辑自定义本地配置（可执行文件、参数、起始目录、图标、颜色与环境变量注入）。
 - **双栏 SFTP 与独立软件形态**：
   - 支持双栏（本地 + 远程）与仅远程视图切换，支持初始目录配置、本地盘符与 `\\wsl.localhost\<distro>\` 目录自动探测。
-  - 支持**跨进程标签页拆出与移回**：拖出主窗口自动启动独立 `oxtermis-sftp` 接管，反向拖出即可移回主窗口并唤醒置前。
+  - 支持**跨进程标签页拆出与移回**：拖出主窗口自动启动独立 `airtermis-sftp` 接管，反向拖出即可移回主窗口并唤醒置前。
   - 支持多选拖拽上传/下载/移动/复制、统一冲突决策弹窗、断点续传与并发分块传输、非强制传输后 SHA-256 校验（缺少远端工具时给出适配包管理器的红字安装建议）、空白处右键行内新建文件夹/文件、远程压缩/解压、可视化权限编辑与安全私密临时目录打包备份删除。
   - 集成 **EditPlus 风格独立弹窗代码编辑器**（内置 JSON/XML/HTML/代码格式化、IME 中文输入、全选/剪切/按列定位、>400 行视口虚拟滚动与 2 MB 安全编辑保护）。
   - 底部动态抽屉集成**书签管理**、**操作日志**（与全局系统日志联通，支持本地与远程撤销）、**同步管理**与**传输管理**。
@@ -23,13 +23,13 @@ OxTermis v1.0.0 基于 **原生 Rust + GPUI 0.3** 构建，将 SSH 运维、双�
   - 快捷指令与命令广播同属 `quick-command-center` 内置插件，支持**多行指令**增删改查、公共指令库分类筛选与 `--help` 自动生成。
   - 发送指令或开启广播受**主机终端聚焦守卫**约束；未聚焦终端时右侧显示半透明毛玻璃提示。
 - **隐私优先的原生 MCP 服务**：
-  - 内置 Axum HTTP + Bearer Token MCP 服务端（运行在独立 `oxtermis-mcp` Tokio Runtime），支持仅本机（`127.0.0.1`）或 WSL/局域网（`0.0.0.0`，强制要求非空 Token 常量时间鉴权）。
+  - 内置 Axum HTTP + Bearer Token MCP 服务端（运行在独立 `airtermis-mcp` Tokio Runtime），支持仅本机（`127.0.0.1`）或 WSL/局域网（`0.0.0.0`，强制要求非空 Token 常量时间鉴权）。
   - `list_hosts` 严格仅暴露主机别名与分组；支持可视化 **MCP 指令拒绝列表**（内置 11 条高危/防泄露默认规则并防连续空格绕过）；`exec_local_command` 支持 `shellId` 指定与 Windows 无 `pwsh.exe` 自动回退。
   - 所有 MCP 工具调用按客户端会话隔离记录，审计明细写入 SQLite 全局系统日志。
 - **三款独立可执行程序**：
-  - `oxtermis`：完整桌面工作台（支持 `--sftp-only` / `--mcp-only` / 插件 CLI）。
-  - `oxtermis-sftp`：独立 SFTP 文件管理器（编译期剔除终端、MCP 与插件依赖）。
-  - `oxtermis-mcp`：纯无界面独立 MCP 服务端（**零 GPUI 与终端引擎依赖**）。
+  - `airtermis`：完整桌面工作台（支持 `--sftp-only` / `--mcp-only` / 插件 CLI）。
+  - `airtermis-sftp`：独立 SFTP 文件管理器（编译期剔除终端、MCP 与插件依赖）。
+  - `airtermis-mcp`：纯无界面独立 MCP 服务端（**零 GPUI 与终端引擎依赖**）。
 
 ## 插件清单与独立版本体系
 
@@ -49,9 +49,9 @@ OxTermis v1.0.0 基于 **原生 Rust + GPUI 0.3** 构建，将 SSH 运维、双�
 ### 外置插件（`plugins/external/` 与 `.hsplugin`）
 | 插件 ID | 名称 | 当前版本 | 声明能力 / 扩展槽位 |
 | --- | --- | --- | --- |
-| `org.oxtermis.host-monitor` | 主机性能监控 | `0.1.3` | `host_monitor` |
-| `org.oxtermis.process-manager` | 远程进程与端口管理 | `0.1.4` | `process_manager`；注册 `ops_tab`（进程 / 端口） |
-| `org.oxtermis.docker-manager` | Docker / Podman 容器管理 | `0.1.4` | `docker_manager`；注册 `ops_tab`（容器） |
+| `org.airtermis.host-monitor` | 主机性能监控 | `0.1.3` | `host_monitor` |
+| `org.airtermis.process-manager` | 远程进程与端口管理 | `0.1.4` | `process_manager`；注册 `ops_tab`（进程 / 端口） |
+| `org.airtermis.docker-manager` | Docker / Podman 容器管理 | `0.1.4` | `docker_manager`；注册 `ops_tab`（容器） |
 
 - 所有插件（含内置）均支持独立启停，禁用 `ssh` 等基础插件会自动级联停用依赖它的下游功能，停用 `mcp` 或 `tunnels` 会即时停止对应后台监听服务。
 - 所有外置插件均支持卸载、多选批量安装/更新（同 ID 自动覆盖更新，新 ID 自动安装）。

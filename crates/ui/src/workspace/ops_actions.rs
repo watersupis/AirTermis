@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl OxTermisWorkspace {
+impl AirTermisWorkspace {
     pub(crate) fn start_monitor_timer(&self, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
             loop {
@@ -637,7 +637,7 @@ impl OxTermisWorkspace {
 }
 
 pub(super) fn monitor_history_path() -> PathBuf {
-    oxtermis_data_dir().join("monitor_history.json")
+    airtermis_data_dir().join("monitor_history.json")
 }
 
 pub(super) fn load_monitor_history() -> HashMap<String, Vec<MonitorSample>> {

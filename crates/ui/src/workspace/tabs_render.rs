@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl OxTermisWorkspace {
+impl AirTermisWorkspace {
     pub(crate) fn build_tab_context_items(&self, tab_id: usize) -> Vec<ContextMenuItem> {
         let mut items = vec![
             ContextMenuItem {
@@ -64,7 +64,7 @@ impl OxTermisWorkspace {
         {
             if self.sftp_only {
                 items.push(ContextMenuItem {
-                    label: "移回 OxTermis 主窗口".into(),
+                    label: "移回 AirTermis 主窗口".into(),
                     danger: false,
                     separator_before: true,
                     action: ContextAction::DockSftpTabToMain(tab_id),
@@ -92,7 +92,7 @@ impl OxTermisWorkspace {
     pub(super) fn render_tab_bar(
         &self,
         pane_id: usize,
-        theme: &oxtermis_core::AppTheme,
+        theme: &airtermis_core::AppTheme,
         cx: &mut Context<Self>,
     ) -> Div {
         let Some(pane) = self.panes.iter().find(|pane| pane.id == pane_id) else {
@@ -634,7 +634,7 @@ impl OxTermisWorkspace {
     pub(super) fn render_terminal_toolbar(
         &self,
         tab_id: usize,
-        theme: &oxtermis_core::AppTheme,
+        theme: &airtermis_core::AppTheme,
         cx: &mut Context<Self>,
     ) -> Div {
         let Some(tab) = self.tabs.iter().find(|tab| tab.id == tab_id) else {
@@ -856,7 +856,7 @@ impl OxTermisWorkspace {
                 let pid = plg.id.clone();
                 let cid = contrib.id.clone();
                 let hid_slot = hid_proc.clone();
-                let icon_path = OxTermisWorkspace::plugin_icon_asset(contrib.icon.as_deref());
+                let icon_path = AirTermisWorkspace::plugin_icon_asset(contrib.icon.as_deref());
                 let tip = contrib
                     .tooltip
                     .clone()
@@ -905,7 +905,7 @@ impl OxTermisWorkspace {
     pub(super) fn render_single_tab_body(
         &self,
         tab_idx: usize,
-        theme: &oxtermis_core::AppTheme,
+        theme: &airtermis_core::AppTheme,
         locale: Locale,
         cx: &mut Context<Self>,
     ) -> Div {
@@ -931,7 +931,7 @@ impl OxTermisWorkspace {
     pub(super) fn render_pane_group(
         &self,
         pane_id: usize,
-        theme: &oxtermis_core::AppTheme,
+        theme: &airtermis_core::AppTheme,
         locale: Locale,
         cx: &mut Context<Self>,
     ) -> Div {
@@ -979,7 +979,7 @@ impl OxTermisWorkspace {
     pub(super) fn render_split_tree(
         &self,
         node: &SplitNode,
-        theme: &oxtermis_core::AppTheme,
+        theme: &airtermis_core::AppTheme,
         locale: Locale,
         cx: &mut Context<Self>,
     ) -> Div {
@@ -990,7 +990,7 @@ impl OxTermisWorkspace {
         &self,
         node: &SplitNode,
         path: Vec<bool>,
-        theme: &oxtermis_core::AppTheme,
+        theme: &airtermis_core::AppTheme,
         locale: Locale,
         cx: &mut Context<Self>,
     ) -> Div {

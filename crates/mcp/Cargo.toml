@@ -1,5 +1,5 @@
 [package]
-name = "oxtermis-mcp"
+name = "airtermis-mcp"
 version.workspace = true
 edition.workspace = true
 
@@ -7,9 +7,9 @@ edition.workspace = true
 anyhow.workspace = true
 axum.workspace = true
 chrono.workspace = true
-oxtermis-core = { path = "../core" }
-oxtermis-ssh = { path = "../ssh" }
-oxtermis-storage = { path = "../storage" }
+airtermis-core = { path = "../core" }
+airtermis-ssh = { path = "../ssh" }
+airtermis-storage = { path = "../storage" }
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true

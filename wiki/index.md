@@ -1,14 +1,14 @@
 ---
 layout: home
-title: OxTermis Wiki
+title: AirTermis Wiki
 titleTemplate: SSH 运维工作台指南
 hero:
-  name: OxTermis Wiki
+  name: AirTermis Wiki
   text: 用户指南与开发者指南
   tagline: 从 SSH 会话操作到插件开发、构建和发布，一处查找。
   image:
     src: /logo.svg
-    alt: OxTermis
+    alt: AirTermis
   actions:
     - theme: brand
       text: 开始使用

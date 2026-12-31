@@ -2,7 +2,7 @@
 
 ## A Feature Button or Panel Is Missing
 
-Open **Plugins** from the left activity bar and verify that the plugin providing that capability is enabled (note: disabling `ssh` cascades to SFTP, Tunnels, Host Monitor, Process Manager, and Docker Manager). After enabling, disabling, installing, updating, or uninstalling any plugin, **restart OxTermis** so all permissions and UI slots take full effect.
+Open **Plugins** from the left activity bar and verify that the plugin providing that capability is enabled (note: disabling `ssh` cascades to SFTP, Tunnels, Host Monitor, Process Manager, and Docker Manager). After enabling, disabling, installing, updating, or uninstalling any plugin, **restart AirTermis** so all permissions and UI slots take full effect.
 
 ## Quick Commands Shows a Frosted-Glass Overlay
 
@@ -12,7 +12,7 @@ Quick Commands and Command Broadcast enforce a **Host Terminal Focus Guard**:
 
 ## SSH Fails with “Host public key changed” or Connection Error
 
-1. **TOFU Public Key Mismatch**: If the remote server was reinstalled or rotated its SSH host key, OxTermis rejects the connection to prevent MITM attacks. After verifying via a trusted channel, open **Settings → Security** and click **Reset Trusted Fingerprints** (or remove the host entry from `~/.oxtermis/known_hosts.json`) before reconnecting.
+1. **TOFU Public Key Mismatch**: If the remote server was reinstalled or rotated its SSH host key, AirTermis rejects the connection to prevent MITM attacks. After verifying via a trusted channel, open **Settings → Security** and click **Reset Trusted Fingerprints** (or remove the host entry from `~/.airtermis/known_hosts.json`) before reconnecting.
 2. **Other Connection Failures**: Verify hostname, port, username, and authentication method (key file / password), test with `ssh -v user@host`, and check the reachability dot in the sidebar (green = TCP reachable, red = unreachable).
 3. In-app errors and MCP logs mask raw IPs, ports, usernames, and private key paths by default.
 
@@ -27,8 +27,8 @@ Quick Commands and Command Broadcast enforce a **Host Terminal Focus Guard**:
 - Single-click a selected filename in SFTP to enter inline rename; right-clicking blank space → **New Folder / New File** also creates and auto-focuses inline rename. Press `Enter`, click blank space, or Refresh to commit (`Esc` cancels).
 - The terminal, all `TextInput` fields, and the popup `CodeEditor` implement GPUI's native `EntityInputHandler` for CJK IME input and `CapsLock` handling.
 
-## MCP Clients Cannot Reach OxTermis
+## MCP Clients Cannot Reach AirTermis
 
-1. Ensure the built-in `mcp` plugin is enabled and **Settings → MCP** has the server running (or launch standalone `oxtermis-mcp`).
+1. Ensure the built-in `mcp` plugin is enabled and **Settings → MCP** has the server running (or launch standalone `airtermis-mcp`).
 2. For WSL2 or LAN clients (`0.0.0.0`), ensure **Bearer Token is non-empty** and passed via `Authorization: Bearer <token>` (non-loopback bindings reject empty tokens).
 3. If a command is rejected, check **Settings → MCP → Command Denylist** and inspect per-client audit logs under **System Logs → MCP**.

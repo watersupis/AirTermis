@@ -4,7 +4,7 @@ use crate::{
     SshClientHandler, connect_and_auth_with_handler, exec_ssh_command_async, sftp_runtime,
 };
 use anyhow::{Context, Result};
-use oxtermis_core::SshHostEntry;
+use airtermis_core::SshHostEntry;
 use russh_sftp::client::SftpSession;
 use russh_sftp::protocol::OpenFlags;
 use serde::{Deserialize, Serialize};
@@ -713,9 +713,9 @@ impl TemporarySha256Tool {
             anyhow::bail!("SHA-256 helper is not a local file: {}", local_path.display());
         }
         let output = crate::exec_ssh_command(host,
-            "umask 077; mktemp -d /tmp/oxtermis-sha256.XXXXXXXXXX", 30)?;
+            "umask 077; mktemp -d /tmp/airtermis-sha256.XXXXXXXXXX", 30)?;
         let directory = output.stdout.trim().to_string();
-        let suffix = directory.strip_prefix("/tmp/oxtermis-sha256.").unwrap_or_default();
+        let suffix = directory.strip_prefix("/tmp/airtermis-sha256.").unwrap_or_default();
         if output.exit_code != 0 || suffix.len() != 10 || !suffix.bytes().all(|b| b.is_ascii_alphanumeric()) {
             anyhow::bail!("Could not create private remote SHA-256 directory: {}", output.stderr.trim());
         }
@@ -1302,10 +1302,10 @@ pub async fn sftp_backup_and_delete_async(
         .map(|d| d.as_secs())
         .unwrap_or(0);
     let mktemp_out =
-        exec_ssh_command_async(host, "umask 077 && mktemp -d /tmp/oxtermis_bak.XXXXXXXXXX", 30)
+        exec_ssh_command_async(host, "umask 077 && mktemp -d /tmp/airtermis_bak.XXXXXXXXXX", 30)
             .await?;
     let remote_tmp_dir = mktemp_out.stdout.trim().to_string();
-    if mktemp_out.exit_code != 0 || !remote_tmp_dir.starts_with("/tmp/oxtermis_bak.") {
+    if mktemp_out.exit_code != 0 || !remote_tmp_dir.starts_with("/tmp/airtermis_bak.") {
         anyhow::bail!(
             "Failed to create private remote backup temp dir: {}",
             mktemp_out.stderr.trim()

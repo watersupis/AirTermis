@@ -1,4 +1,4 @@
-//! 主工作区核心结构体 `OxTermisWorkspace`、初始化构造（含 `SftpOnly` 隔离）与单元测试。
+//! 主工作区核心结构体 `AirTermisWorkspace`、初始化构造（含 `SftpOnly` 隔离）与单元测试。
 
 mod actions;
 mod handoff;
@@ -26,18 +26,18 @@ use crate::icons::{
     ICON_GITHUB, ICON_GLOBE, ICON_GRID, ICON_LIST, ICON_LOGS, ICON_MAXIMIZE, ICON_MINIMIZE,
     ICON_MOON, ICON_MORE_HORIZONTAL, ICON_NETWORK, ICON_PLUS, ICON_POWERSHELL, ICON_PUZZLE,
     ICON_RECORD, ICON_RESTORE, ICON_SEARCH, ICON_SERVER, ICON_SETTINGS, ICON_SUN, ICON_TERMINAL,
-    ICON_TEXT_LOG, ICON_TRIANGLE_LEFT, ICON_TRIANGLE_RIGHT, ICON_WSL, icon, oxtermis_logo_badge,
+    ICON_TEXT_LOG, ICON_TRIANGLE_LEFT, ICON_TRIANGLE_RIGHT, ICON_WSL, icon, airtermis_logo_badge,
 };
 #[cfg(feature = "full")]
 use crate::right_sidebar::{
-    QuickCommandsTab, RightMonitorTab, RightSidebarMode, SavedWorkspacePreset, oxtermis_data_dir,
+    QuickCommandsTab, RightMonitorTab, RightSidebarMode, SavedWorkspacePreset, airtermis_data_dir,
     load_workspace_presets,
 };
 #[cfg(not(feature = "full"))]
 use crate::full_stubs::{
     Child, ContainerRuntime, DockerContainer, HostMetrics, McpServerHandle, NativeTerminalView,
     QuickCommandsTab, RemotePort, RemoteProcess, RightMonitorTab, RightSidebarMode,
-    SavedWorkspacePreset, list_active_plugins, load_workspace_presets, oxtermis_data_dir,
+    SavedWorkspacePreset, list_active_plugins, load_workspace_presets, airtermis_data_dir,
     spawn_mcp_server_background,
 };
 use crate::sftp_ops::{
@@ -52,18 +52,18 @@ use gpui::{
     MouseButton, MouseDownEvent, ParentElement, PathPromptOptions, Render, SharedString,
     StatefulInteractiveElement, Styled, Window, WindowControlArea, div, px, rgb,
 };
-use oxtermis_core::{
+use airtermis_core::{
     AppSettings, CustomLocalProfile, CustomTerminalTheme, HostExtraConfig, LocalShellProfile,
     Locale, SavedSessionTab, SshHostEntry, SystemLogEntry, ThemeVariant, TunnelProfile,
     builtin_terminal_themes, detect_local_shells, resolve_terminal_palette, t, theme_by_id,
 };
 #[cfg(feature = "full")]
-use oxtermis_mcp::{McpServerHandle, spawn_mcp_server_background};
+use airtermis_mcp::{McpServerHandle, spawn_mcp_server_background};
 #[cfg(feature = "full")]
-use oxtermis_plugin_api::PluginContribution;
-use oxtermis_plugin_api::{PluginCapability, PluginDescriptor, PluginPermission, PluginSlot};
+use airtermis_plugin_api::PluginContribution;
+use airtermis_plugin_api::{PluginCapability, PluginDescriptor, PluginPermission, PluginSlot};
 #[cfg(feature = "full")]
-use oxtermis_plugins::{
+use airtermis_plugins::{
     PluginInvocationContext,
     docker_manager::{
         ContainerRuntime, DockerContainer, container_action, fetch_container_logs, fetch_containers,
@@ -77,12 +77,12 @@ use oxtermis_plugins::{
     run_external_plugin, run_plugin_contribution, scaffold_external_plugin,
     uninstall_external_plugin,
 };
-use oxtermis_ssh::{HostSystemProperties, RemoteFileEntry, TunnelHandle, fetch_host_properties};
+use airtermis_ssh::{HostSystemProperties, RemoteFileEntry, TunnelHandle, fetch_host_properties};
 #[cfg(feature = "full")]
-use oxtermis_ssh::start_local_tunnel;
-use oxtermis_storage::Storage;
+use airtermis_ssh::start_local_tunnel;
+use airtermis_storage::Storage;
 #[cfg(feature = "full")]
-use oxtermis_terminal::{NativeTerminalView, TerminalOptions};
+use airtermis_terminal::{NativeTerminalView, TerminalOptions};
 #[cfg(feature = "full")]
 use portable_pty::{Child, PtySize};
 use std::collections::{HashMap, HashSet};
@@ -92,7 +92,7 @@ use uuid::Uuid;
 
 
 
-pub struct OxTermisWorkspace {
+pub struct AirTermisWorkspace {
     pub(crate) storage: Storage,
     pub(crate) settings: AppSettings,
     pub(crate) mcp_handle: Option<McpServerHandle>,
@@ -204,8 +204,8 @@ pub struct OxTermisWorkspace {
     pub(crate) refreshing_tags: HashSet<&'static str>,
 }
 
-impl OxTermisWorkspace {
-    /// 以默认完整桌面工作台模式创建 `OxTermisWorkspace` 实例。
+impl AirTermisWorkspace {
+    /// 以默认完整桌面工作台模式创建 `AirTermisWorkspace` 实例。
     ///
     /// # 参数
     /// - `window` (`&mut Window`)
@@ -250,7 +250,7 @@ impl OxTermisWorkspace {
         let is_sftp_only = matches!(mode, LaunchMode::SftpOnly { .. });
         let storage = Storage::open_default().expect("Failed to open SQLite database");
         let settings = storage.load_settings();
-        oxtermis_ssh::set_sftp_keepalive_secs(settings.sftp_keepalive_secs);
+        airtermis_ssh::set_sftp_keepalive_secs(settings.sftp_keepalive_secs);
         let mut local_shells = if is_sftp_only {
             Vec::new()
         } else {
@@ -274,9 +274,9 @@ impl OxTermisWorkspace {
             "INFO",
             "app",
             if is_sftp_only {
-                "OxTermis SFTP started"
+                "AirTermis SFTP started"
             } else {
-                "OxTermis started"
+                "AirTermis started"
             },
             None,
         );
@@ -330,7 +330,7 @@ impl OxTermisWorkspace {
         let sftp_label_input = cx.new(|cx| TextInput::new("类型名称 (如 日志文件)", cx));
         let initial_backup_dir = settings.sftp.backup_dir.clone();
         let sftp_backup_dir_input = cx.new(|cx| {
-            TextInput::new("默认 ~/.oxtermis/backups", cx).with_value(initial_backup_dir)
+            TextInput::new("默认 ~/.airtermis/backups", cx).with_value(initial_backup_dir)
         });
         let init_sftp_local = settings.sftp.default_local_dir.clone();
         let sftp_default_local_dir_input = cx.new(|cx| {
@@ -562,11 +562,11 @@ impl OxTermisWorkspace {
                 }
             }
             LaunchMode::Normal => {
-                // Start cleanly on the Welcome Screen (matching Electron OxTermis!)
+                // Start cleanly on the Welcome Screen (matching Electron AirTermis!)
             }
         }
 
-        // Cross-process SFTP tab handoff watcher (supports tear-out to oxtermis-sftp & dock-back to oxtermis)
+        // Cross-process SFTP tab handoff watcher (supports tear-out to airtermis-sftp & dock-back to airtermis)
         cx.spawn(async move |this, cx| {
             loop {
                 let pending = handoff::poll_handoffs(is_sftp_only);
@@ -641,12 +641,12 @@ impl OxTermisWorkspace {
     }
 }
 
-const AUTO_BACKUP_PREFIX: &str = "oxtermis-auto-backup-";
+const AUTO_BACKUP_PREFIX: &str = "airtermis-auto-backup-";
 const MAX_AUTO_BACKUPS: usize = 5;
 
 /// 按配置间隔执行一次定时自动备份，并仅清理超出 5 份上限的最旧自动备份（不影响手动备份）。
 pub(crate) fn run_auto_backup_if_due(storage: &Storage, interval_hours: u32) {
-    let bak_dir = oxtermis_core::config_dir().join("backups");
+    let bak_dir = airtermis_core::config_dir().join("backups");
     let _ = std::fs::create_dir_all(&bak_dir);
 
     let mut auto_files: Vec<(std::path::PathBuf, std::time::SystemTime)> = Vec::new();

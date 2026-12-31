@@ -1,6 +1,6 @@
 # 插件 API 与扩展槽位参考
 
-OxTermis 的插件契约由 [`crates/plugin-api/src/lib.rs`](https://github.com/watersupis/OxTermis/blob/main/crates/plugin-api/src/lib.rs) 定义，内置与外置插件共用统一的描述清单（`PluginDescriptor` / `plugin.json`）、权限模型（`PluginPermission`）、能力声明（`PluginCapability`）和通用 UI 扩展槽位（`PluginSlot` / `PluginContribution`）。
+AirTermis 的插件契约由 [`crates/plugin-api/src/lib.rs`](https://github.com/watersupis/AirTermis/blob/main/crates/plugin-api/src/lib.rs) 定义，内置与外置插件共用统一的描述清单（`PluginDescriptor` / `plugin.json`）、权限模型（`PluginPermission`）、能力声明（`PluginCapability`）和通用 UI 扩展槽位（`PluginSlot` / `PluginContribution`）。
 
 ## 1. `plugin.json` 清单字段
 
@@ -50,11 +50,11 @@ OxTermis 的插件契约由 [`crates/plugin-api/src/lib.rs`](https://github.com/
 ## 4. 宿主权限网关与安全上下文（`PluginInvocationContext`）
 
 - 宿主通过 `run_plugin_contribution` 网关执行外置插件扩展项，强校验插件是否声明 `local_exec` 及该贡献项的全部 `required_permissions`，并仅注入**非敏感环境变量**：
-  - `OXTERMIS_PLUGIN_ID`
-  - `OXTERMIS_PLUGIN_VERSION`
-  - `OXTERMIS_HOST_ID`（如有）
-  - `OXTERMIS_HOST_NAME`（如有）
-  - `OXTERMIS_ACTIVE_TAB`（如有）
+  - `AIRTERMIS_PLUGIN_ID`
+  - `AIRTERMIS_PLUGIN_VERSION`
+  - `AIRTERMIS_HOST_ID`（如有）
+  - `AIRTERMIS_HOST_NAME`（如有）
+  - `AIRTERMIS_ACTIVE_TAB`（如有）
 - 宿主**绝不**向插件进程透传密码、私钥内容或明文凭据；执行输出与错误自动写入 SQLite `system_logs` 并弹出 Toast。
 
 ## 5. 生命周期、依赖级联与重启语义

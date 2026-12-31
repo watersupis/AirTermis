@@ -1,8 +1,8 @@
 [package]
-name = "oxtermis-plugin-tunnels"
+name = "airtermis-plugin-tunnels"
 version = "0.1.2"
 edition.workspace = true
 
 [dependencies]
-oxtermis-plugin-api = { path = "../../../crates/plugin-api" }
+airtermis-plugin-api = { path = "../../../crates/plugin-api" }
 serde_json.workspace = true

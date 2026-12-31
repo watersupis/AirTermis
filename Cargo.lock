@@ -112,6 +112,234 @@ dependencies = [
 ]
 
 [[package]]
+name = "airtermis"
+version = "1.0.0"
+dependencies = [
+ "airtermis-core",
+ "airtermis-mcp",
+ "airtermis-plugins",
+ "airtermis-storage",
+ "airtermis-ui",
+ "anyhow",
+ "clap",
+ "gpui",
+ "gpui_platform",
+ "winresource",
+]
+
+[[package]]
+name = "airtermis-core"
+version = "1.0.0"
+dependencies = [
+ "dirs 7.0.0",
+ "serde",
+ "serde_json",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "airtermis-mcp"
+version = "1.0.0"
+dependencies = [
+ "airtermis-core",
+ "airtermis-ssh",
+ "airtermis-storage",
+ "anyhow",
+ "axum",
+ "chrono",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "airtermis-mcp-server"
+version = "1.0.0"
+dependencies = [
+ "airtermis-core",
+ "airtermis-mcp",
+ "airtermis-storage",
+ "anyhow",
+ "clap",
+ "winresource",
+]
+
+[[package]]
+name = "airtermis-plugin-api"
+version = "1.0.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "airtermis-plugin-docker-manager"
+version = "0.1.4"
+dependencies = [
+ "airtermis-core",
+ "airtermis-plugin-api",
+ "airtermis-ssh",
+ "anyhow",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "airtermis-plugin-host-monitor"
+version = "0.1.3"
+dependencies = [
+ "airtermis-core",
+ "airtermis-plugin-api",
+ "airtermis-ssh",
+ "anyhow",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "airtermis-plugin-mcp"
+version = "0.1.1"
+dependencies = [
+ "airtermis-plugin-api",
+ "serde_json",
+]
+
+[[package]]
+name = "airtermis-plugin-process-manager"
+version = "0.1.4"
+dependencies = [
+ "airtermis-core",
+ "airtermis-plugin-api",
+ "airtermis-ssh",
+ "anyhow",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "airtermis-plugin-sftp"
+version = "0.1.3"
+dependencies = [
+ "airtermis-plugin-api",
+ "serde_json",
+]
+
+[[package]]
+name = "airtermis-plugin-tunnels"
+version = "0.1.2"
+dependencies = [
+ "airtermis-plugin-api",
+ "serde_json",
+]
+
+[[package]]
+name = "airtermis-plugins"
+version = "1.0.0"
+dependencies = [
+ "airtermis-core",
+ "airtermis-plugin-api",
+ "airtermis-plugin-docker-manager",
+ "airtermis-plugin-host-monitor",
+ "airtermis-plugin-mcp",
+ "airtermis-plugin-process-manager",
+ "airtermis-plugin-sftp",
+ "airtermis-plugin-tunnels",
+ "anyhow",
+ "serde",
+ "serde_json",
+ "zip",
+]
+
+[[package]]
+name = "airtermis-sftp"
+version = "1.0.0"
+dependencies = [
+ "airtermis-core",
+ "airtermis-ui",
+ "clap",
+ "winresource",
+]
+
+[[package]]
+name = "airtermis-ssh"
+version = "1.0.0"
+dependencies = [
+ "airtermis-core",
+ "anyhow",
+ "dirs 7.0.0",
+ "russh",
+ "russh-sftp",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+]
+
+[[package]]
+name = "airtermis-storage"
+version = "1.0.0"
+dependencies = [
+ "airtermis-core",
+ "anyhow",
+ "chrono",
+ "dirs 7.0.0",
+ "parking_lot 0.13.0",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "uuid",
+]
+
+[[package]]
+name = "airtermis-terminal"
+version = "1.0.0"
+dependencies = [
+ "airtermis-core",
+ "alacritty_terminal",
+ "anyhow",
+ "arboard",
+ "dirs 7.0.0",
+ "flume",
+ "gpui",
+ "parking_lot 0.13.0",
+ "portable-pty",
+]
+
+[[package]]
+name = "airtermis-ui"
+version = "1.0.0"
+dependencies = [
+ "airtermis-core",
+ "airtermis-mcp",
+ "airtermis-plugin-api",
+ "airtermis-plugins",
+ "airtermis-ssh",
+ "airtermis-storage",
+ "airtermis-terminal",
+ "airtermis-ui-kit",
+ "anyhow",
+ "arboard",
+ "chrono",
+ "dirs 7.0.0",
+ "gpui",
+ "gpui_platform",
+ "portable-pty",
+ "serde",
+ "serde_json",
+ "uuid",
+]
+
+[[package]]
+name = "airtermis-ui-kit"
+version = "1.0.0"
+dependencies = [
+ "airtermis-core",
+ "anyhow",
+ "arboard",
+ "gpui",
+]
+
+[[package]]
 name = "alacritty_terminal"
 version = "0.26.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4181,234 +4409,6 @@ checksum = "7e27344bab6bd370563c941d3bc338c1af8c6b93245abbe4a9a75f7c03a8c41f"
 dependencies = [
  "futures-core",
  "pin-project-lite",
-]
-
-[[package]]
-name = "oxtermis"
-version = "1.0.0"
-dependencies = [
- "anyhow",
- "clap",
- "gpui",
- "gpui_platform",
- "oxtermis-core",
- "oxtermis-mcp",
- "oxtermis-plugins",
- "oxtermis-storage",
- "oxtermis-ui",
- "winresource",
-]
-
-[[package]]
-name = "oxtermis-core"
-version = "1.0.0"
-dependencies = [
- "dirs 7.0.0",
- "serde",
- "serde_json",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "oxtermis-mcp"
-version = "1.0.0"
-dependencies = [
- "anyhow",
- "axum",
- "chrono",
- "oxtermis-core",
- "oxtermis-ssh",
- "oxtermis-storage",
- "serde",
- "serde_json",
- "tokio",
-]
-
-[[package]]
-name = "oxtermis-mcp-server"
-version = "1.0.0"
-dependencies = [
- "anyhow",
- "clap",
- "oxtermis-core",
- "oxtermis-mcp",
- "oxtermis-storage",
- "winresource",
-]
-
-[[package]]
-name = "oxtermis-plugin-api"
-version = "1.0.0"
-dependencies = [
- "serde",
-]
-
-[[package]]
-name = "oxtermis-plugin-docker-manager"
-version = "0.1.4"
-dependencies = [
- "anyhow",
- "oxtermis-core",
- "oxtermis-plugin-api",
- "oxtermis-ssh",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "oxtermis-plugin-host-monitor"
-version = "0.1.3"
-dependencies = [
- "anyhow",
- "oxtermis-core",
- "oxtermis-plugin-api",
- "oxtermis-ssh",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "oxtermis-plugin-mcp"
-version = "0.1.1"
-dependencies = [
- "oxtermis-plugin-api",
- "serde_json",
-]
-
-[[package]]
-name = "oxtermis-plugin-process-manager"
-version = "0.1.4"
-dependencies = [
- "anyhow",
- "oxtermis-core",
- "oxtermis-plugin-api",
- "oxtermis-ssh",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "oxtermis-plugin-sftp"
-version = "0.1.3"
-dependencies = [
- "oxtermis-plugin-api",
- "serde_json",
-]
-
-[[package]]
-name = "oxtermis-plugin-tunnels"
-version = "0.1.2"
-dependencies = [
- "oxtermis-plugin-api",
- "serde_json",
-]
-
-[[package]]
-name = "oxtermis-plugins"
-version = "1.0.0"
-dependencies = [
- "anyhow",
- "oxtermis-core",
- "oxtermis-plugin-api",
- "oxtermis-plugin-docker-manager",
- "oxtermis-plugin-host-monitor",
- "oxtermis-plugin-mcp",
- "oxtermis-plugin-process-manager",
- "oxtermis-plugin-sftp",
- "oxtermis-plugin-tunnels",
- "serde",
- "serde_json",
- "zip",
-]
-
-[[package]]
-name = "oxtermis-sftp"
-version = "1.0.0"
-dependencies = [
- "clap",
- "oxtermis-core",
- "oxtermis-ui",
- "winresource",
-]
-
-[[package]]
-name = "oxtermis-ssh"
-version = "1.0.0"
-dependencies = [
- "anyhow",
- "dirs 7.0.0",
- "oxtermis-core",
- "russh",
- "russh-sftp",
- "serde",
- "serde_json",
- "sha2",
- "tokio",
-]
-
-[[package]]
-name = "oxtermis-storage"
-version = "1.0.0"
-dependencies = [
- "anyhow",
- "chrono",
- "dirs 7.0.0",
- "oxtermis-core",
- "parking_lot 0.13.0",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2",
- "uuid",
-]
-
-[[package]]
-name = "oxtermis-terminal"
-version = "1.0.0"
-dependencies = [
- "alacritty_terminal",
- "anyhow",
- "arboard",
- "dirs 7.0.0",
- "flume",
- "gpui",
- "oxtermis-core",
- "parking_lot 0.13.0",
- "portable-pty",
-]
-
-[[package]]
-name = "oxtermis-ui"
-version = "1.0.0"
-dependencies = [
- "anyhow",
- "arboard",
- "chrono",
- "dirs 7.0.0",
- "gpui",
- "gpui_platform",
- "oxtermis-core",
- "oxtermis-mcp",
- "oxtermis-plugin-api",
- "oxtermis-plugins",
- "oxtermis-ssh",
- "oxtermis-storage",
- "oxtermis-terminal",
- "oxtermis-ui-kit",
- "portable-pty",
- "serde",
- "serde_json",
- "uuid",
-]
-
-[[package]]
-name = "oxtermis-ui-kit"
-version = "1.0.0"
-dependencies = [
- "anyhow",
- "arboard",
- "gpui",
- "oxtermis-core",
 ]
 
 [[package]]

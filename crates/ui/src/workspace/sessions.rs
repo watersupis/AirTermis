@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl OxTermisWorkspace {
+impl AirTermisWorkspace {
     pub(crate) fn snapshot_open_sessions(&mut self) {
         let mut saved = Vec::new();
         for tab in &self.tabs {
@@ -83,7 +83,7 @@ impl OxTermisWorkspace {
         cx.notify();
     }
 
-    pub(crate) fn active_terminal_palette(&self) -> oxtermis_core::theme::TerminalPalette {
+    pub(crate) fn active_terminal_palette(&self) -> airtermis_core::theme::TerminalPalette {
         resolve_terminal_palette(
             &self.settings.terminal_theme,
             &self.settings.custom_terminal_themes,
@@ -114,7 +114,7 @@ impl OxTermisWorkspace {
         if !self.settings.auto_record_sessions {
             return;
         }
-        let dir = oxtermis_data_dir().join("recordings");
+        let dir = airtermis_data_dir().join("recordings");
         let _ = fs::create_dir_all(&dir);
         let safe_title: String = base_title
             .chars()
@@ -176,7 +176,7 @@ impl OxTermisWorkspace {
         let cols = options.cols as u16;
         let rows = options.rows as u16;
 
-        match oxtermis_terminal::spawn_local_pty_in_dir(&profile, cols, rows, cwd.as_deref()) {
+        match airtermis_terminal::spawn_local_pty_in_dir(&profile, cols, rows, cwd.as_deref()) {
             Ok(streams) => {
                 let pty_master = streams.master;
                 let resize_cb = move |new_cols: usize, new_rows: usize| {
@@ -379,14 +379,14 @@ impl OxTermisWorkspace {
             .unwrap_or_default();
         let idle_secs = (self.settings.idle_disconnect_minutes > 0)
             .then_some(self.settings.idle_disconnect_minutes as u64 * 60);
-        let ssh_opts = oxtermis_ssh::SshSessionOptions {
+        let ssh_opts = airtermis_ssh::SshSessionOptions {
             keepalive_secs: extra.keepalive_secs,
             idle_timeout_secs: idle_secs,
             env_vars: extra.env_vars.clone(),
             auto_reconnect: extra.auto_reconnect,
         };
         let streams =
-            oxtermis_ssh::spawn_ssh_session_with_options(host.clone(), cols, rows, ssh_opts);
+            airtermis_ssh::spawn_ssh_session_with_options(host.clone(), cols, rows, ssh_opts);
 
         let tab_id = self.next_tab_id;
         self.next_tab_id += 1;
@@ -1024,7 +1024,7 @@ impl OxTermisWorkspace {
                 term.set_transcript_file(None);
                 self.status_message = "已停止文本记录".into();
             } else {
-                let dir = oxtermis_data_dir().join("transcripts");
+                let dir = airtermis_data_dir().join("transcripts");
                 let _ = fs::create_dir_all(&dir);
                 let safe_title: String = tab
                     .title
@@ -1058,7 +1058,7 @@ impl OxTermisWorkspace {
                 term.set_recording_file(None);
                 self.status_message = "已停止会话录制，可在右上角「浏览录制」中查看".into();
             } else {
-                let dir = oxtermis_data_dir().join("recordings");
+                let dir = airtermis_data_dir().join("recordings");
                 let _ = fs::create_dir_all(&dir);
                 let safe_title: String = tab
                     .title

@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl OxTermisWorkspace {
+impl AirTermisWorkspace {
     pub(super) fn render_local_profile_modal(
         &self,
         form: &crate::workspace::LocalProfileFormState,

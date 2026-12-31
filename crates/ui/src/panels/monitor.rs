@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl OxTermisWorkspace {
+impl AirTermisWorkspace {
     pub(crate) fn render_monitor_panel(
         &self,
         theme: &AppTheme,
@@ -159,7 +159,7 @@ impl OxTermisWorkspace {
             .map(|m| {
                 format!(
                     "1m: {:.2}  5m: {:.2}  15m: {:.2}  ·  运行: {}",
-                    m.load1, m.load5, m.load15, oxtermis_core::format_uptime(&m.uptime, locale)
+                    m.load1, m.load5, m.load15, airtermis_core::format_uptime(&m.uptime, locale)
                 )
             })
             .unwrap_or_else(|| {
@@ -492,7 +492,7 @@ impl OxTermisWorkspace {
                                     this.monitor_refresh_all(cx);
                                         }),
                                     )
-                                    .child(oxtermis_ui_kit::refresh_icon(
+                                    .child(airtermis_ui_kit::refresh_icon(
                                         "mon-refresh-spin",
                                         11.5,
                                         theme.accent,

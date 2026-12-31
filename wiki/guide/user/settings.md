@@ -2,18 +2,18 @@
 
 ## 数据目录位置
 
-OxTermis（Rust + GPUI）将所有配置与持久化数据保存在用户主目录下的 `~/.oxtermis/` 中（首次启动时自动从旧版目录或旧版数据库单次平滑迁移）：
+AirTermis（Rust + GPUI）将所有配置与持久化数据保存在用户主目录下的 `~/.airtermis/` 中（首次启动时自动从旧版目录或旧版数据库单次平滑迁移）：
 
 | 文件 / 目录 | 说明 |
 | --- | --- |
-| `~/.oxtermis/oxtermis.db` | SQLite WAL 数据库：保存全局 `AppSettings`（`settings` 表）、加密后的 SSH 主机凭据（`hosts` 表）、连接历史（自动保留最新 2,000 条）、主机系统属性缓存、隧道配置与全局系统日志（自动保留最新 5,000 条） |
-| `~/.oxtermis/.vault.key` | 本地 256 位主密钥（Unix 权限 `0600`），用于对 SQLite 中主机 `password` / `passphrase` 进行 `enc:v1`（SHA-256-CTR + MAC）落盘加密 |
-| `~/.oxtermis/known_hosts.json` | SSH 服务端公钥 TOFU（首次信任）SHA-256 指纹库 |
-| `~/.oxtermis/sftp_bookmarks.json` | SFTP 本地与远程收藏书签 |
-| `~/.oxtermis/workspaces.json` | 已保存的多会话工作区预设 |
-| `~/.oxtermis/handoff/` | 跨进程 SFTP 标签页拆出/移回的临时交接目录 |
-| `~/.oxtermis/plugins/` | 用户安装的外置 `.hsplugin` 插件目录 |
-| `~/.oxtermis/backups/` | SQLite 手动备份、定时自动备份（`oxtermis-auto-backup-*.db`，最多保留 5 份）与 SFTP「删除前备份」压缩包目录 |
+| `~/.airtermis/airtermis.db` | SQLite WAL 数据库：保存全局 `AppSettings`（`settings` 表）、加密后的 SSH 主机凭据（`hosts` 表）、连接历史（自动保留最新 2,000 条）、主机系统属性缓存、隧道配置与全局系统日志（自动保留最新 5,000 条） |
+| `~/.airtermis/.vault.key` | 本地 256 位主密钥（Unix 权限 `0600`），用于对 SQLite 中主机 `password` / `passphrase` 进行 `enc:v1`（SHA-256-CTR + MAC）落盘加密 |
+| `~/.airtermis/known_hosts.json` | SSH 服务端公钥 TOFU（首次信任）SHA-256 指纹库 |
+| `~/.airtermis/sftp_bookmarks.json` | SFTP 本地与远程收藏书签 |
+| `~/.airtermis/workspaces.json` | 已保存的多会话工作区预设 |
+| `~/.airtermis/handoff/` | 跨进程 SFTP 标签页拆出/移回的临时交接目录 |
+| `~/.airtermis/plugins/` | 用户安装的外置 `.hsplugin` 插件目录 |
+| `~/.airtermis/backups/` | SQLite 手动备份、定时自动备份（`airtermis-auto-backup-*.db`，最多保留 5 份）与 SFTP「删除前备份」压缩包目录 |
 
 ## 常用设置项说明
 

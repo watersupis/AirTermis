@@ -43,10 +43,10 @@ jobs:
           $tag = if ("${{ inputs.release_tag }}" -ne "") { "${{ inputs.release_tag }}" } else { "${{ github.ref_name }}" }
           $ver = $tag.TrimStart('v')
           New-Item -ItemType Directory -Force -Path dist/pkg | Out-Null
-          Copy-Item target/release/oxtermis.exe dist/pkg/oxtermis.exe
-          Copy-Item target/release/oxtermis-sftp.exe dist/pkg/oxtermis-sftp.exe
-          Copy-Item target/release/oxtermis-mcp.exe dist/pkg/oxtermis-mcp.exe
-          Compress-Archive -Path dist/pkg/* -DestinationPath "dist/oxtermis-$ver-win-x64.zip" -Force
+          Copy-Item target/release/airtermis.exe dist/pkg/airtermis.exe
+          Copy-Item target/release/airtermis-sftp.exe dist/pkg/airtermis-sftp.exe
+          Copy-Item target/release/airtermis-mcp.exe dist/pkg/airtermis-mcp.exe
+          Compress-Archive -Path dist/pkg/* -DestinationPath "dist/airtermis-$ver-win-x64.zip" -Force
 
       - name: Upload release artifacts
         uses: actions/upload-artifact@v4

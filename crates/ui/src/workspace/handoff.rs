@@ -1,4 +1,4 @@
-//! 跨进程 SFTP 标签页交接（Handoff）：支持在主程序 `oxtermis` 与独立 `oxtermis-sftp` 之间拆出与移回标签页。
+//! 跨进程 SFTP 标签页交接（Handoff）：支持在主程序 `airtermis` 与独立 `airtermis-sftp` 之间拆出与移回标签页。
 
 use gpui::{Context, IntoElement, ParentElement, Render, Styled, Window, div, px, rgb};
 use serde::{Deserialize, Serialize};
@@ -64,7 +64,7 @@ pub(crate) struct SftpTabHandoff {
 }
 
 fn handoff_dir() -> PathBuf {
-    oxtermis_core::config_dir().join("handoff")
+    airtermis_core::config_dir().join("handoff")
 }
 
 fn target_prefix(for_sftp_process: bool) -> &'static str {
@@ -428,7 +428,7 @@ pub(crate) fn spawn_desktop_drag_tracker(
 
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let class_w: Vec<u16> = OsStr::new("OxTermisDragPillClass")
+        let class_w: Vec<u16> = OsStr::new("AirTermisDragPillClass")
             .encode_wide()
             .chain(Some(0))
             .collect();
@@ -594,33 +594,33 @@ pub(crate) fn spawn_desktop_drag_tracker(
     rx
 }
 
-/// 将 SFTP 标签页发送到独立 `oxtermis-sftp` 进程（未运行则自动启动，已运行则自动置前并接收）。
+/// 将 SFTP 标签页发送到独立 `airtermis-sftp` 进程（未运行则自动启动，已运行则自动置前并接收）。
 pub(crate) fn send_handoff_to_sftp(payload: &SftpTabHandoff) -> Result<(), String> {
     write_handoff_file(true, payload)?;
-    if let Some(sftp_exe) = sibling_exe("oxtermis-sftp") {
+    if let Some(sftp_exe) = sibling_exe("airtermis-sftp") {
         Command::new(sftp_exe)
             .spawn()
-            .map_err(|e| format!("启动 oxtermis-sftp 失败: {e}"))?;
+            .map_err(|e| format!("启动 airtermis-sftp 失败: {e}"))?;
         return Ok(());
     }
-    if let Some(main_exe) = sibling_exe("oxtermis") {
+    if let Some(main_exe) = sibling_exe("airtermis") {
         Command::new(main_exe)
             .arg("--sftp-only")
             .spawn()
             .map_err(|e| format!("启动独立 SFTP 窗口失败: {e}"))?;
         return Ok(());
     }
-    Err("未在当前程序目录找到 oxtermis-sftp 可执行文件".to_string())
+    Err("未在当前程序目录找到 airtermis-sftp 可执行文件".to_string())
 }
 
-/// 将 SFTP 标签页移回主程序 `oxtermis` 进程（未运行则自动启动，已运行则自动置前并接收）。
+/// 将 SFTP 标签页移回主程序 `airtermis` 进程（未运行则自动启动，已运行则自动置前并接收）。
 pub(crate) fn send_handoff_to_main(payload: &SftpTabHandoff) -> Result<(), String> {
     write_handoff_file(false, payload)?;
-    if let Some(main_exe) = sibling_exe("oxtermis") {
+    if let Some(main_exe) = sibling_exe("airtermis") {
         Command::new(main_exe)
             .spawn()
-            .map_err(|e| format!("启动 oxtermis 主程序失败: {e}"))?;
+            .map_err(|e| format!("启动 airtermis 主程序失败: {e}"))?;
         return Ok(());
     }
-    Err("未在当前程序目录找到 oxtermis 主程序可执行文件".to_string())
+    Err("未在当前程序目录找到 airtermis 主程序可执行文件".to_string())
 }

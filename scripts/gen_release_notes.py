@@ -9,7 +9,7 @@ import subprocess
 from collections import defaultdict
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-REPO_URL = "https://github.com/watersupis/OxTermis"
+REPO_URL = "https://github.com/watersupis/AirTermis"
 
 
 def run_git(args: list[str]) -> tuple[int, str]:
@@ -74,12 +74,12 @@ def build_notes(current_tag: str) -> str:
     ]
 
     lines: list[str] = [
-        f"## OxTermis {current_tag}",
+        f"## AirTermis {current_tag}",
         "",
         "每个平台压缩包均包含 3 个原生 Rust 独立可执行文件：",
-        "- `oxtermis` — 完整桌面端工作台（SSH / 本地终端 / SFTP / 插件 / MCP）",
-        "- `oxtermis-sftp` — 独立轻量 SFTP 文件管理器（编译期剔除终端与 MCP 依赖）",
-        "- `oxtermis-mcp` — 无界面后台 MCP 服务器（供 Claude Code / Codex / Antigravity 调用）",
+        "- `airtermis` — 完整桌面端工作台（SSH / 本地终端 / SFTP / 插件 / MCP）",
+        "- `airtermis-sftp` — 独立轻量 SFTP 文件管理器（编译期剔除终端与 MCP 依赖）",
+        "- `airtermis-mcp` — 无界面后台 MCP 服务器（供 Claude Code / Codex / Antigravity 调用）",
         "",
     ]
 

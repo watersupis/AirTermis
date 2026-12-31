@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl OxTermisWorkspace {
+impl AirTermisWorkspace {
     pub(crate) fn render_ops_panel(
         &self,
         theme: &AppTheme,
@@ -698,7 +698,7 @@ impl OxTermisWorkspace {
                                     this.ops_refresh(cx);
                                 }),
                             )
-                            .child(oxtermis_ui_kit::refresh_icon(
+                            .child(airtermis_ui_kit::refresh_icon(
                                 "ops-refresh-spin",
                                 11.5,
                                 theme.accent,

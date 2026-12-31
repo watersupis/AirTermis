@@ -1,6 +1,6 @@
 # User Guide
 
-OxTermis v1.0.0 is a native desktop SSH operations workbench built with **Rust + GPUI**. Manage SSH hosts, local shells, and WSL distros alongside dual-pane SFTP, SSH tunnels, a native HTTP MCP server, multiline Quick Commands with Broadcast, and modular `.hsplugin` extensions.
+AirTermis v1.0.0 is a native desktop SSH operations workbench built with **Rust + GPUI**. Manage SSH hosts, local shells, and WSL distros alongside dual-pane SFTP, SSH tunnels, a native HTTP MCP server, multiline Quick Commands with Broadcast, and modular `.hsplugin` extensions.
 
 ## Getting Started
 

@@ -5,7 +5,7 @@ use crate::icons::{
     ICON_EDIT, ICON_FOLDER, ICON_HISTORY, ICON_LINK, ICON_NETWORK, ICON_PLAY, ICON_SCISSORS,
     ICON_SETTINGS, ICON_SYNC, ICON_TERMINAL, ICON_TRASH, icon,
 };
-use crate::workspace::{OxTermisWorkspace, parse_hex_color};
+use crate::workspace::{AirTermisWorkspace, parse_hex_color};
 
 fn menu_icon_for(label: &str) -> Option<&'static str> {
     let l = label.trim();
@@ -37,7 +37,7 @@ use gpui::{
     Context, Div, InteractiveElement, MouseButton, ParentElement, Pixels, Point,
     StatefulInteractiveElement, Styled, Window, div, px, rgb,
 };
-use oxtermis_core::AppTheme;
+use airtermis_core::AppTheme;
 use uuid::Uuid;
 
 const MENU_COLORS: &[&str] = &[
@@ -85,7 +85,7 @@ pub(crate) enum ContextAction {
         old_path: String,
         current_name: String,
     },
-    SftpRemotePropsPrompt(usize, oxtermis_ssh::RemoteFileEntry),
+    SftpRemotePropsPrompt(usize, airtermis_ssh::RemoteFileEntry),
     SftpRevealLocal(std::path::PathBuf),
     SftpLocalMkdirOpen(usize),
     SftpOpenTerminalAt(usize, String),
@@ -145,7 +145,7 @@ pub(crate) struct ContextMenuState {
     pub hovered_submenu_idx: Option<usize>,
 }
 
-impl OxTermisWorkspace {
+impl AirTermisWorkspace {
     /// 构建 SFTP 本地窗格右键菜单中的「在此处打开终端」悬停子菜单项。
     /// 仅在非独立 SFTP 模式且内置 `local-terminal` 插件启用时返回 `Some`。
     pub(crate) fn build_local_terminal_submenu_item(

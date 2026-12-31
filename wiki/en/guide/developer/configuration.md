@@ -1,12 +1,12 @@
 # Configuration & Data Directory
 
-OxTermis v1.0.0 stores all local settings, encrypted SQLite databases, host key fingerprints, bookmarks, workspace presets, and installed external plugins under `~/.oxtermis/` (auto-migrating legacy `~/.hypershell` directories once on first launch).
+AirTermis v1.0.0 stores all local settings, encrypted SQLite databases, host key fingerprints, bookmarks, workspace presets, and installed external plugins under `~/.airtermis/` (auto-migrating legacy `~/.hypershell` directories once on first launch).
 
 ## Directory Layout
 
 ```text
-~/.oxtermis/
-├── oxtermis.db          # SQLite WAL DB (AppSettings, encrypted host credentials, history, properties, logs, tunnels)
+~/.airtermis/
+├── airtermis.db          # SQLite WAL DB (AppSettings, encrypted host credentials, history, properties, logs, tunnels)
 ├── .vault.key           # Local 256-bit credential sealing key (0600 on Unix)
 ├── known_hosts.json     # TOFU SSH server public key SHA-256 fingerprints
 ├── sftp_bookmarks.json  # SFTP local & remote bookmarks

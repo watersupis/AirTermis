@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl OxTermisWorkspace {
+impl AirTermisWorkspace {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn render_sftp_body_and_drawer(
         &self,

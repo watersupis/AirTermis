@@ -2,10 +2,10 @@
 
 use super::*;
 
-impl OxTermisWorkspace {
+impl AirTermisWorkspace {
     pub(super) fn render_sftp_remote_props_modal(
         &self,
-        entry: &oxtermis_ssh::RemoteFileEntry,
+        entry: &airtermis_ssh::RemoteFileEntry,
         pending_mode: u32,
         theme: &AppTheme,
         cx: &mut Context<Self>,
@@ -26,7 +26,7 @@ impl OxTermisWorkspace {
             pending_mode & 0o7777,
             crate::sftp_ops::format_mode_rwx(pending_mode)
         );
-        let file_type = oxtermis_core::resolve_file_type_label(
+        let file_type = airtermis_core::resolve_file_type_label(
             &entry.name,
             entry.is_dir,
             self.settings.locale,

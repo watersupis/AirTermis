@@ -2,18 +2,18 @@
 
 ## Data Directory Layout
 
-OxTermis stores all configuration and persistent state under `~/.oxtermis/` (automatically migrating legacy `~/.hypershell` data once on first launch):
+AirTermis stores all configuration and persistent state under `~/.airtermis/` (automatically migrating legacy `~/.hypershell` data once on first launch):
 
 | File / Directory | Purpose |
 | --- | --- |
-| `~/.oxtermis/oxtermis.db` | SQLite WAL database: global `AppSettings` (`settings` table), encrypted SSH host credentials (`hosts` table), connection history (auto-pruned to latest 2,000 rows), cached host properties, tunnels, and global system logs (auto-pruned to latest 5,000 rows) |
-| `~/.oxtermis/.vault.key` | Local 256-bit master key (`0600` on Unix) sealing SQLite `password` & `passphrase` fields (`enc:v1` SHA-256-CTR + MAC) |
-| `~/.oxtermis/known_hosts.json` | TOFU SSH server public key SHA-256 fingerprints |
-| `~/.oxtermis/sftp_bookmarks.json` | Local and remote SFTP bookmarks |
-| `~/.oxtermis/workspaces.json` | Saved multi-session workspace presets |
-| `~/.oxtermis/handoff/` | Atomic cross-process SFTP tab handoff queue |
-| `~/.oxtermis/plugins/` | User-installed external `.hsplugin` packages |
-| `~/.oxtermis/backups/` | Manual SQLite backups, scheduled auto-backups (`oxtermis-auto-backup-*.db`, max 5 retained), and SFTP backup-before-delete archives |
+| `~/.airtermis/airtermis.db` | SQLite WAL database: global `AppSettings` (`settings` table), encrypted SSH host credentials (`hosts` table), connection history (auto-pruned to latest 2,000 rows), cached host properties, tunnels, and global system logs (auto-pruned to latest 5,000 rows) |
+| `~/.airtermis/.vault.key` | Local 256-bit master key (`0600` on Unix) sealing SQLite `password` & `passphrase` fields (`enc:v1` SHA-256-CTR + MAC) |
+| `~/.airtermis/known_hosts.json` | TOFU SSH server public key SHA-256 fingerprints |
+| `~/.airtermis/sftp_bookmarks.json` | Local and remote SFTP bookmarks |
+| `~/.airtermis/workspaces.json` | Saved multi-session workspace presets |
+| `~/.airtermis/handoff/` | Atomic cross-process SFTP tab handoff queue |
+| `~/.airtermis/plugins/` | User-installed external `.hsplugin` packages |
+| `~/.airtermis/backups/` | Manual SQLite backups, scheduled auto-backups (`airtermis-auto-backup-*.db`, max 5 retained), and SFTP backup-before-delete archives |
 
 ## Key Settings
 

@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl OxTermisWorkspace {
+impl AirTermisWorkspace {
     pub(super) fn sftp_dispatch_conflict_or_run(
         &mut self,
         tab_id: usize,
@@ -85,8 +85,8 @@ impl OxTermisWorkspace {
         };
         let td_bg = target_dir.clone();
         cx.spawn(async move |this, cx| {
-            let names: std::collections::HashSet<String> = oxtermis_ssh::spawn_sftp(async move {
-                oxtermis_ssh::sftp::sftp_list_dir_async(&host, &td_bg)
+            let names: std::collections::HashSet<String> = airtermis_ssh::spawn_sftp(async move {
+                airtermis_ssh::sftp::sftp_list_dir_async(&host, &td_bg)
                     .await
                     .map(|entries| entries.into_iter().map(|e| e.name).collect())
                     .unwrap_or_default()
@@ -356,7 +356,7 @@ impl OxTermisWorkspace {
                 });
 
                 enum TransferTaskHandle {
-                    Sftp(oxtermis_ssh::SftpTask<(usize, String, Result<u64, String>)>),
+                    Sftp(airtermis_ssh::SftpTask<(usize, String, Result<u64, String>)>),
                     Bg(gpui::Task<(usize, String, Result<u64, String>)>),
                 }
 
@@ -373,9 +373,9 @@ impl OxTermisWorkspace {
                     let handle = match direction {
                         SftpTransferDirection::Upload => {
                             let bg_exec = cx.background_executor().clone();
-                            let task = oxtermis_ssh::spawn_sftp(async move {
+                            let task = airtermis_ssh::spawn_sftp(async move {
                                 let src = PathBuf::from(&it.src_path);
-                                let upload_res = oxtermis_ssh::sftp_upload_file_with_progress_async(
+                                let upload_res = airtermis_ssh::sftp_upload_file_with_progress_async(
                                     &host_c,
                                     &src,
                                     &it.dst_path,
@@ -419,7 +419,7 @@ impl OxTermisWorkspace {
                                                             .map(|g| g.is_none())
                                                             .unwrap_or(false);
                                                         if need_probe {
-                                                            let cmd = oxtermis_ssh::sftp::sftp_detect_sha256_install_cmd(&host_c);
+                                                            let cmd = airtermis_ssh::sftp::sftp_detect_sha256_install_cmd(&host_c);
                                                             if let Ok(mut g) = sha_miss_slot.lock() {
                                                                 *g = Some(cmd);
                                                             }
@@ -439,9 +439,9 @@ impl OxTermisWorkspace {
                         }
                         SftpTransferDirection::Download => {
                             let bg_exec = cx.background_executor().clone();
-                            let task = oxtermis_ssh::spawn_sftp(async move {
+                            let task = airtermis_ssh::spawn_sftp(async move {
                                 let dst = PathBuf::from(&it.dst_path);
-                                let dl_res = oxtermis_ssh::sftp_download_file_with_progress_async(
+                                let dl_res = airtermis_ssh::sftp_download_file_with_progress_async(
                                     &host_c,
                                     &it.src_path,
                                     &dst,
@@ -477,7 +477,7 @@ impl OxTermisWorkspace {
                                                             .map(|g| g.is_none())
                                                             .unwrap_or(false);
                                                         if need_probe {
-                                                            let cmd = oxtermis_ssh::sftp::sftp_detect_sha256_install_cmd(&host_c);
+                                                            let cmd = airtermis_ssh::sftp::sftp_detect_sha256_install_cmd(&host_c);
                                                             if let Ok(mut g) = sha_miss_slot.lock() {
                                                                 *g = Some(cmd);
                                                             }

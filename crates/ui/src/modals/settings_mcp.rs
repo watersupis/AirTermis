@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl OxTermisWorkspace {
+impl AirTermisWorkspace {
     pub(super) fn render_settings_mcp(
         &self,
         theme: &AppTheme,
@@ -161,7 +161,7 @@ impl OxTermisWorkspace {
                                     );
                                 }),
                             )
-                            .child(oxtermis_ui_kit::refresh_icon(
+                            .child(airtermis_ui_kit::refresh_icon(
                                 "mcp-status-refresh-spin",
                                 12.0,
                                 color,
@@ -640,7 +640,7 @@ impl OxTermisWorkspace {
                                     .on_mouse_down(
                                         MouseButton::Left,
                                         cx.listener(|this, _ev, _w, cx| {
-                                            let preset = oxtermis_core::default_mcp_denied_commands();
+                                            let preset = airtermis_core::default_mcp_denied_commands();
                                             let mut added = 0usize;
                                             for item in preset {
                                                 let exists = this

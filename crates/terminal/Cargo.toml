@@ -1,5 +1,5 @@
 [package]
-name = "oxtermis-terminal"
+name = "airtermis-terminal"
 version.workspace = true
 edition.workspace = true
 
@@ -10,6 +10,6 @@ arboard.workspace = true
 dirs.workspace = true
 flume.workspace = true
 gpui.workspace = true
-oxtermis-core = { path = "../core" }
+airtermis-core = { path = "../core" }
 parking_lot.workspace = true
 portable-pty.workspace = true

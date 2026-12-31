@@ -1,12 +1,12 @@
 # 配置与数据目录
 
-OxTermis v1.0.0 将所有本地配置、加密数据库、主机指纹、书签、工作区与外置插件统一存放在用户主目录下的 `~/.oxtermis/`（首次启动自动检测并平滑迁移旧版 `~/.hypershell` 目录及数据库）。
+AirTermis v1.0.0 将所有本地配置、加密数据库、主机指纹、书签、工作区与外置插件统一存放在用户主目录下的 `~/.airtermis/`（首次启动自动检测并平滑迁移旧版 `~/.hypershell` 目录及数据库）。
 
 ## 目录结构
 
 ```text
-~/.oxtermis/
-├── oxtermis.db          # SQLite WAL 数据库（AppSettings、加密主机凭据、连接历史、属性缓存、审计日志、隧道）
+~/.airtermis/
+├── airtermis.db          # SQLite WAL 数据库（AppSettings、加密主机凭据、连接历史、属性缓存、审计日志、隧道）
 ├── .vault.key           # 本地 256 位凭据加密主密钥（Unix 0600 权限）
 ├── known_hosts.json     # SSH 服务端公钥 TOFU SHA-256 指纹库
 ├── sftp_bookmarks.json  # SFTP 本地与远程收藏书签

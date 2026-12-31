@@ -1,4 +1,4 @@
-//! OxTermis 插件契约定义：插件清单 `PluginManifest`、能力枚举 `PluginCapability`、权限模型 `PluginPermission` 与声明式 UI 插槽 `PluginSlot`。
+//! AirTermis 插件契约定义：插件清单 `PluginManifest`、能力枚举 `PluginCapability`、权限模型 `PluginPermission` 与声明式 UI 插槽 `PluginSlot`。
 
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -156,8 +156,8 @@ pub struct PluginDescriptor {
     pub root_dir: Option<PathBuf>,
 }
 
-/// Unified Rust trait implemented by every built-in and external OxTermis plugin crate.
-pub trait OxTermisPlugin: Send + Sync {
+/// Unified Rust trait implemented by every built-in and external AirTermis plugin crate.
+pub trait AirTermisPlugin: Send + Sync {
     fn descriptor(&self) -> PluginDescriptor;
 
     fn category(&self) -> PluginCategory {

@@ -5,15 +5,15 @@
 
 #![allow(dead_code, unused_variables)]
 
-use crate::workspace::OxTermisWorkspace;
+use crate::workspace::AirTermisWorkspace;
 use gpui::{Context, Div, Window, div};
-use oxtermis_core::{AppTheme, LocalShellProfile, Locale};
-use oxtermis_plugin_api::{
+use airtermis_core::{AppTheme, LocalShellProfile, Locale};
+use airtermis_plugin_api::{
     PluginCapability, PluginContribution, PluginDescriptor, PluginPermission, PluginSlot,
 };
 use std::path::PathBuf;
 
-// ── Minimal stub types replacing oxtermis-plugins / oxtermis-terminal / oxtermis-mcp ──
+// ── Minimal stub types replacing airtermis-plugins / airtermis-terminal / airtermis-mcp ──
 
 pub(crate) struct NativeTerminalView;
 
@@ -27,7 +27,7 @@ impl NativeTerminalView {
     pub fn focus_handle(&self) -> gpui::FocusHandle {
         unreachable!("NativeTerminalView is unavailable in standalone SFTP build")
     }
-    pub fn set_palette(&mut self, _p: oxtermis_core::theme::TerminalPalette, _cx: &mut Context<Self>) {}
+    pub fn set_palette(&mut self, _p: airtermis_core::theme::TerminalPalette, _cx: &mut Context<Self>) {}
     pub fn set_cursor_blink(&mut self, _b: bool, _cx: &mut Context<Self>) {}
     pub fn set_auto_highlight(&mut self, _b: bool, _cx: &mut Context<Self>) {}
     pub fn set_font_size(&mut self, _s: f32, _cx: &mut Context<Self>) {}
@@ -135,23 +135,23 @@ pub(crate) fn list_active_plugins(_uninstalled: &[String]) -> Vec<PluginDescript
 }
 
 pub(crate) fn spawn_mcp_server_background(
-    _storage: oxtermis_storage::Storage,
-    _cfg: oxtermis_core::McpSettings,
+    _storage: airtermis_storage::Storage,
+    _cfg: airtermis_core::McpSettings,
 ) -> McpServerHandle {
     McpServerHandle
 }
 
-pub(crate) fn oxtermis_data_dir() -> PathBuf {
-    oxtermis_core::config_dir()
+pub(crate) fn airtermis_data_dir() -> PathBuf {
+    airtermis_core::config_dir()
 }
 
 pub(crate) fn load_workspace_presets() -> Vec<SavedWorkspacePreset> {
     Vec::new()
 }
 
-// ── No-op stub methods on OxTermisWorkspace for full-only features ──
+// ── No-op stub methods on AirTermisWorkspace for full-only features ──
 
-impl OxTermisWorkspace {
+impl AirTermisWorkspace {
     pub(crate) fn is_plugin_enabled(&self, _id: &str) -> bool { false }
     pub(crate) fn has_capability(&self, cap: PluginCapability) -> bool {
         matches!(cap, PluginCapability::SftpBrowser)
@@ -224,5 +224,5 @@ impl OxTermisWorkspace {
     pub(crate) fn render_workspaces_modal(&self, _n: &gpui::Entity<crate::text_input::TextInput>, _t: &AppTheme, _cx: &mut Context<Self>) -> Div { div() }
     pub(crate) fn render_recordings_modal(&self, _p: &Option<(String, String)>, _t: &AppTheme, _cx: &mut Context<Self>) -> Div { div() }
     pub(crate) fn open_local_tab(&mut self, _p: LocalShellProfile, _s: bool, _w: &mut Window, _cx: &mut Context<Self>) {}
-    pub(crate) fn open_ssh_tab(&mut self, _h: oxtermis_core::SshHostEntry, _w: &mut Window, _cx: &mut Context<Self>) {}
+    pub(crate) fn open_ssh_tab(&mut self, _h: airtermis_core::SshHostEntry, _w: &mut Window, _cx: &mut Context<Self>) {}
 }
